@@ -5,6 +5,9 @@ import { DRIVE_URL, GOOGLE_CLIENT_ID } from './config.js';
 import { sidebar, groupOf, isFavourite } from './sidebar.js';
 import { tags } from './tags.js';
 import { ideas } from './ideas.js';
+import { suggest } from './suggest.js';
+import { switcher } from './switcher.js';
+import { have } from './have.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 
 
@@ -124,6 +127,12 @@ function weekHtml() {
   }).join('');
 }
 
+// Offered once there is a day to fill
+function fillHtml() {
+  const n = plan().filter((d) => !d.name).length;
+  return n ? `<button class="btn" data-act="offer">${n === 1 ? 'Suggest a dinner for the empty day' : `Suggest dinners for the ${n} empty days`}</button>` : '';
+}
+
 const scaleSeg = (r) => `<div class="seg" role="group" aria-label="Portions">${[...new Set([1, 2, 3, 4, r.scale])].sort((a, b) => a - b).map((n) => `<button type="button" data-act="scale" data-name="${esc(r.name)}" data-n="${n}" aria-pressed="${r.scale === n}">${n}x</button>`).join('')}</div>`;
 
 function nowHtml() {
@@ -131,7 +140,7 @@ function nowHtml() {
   if (!d?.name) return '';
   return `<div class="now"><div class="name">${node(r)}${esc(d.name)}</div>
     ${r ? `<div class="muted">${esc([typeNames(r), r.time, made(r).toLowerCase()].filter(Boolean).join(', '))}</div>` : '<div class="muted">No recipe for this one, so nothing from it is on the shopping list.</div>'}
-    <div class="row">${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a><button class="btn" data-act="cooked" data-name="${esc(r.name)}" data-row="${sel}">Mark as cooked</button>` : ''}<button class="btn" data-act="clear">Clear day</button></div>
+    <div class="row">${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a><button class="btn" data-act="cooked" data-name="${esc(r.name)}" data-row="${sel}">Mark as cooked</button>` : ''}<button class="btn" data-act="move" data-row="${sel}">Move</button><button class="btn" data-act="clear">Clear day</button></div>
     ${r ? `<div class="row">${scaleSeg(r)}${r.servings ? `<span class="muted">${esc(lib.scaleServings(/^\d+$/.test(r.servings) ? Number(r.servings) : r.servings, r.scale) ?? '')}</span>` : ''}</div>` : ''}</div>`;
 }
 
@@ -167,14 +176,14 @@ const pages = {};
 pages.plan = {
   title: 'Dinner plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol><div data-part="fill">${fillHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches) { sel = null; return; }
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name));
     drawPanel(); refresh();
   },
-  parts: { week: weekHtml, now: nowHtml, choices: choicesHtml },
+  parts: { week: weekHtml, fill: fillHtml, now: nowHtml, choices: choicesHtml },
 };
 
 // ---------- recipes ----------
@@ -188,7 +197,7 @@ const bookHtml = () => {
 };
 pages.recipes = {
   title: 'Recipes',
-  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : ''}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`),
+  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/have">What can I make?</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`),
   parts: { book: bookHtml },
 };
 
@@ -357,9 +366,9 @@ function frame(page, arg) {
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
   $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 3).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
-    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
-    `<div class="crumb">${['recipe', 'edit', 'new'].includes(page) ? `<a href="${esc(page === 'edit' ? link(arg) : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${statusHtml()}`;
-  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'recipes' && ['recipe', 'edit'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'have'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
+    `<div class="crumb">${['recipe', 'edit', 'new', 'have'].includes(page) ? `<a href="${esc(page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
+  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'recipes' && ['recipe', 'edit', 'have'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }
@@ -463,7 +472,7 @@ function route() {
   return pages[page] && (name || !['recipe', 'edit'].includes(page)) ? [page, name] : ['plan'];
 }
 
-let last = '', bookAt = '#/recipes'; // where the list of recipes was left
+let last = '', bookAt = '#/recipes', fromHave = false; // where the list of recipes was left
 function start() {
   if (!signedIn()) return door();
   document.body.classList.remove('out');
@@ -476,6 +485,7 @@ function start() {
   }
   dirty = false;
   if (page === 'recipes') bookAt = location.hash;
+  if (page === 'recipes' || page === 'have') fromHave = page === 'have';
   if ($('#sheet').open) $('#sheet').close();
   if (page === 'recipe' && recipe(arg) && !open.some((n) => V.norm(n) === V.norm(arg))) { open = [...open, recipe(arg).name].slice(-6); keep.set('open', open); }
   frame(page, arg);
@@ -587,6 +597,12 @@ setInterval(pull, 30000);
 const forms = {}, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
 const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const idea = ideas(app), tag = tags(app), bar = sidebar({ ...app, ideas: idea.all });
+
+const redrawPlan = (row) => { // after several days changed at once
+  if (route()[0] !== 'plan') return refresh();
+  if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
+};
+suggest({ ...app, redrawPlan }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app);
 
 setTheme();
 start();

@@ -56,7 +56,8 @@ main:focus { outline: none; }
 .tab.page a { flex: 1; padding-right: 2px; }
 .tab button { flex: none; width: 26px; height: 26px; margin-right: 5px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
 @media (hover: hover) { .tab button:hover { background: var(--raise); color: var(--text); } }
-#tabs .status { align-self: center; margin: 0 0 6px auto; }
+#tabs .status { align-self: center; margin: 0 0 6px; }
+#tabs .icon.go { margin-left: auto; }
 .status { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 @media (hover: hover) { .status:hover { background: var(--raise); color: var(--text); } }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--meatless); }
@@ -178,6 +179,30 @@ dialog#drawer { width: min(320px, 88vw); height: 100dvh; max-height: none; margi
   .crumb a { margin-left: 0; }
 }
 
+/* Suggested dinners, the quick switcher, and what is in the kitchen */
+[data-part=fill] { margin: 14px 0 0 12px; }
+.offer { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 8px 10px; align-items: center; padding: 10px 0; min-height: 76px; }
+.offer .btn:last-child:nth-child(3) { grid-column: 3 / -1; justify-self: end; }
+.offer .node.empty { background: none; border: 2px solid var(--none); }
+.offer div { min-width: 0; } .offer b, .offer small { display: block; line-height: 1.35; } .offer b { font-weight: 600; } .offer small { font-size: .875rem; color: var(--muted); }
+.foot { position: sticky; bottom: 0; margin: 0 -24px -28px; padding: 12px 24px calc(16px + env(safe-area-inset-bottom)); background: var(--page); border-top: 1px solid var(--line); }
+.foot .btn { width: 100%; min-height: 44px; }
+dialog.jump { overflow: hidden; } dialog.jump[open] { display: flex; flex-direction: column; }
+.ask { flex: none; display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.jumps { flex: 1; overflow: auto; list-style: none; padding: 6px; }
+.jumps li { display: grid; grid-template-columns: 12px 1fr auto; gap: 12px; align-items: center; min-height: 44px; padding: 4px 12px; border-radius: 6px; cursor: pointer; }
+@media (hover: hover) { .jumps li:hover { background: var(--rail); } }
+.jumps li[aria-selected=true] { background: var(--tint); }
+.jumps small { font-size: .875rem; color: var(--muted); }
+.none { padding: 0 24px 24px; }
+form.add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.pad > .line.scroll { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 860px) {
+  .btn, .foot .btn { min-height: 44px; }
+  .offer { grid-template-columns: 12px 1fr auto; } .offer .btn + .btn { grid-column: 3; } .offer div { grid-row: span 2; } .offer .node { grid-row: span 2; }
+  .pad > .line.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
+}
+
 /* One recipe */
 .recipe { max-width: 980px; }
 .recipe .photo { display: block; width: 100%; max-height: 380px; object-fit: cover; border-radius: 8px; margin-bottom: 24px; }
@@ -249,7 +274,7 @@ dialog section > * + * { margin-top: 10px; }
   body.out { padding-bottom: 0; }
   #tabs { height: 48px; padding: 0 8px 0 16px; align-items: center; }
   #tabs .tab { display: none; } #tabs .open { display: none; }
-  #tabs .status { margin: 0 0 0 auto; min-height: 44px; }
+  #tabs .status { margin: 0; min-height: 44px; }
   .crumb { display: flex; align-items: center; min-width: 0; font-weight: 650; }
   .crumb a { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -14px; text-decoration: none; }
   .crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

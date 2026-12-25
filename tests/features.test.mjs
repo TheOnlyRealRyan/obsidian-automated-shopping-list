@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
+import { fillDays, isWeekday, rank } from '../docs/suggest.js';
+import { score } from '../docs/switcher.js';
+import { covers, mainItems, rankByHave } from '../docs/have.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
 const NOW = new Date(2026, 11, 26, 12).getTime(), ago = (days) => new Date(NOW - days * 86400000);
@@ -21,4 +24,44 @@ test('recipes in groups', () => {
   assert.deepEqual(shape('tag'), [['Braai', 'Arayes,Curry']]);
   assert.equal(groupsBy([R('x')], 'cuisine')[0].label, 'No cuisine');
   assert.deepEqual([groupOf(LIST, 'favourites').list.length, groupOf(LIST, 'type:beef').list.length, groupOf(LIST, 'nope:x'), groupOf(LIST, '')], [1, 2, null, null]);
+});
+
+const days = (...names) => ['Sat', 'Sun', 'Mon', 'Tue', 'Wed'].map((day, i) => ({ day, name: names[i] ?? '' }));
+const D = (name, types, minutes, o = {}) => R(name, { types, minutes, ingredients: '1 egg', season: ['summer'], ...o });
+const POOL = [
+  D('Roast', ['beef'], 240), D('Steak', ['beef'], 15), D('Wrap', ['chicken'], 30), D('Pie', ['chicken'], 90), D('Fish', ['seafood'], 25), D('Dhal', ['meatless'], 30), D('Ribs', ['pork'], 180),
+  D('Stew', ['lamb'], 30, { season: ['winter'] }), D('Fresh', ['pork'], 20, { madeAt: ago(2) }), D('Cake', ['dessert'], 20), D('Bare', ['pork'], 10, { ingredients: '' }),
+];
+
+test('empty days get different, in-season dinners, quick ones on weekdays', () => {
+  for (let run = 0; run < 50; run++) {
+    const picks = fillDays({ recipes: POOL, days: days('Steak'), season: 'summer', now: NOW, luck: Math.random }), names = picks.map((p) => p.name);
+    assert.deepEqual(picks.map((p) => p.day), ['Sun', 'Mon', 'Tue', 'Wed']);
+    assert.equal(new Set(names).size, 4);
+    for (const no of ['Steak', 'Cake', 'Bare', 'Stew', 'Fresh']) assert.ok(!names.includes(no), no);
+    const types = ['beef', ...names.map((n) => POOL.find((r) => r.name === n).types[0])];
+    for (let i = 1; i < types.length; i++) assert.notEqual(types[i], types[i - 1], names.join());
+    for (const p of picks.filter((x) => isWeekday(x.day))) assert.ok(POOL.find((r) => r.name === p.name).minutes <= 30, `${p.day} ${p.name}`);
+  }
+  assert.deepEqual(fillDays({ recipes: [], days: days('a', 'b', 'c', 'd'), season: 'summer' }), [{ row: 4, day: 'Wed', name: '', seen: [] }]);
+  assert.equal(rank({ recipes: POOL, days: days('Steak'), names: days('Steak').map((d) => d.name), row: 1, season: 'summer', now: NOW }).length, 8);
+});
+
+test('the switcher finds names by start, words and letters', () => {
+  const best = (q) => ['Beef Bourguignon', 'Butter Chicken', 'Chicken Noodle Soup', 'Creme Brûlée', 'Shopping'].map((n) => [score(n, q), n]).filter(([s]) => s).sort((a, b) => b[0] - a[0]).map(([, n]) => n);
+  assert.equal(best('chick')[0], 'Chicken Noodle Soup');
+  assert.equal(best('soup chi')[0], 'Chicken Noodle Soup');
+  assert.equal(best('brulee')[0], 'Creme Brûlée');
+  assert.equal(best('bfbg')[0], 'Beef Bourguignon');
+  assert.deepEqual(best('zzz'), []);
+});
+
+test('what can I make: names match the shopping list, staples stay out', () => {
+  assert.deepEqual(mainItems('# Sauce\n2 cloves garlic, crushed\nsalt and pepper\n30 ml olive oil\n1 tsp ground cumin\n250 ml water\n4 chicken breast fillets\n1 cup chicken stock\n2 red pepper'), ['garlic', 'chicken breast fillets', 'chicken stock', 'red pepper']);
+  const yes = [['chicken', 'chicken breast fillets'], ['tomato', 'cherry tomatoes'], ['potato', 'baby potato'], ['potatoes', 'potatoes'], ['onion', 'red onion'], ['coconut milk', 'coconut milk'], ['egg', 'eggs'], ['cheese', 'cheese'], ['mince', 'beef mince']];
+  const no = [['chicken', 'chicken stock'], ['tomato', 'tomato paste'], ['garlic', 'garlic powder'], ['milk', 'coconut milk'], ['cream', 'cream cheese'], ['beef mince', 'lamb mince'], ['chicken breast', 'chicken thigh'], ['', 'egg'], ['rice', 'rice vinegar']];
+  for (const [h, i] of yes) assert.ok(covers(h, i), `${h} covers ${i}`);
+  for (const [h, i] of no) assert.ok(!covers(h, i), `${h} does not cover ${i}`);
+  const out = rankByHave([{ r: R('A'), items: ['rice', 'peas', 'prawn'] }, { r: R('B'), items: ['rice', 'eggs'] }, { r: R('C'), items: ['tofu'] }, { r: R('D'), items: [] }], ['rice', 'egg']);
+  assert.deepEqual(out.map((x) => [x.r.name, x.got, x.total, x.missing.join()]), [['B', 2, 2, ''], ['A', 1, 3, 'peas,prawn']]);
 });
