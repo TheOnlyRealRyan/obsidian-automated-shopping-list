@@ -196,3 +196,26 @@ test('changes made on the saved copy reach Drive after connecting', async () => 
   assert.match(w.obsidian.text('Lasagna'), /scale: 2/);
   assert.equal(s.waiting, 0);
 });
+
+test('ideas: the note is made once, and an existing one is added to', async () => {
+  const w = world(), a = await w.browser(), b = await w.browser();
+  const add = (idea) => ({ doc: 'ideas', do: 'idea', idea, on: true });
+  a.add(add('Ramen')); await settle(a);
+  b.add(add('Kiev')); assert.equal(V.readIdeas(b.view().ideas).length, 1); await settle(b);
+  assert.match(w.obsidian.text('Dinner ideas'), /^# Dinner ideas\n\n## To try\n\n- Ramen\n- Kiev\n/);
+  assert.equal([...w.obsidian.drive.values()].filter((f) => f.name === 'Dinner ideas.md').length, 1);
+  b.add({ doc: 'ideas', do: 'idea', idea: 'Ramen', on: false }); await settle(b); await a.sync();
+  assert.deepEqual(V.readIdeas(a.view().ideas).map((i) => i.name), ['Kiev']);
+  assert.equal(b.waiting, 0);
+});
+
+test('a swap happens whole or not at all, and tags are written', async () => {
+  const w = world(), s = await w.browser(), swap = { doc: 'plan', do: 'swap', row: 0, day: 'Fri', from: 'Lasagna', row2: 1, day2: 'Sat', to: '' };
+  s.add(swap, { doc: recipeDoc('Lasagna'), do: 'tag', tag: 'favourite', on: true }); await settle(s);
+  assert.deepEqual(V.readPlan(w.obsidian.text('Dinner Plan')).map((r) => r.name), ['', 'Lasagna']);
+  assert.match(w.obsidian.text('Lasagna'), /  - recipe\n  - favourite\n/);
+  w.obsidian.edit('Dinner Plan', (t) => t.replace('[[Lasagna]]', '[[Burgers]]'));
+  s.add({ ...swap, from: '', to: 'Lasagna' }); await settle(s);
+  assert.deepEqual(V.readPlan(w.obsidian.text('Dinner Plan')).map((r) => r.name), ['', 'Burgers']);
+  assert.match(s.notes[0], /not swapped/);
+});

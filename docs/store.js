@@ -19,6 +19,12 @@ function apply(op, text) {
     if (r.text !== undefined) return r;
     return { refused: `${op.day} was changed in Obsidian${r.refused ? ' to ' + r.refused : ''}, so ${op.to ? op.to + ' was not planned' : 'it was not cleared'}.` };
   }
+  if (op.do === 'swap') {
+    const r = V.swapPlan(text, op);
+    return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
+  }
+  if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
+  if (op.do === 'idea') return { text: V.setIdea(text, op) };
   if (op.do === 'tick') return { text: V.writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))) };
   if (op.do === 'untick') return { text: V.writeTicks(text, (s) => s.clear()) };
   if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
@@ -52,9 +58,9 @@ export class Store {
   get waiting() { return this.s.ops.length; }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '' };
     for (const f of Object.values(this.s.files)) {
       if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
       else v[f.kind] = f.text;
@@ -120,6 +126,11 @@ export class Store {
 
       const ops = this.s.ops.filter((o) => o.doc === first.doc && o.do !== 'new'), file = this.file(first.doc);
       const drop = (then) => this.change((s) => { s.ops = s.ops.filter((o) => !ops.some((d) => d.id === o.id)); then?.(s); });
+      if (!file && first.doc === 'ideas') { // the one list the vault may not have yet
+        const r = await this.ask('create', { kind: 'ideas', text: V.IDEAS });
+        this.change((s) => { s.files[r.id] = { id: r.id, name: r.name, kind: 'ideas', ver: r.ver, text: r.text }; });
+        continue;
+      }
       if (!file) { drop(); this.notice(`${first.doc.replace('recipe/', '')} is no longer in Google Drive, so the change to it was not saved.`); continue; }
 
       let text = file.text;
@@ -143,7 +154,7 @@ export class Store {
       s.files[r.id] = { id: r.id, name: r.name, kind: 'recipe', ver: r.ver, text: op.text };
       if (renamed) for (const o of s.ops) {
         if (o.doc === op.doc) o.doc = recipeDoc(r.name);
-        if (o.do === 'plan') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
+        if (o.do === 'plan' || o.do === 'swap') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
       }
     });
     if (renamed) this.notice(`Google Drive already had a recipe called ${op.name}, so this one was saved as ${r.name}.`);

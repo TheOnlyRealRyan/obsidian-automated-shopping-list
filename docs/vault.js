@@ -303,6 +303,92 @@ export function setPlan(text, { row, day, from, to, link }) {
   return { text: all.join(eolOf(text)) };
 }
 
+// Two days trade places, cell for cell, so an alias or a link to a heading moves along. Both or neither.
+export function swapPlan(text, { row, day, from, row2, day2, to }) {
+  const all = lines(text), t = planTable(all), rows = t?.rows.slice(2) ?? [], a = rows[row], b = rows[row2];
+  if (!a || !b || a === b || (a.cells[0] ?? '') !== day || (b.cells[0] ?? '') !== day2) return { refused: true };
+  for (const r of [a, b]) while (r.cells.length <= t.col) r.cells.push('');
+  const now = [a, b].map((r) => norm(cellName(r.cells[t.col])));
+  if (now[0] === norm(to) && now[1] === norm(from)) return { text }; // already done
+  if (now[0] !== norm(from) || now[1] !== norm(to)) return { refused: true };
+  [a.cells[t.col], b.cells[t.col]] = [b.cells[t.col], a.cells[t.col]];
+  all.splice(t.rows[0].line, t.rows.length, ...rebuild(t));
+  return { text: all.join(eolOf(text)) };
+}
+
+// ---------- tags ----------
+
+export const FAVOURITE = 'favourite';
+const OWN = ['recipe', FAVOURITE, ...SEASONS, ...TYPES]; // the tags that have a place of their own on the site
+export const ownTags = (tags) => tags.filter((t) => !OWN.includes(norm(t)));
+
+// What Obsidian accepts as a tag: letters, digits, _ - and / for a tag inside a tag, and not only digits
+export function cleanTag(s) {
+  const t = String(s ?? '').trim().replace(/^#+/, '').replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}_/-]/gu, '')
+    .replace(/-{2,}/g, '-').replace(/\/{2,}/g, '/').replace(/^[-/]+|[-/]+$/g, '');
+  return /^[\d/]*$/.test(t) ? '' : t;
+}
+
+export function setTag(text, tag, on) { // every other tag stays, in its order
+  const tags = asList(getProp(text, 'tags')), has = tags.some((t) => norm(t) === norm(tag));
+  if (has === on) return text;
+  return setProp(text, 'tags', on ? [...tags, tag] : tags.filter((t) => norm(t) !== norm(tag)));
+}
+
+// ---------- the ideas in the note "Dinner ideas" ----------
+
+export const IDEAS = '# Dinner ideas\n\n## To try\n';
+const TO_TRY = /^#{1,6}\s*to try\s*:?\s*$/i;
+const BULLET = /^(\s*)[-*+]\s+(?:\[(.)\]\s+)?(.*\S)\s*$/;
+
+function ideasAt(all) { // one entry per top bullet, with the lines indented under it
+  const s = section(all, TO_TRY), out = [];
+  if (!s) return null;
+  for (let i = s[0]; i < s[1]; i++) {
+    const m = all[i].match(BULLET);
+    if (!m) continue;
+    const start = i;
+    while (i + 1 < s[1] && /^\s+\S/.test(all[i + 1]) && all[i + 1].match(/^\s*/)[0].length > m[1].length) i++;
+    out.push({ at: [start, i + 1], done: !!m[2]?.trim(), text: [m[3], ...all.slice(start + 1, i + 1)].join('\n') });
+  }
+  return { s, list: out };
+}
+
+// An idea is a dish, perhaps with a note or a link: "Ramen: https://...", "[Ramen](https://...)" or "[[Ramen]] for winter"
+function readIdea(text) {
+  const first = text.split('\n')[0], link = text.match(/https?:\/\/[^\s<>)\]]+/)?.[0] ?? '';
+  const md = first.match(/^\[([^\]]+)\]\([^)]*\)\s*(.*)$/), wiki = first.match(/^\[\[([^\]|#]+)[^\]]*\]\]\s*(.*)$/);
+  const [, name, rest] = md ?? wiki ?? first.match(/^(.+?)(?::\s+| - |\s+(?=\(|https?:))(.*)$/) ?? [null, first, ''];
+  const more = [rest, ...text.split('\n').slice(1).map((l) => l.trim().replace(/^[-*+]\s+/, ''))].join('\n');
+  const note = more.replace(link, '').replace(/\[([^\]]*)\]\(\s*\)/g, '$1').replace(/^[\s:,-]+|\(\s*\)/g, '').trim();
+  return { text, name: name.replace(/[*_`]{2,}/g, '').trim(), note, link };
+}
+
+export const readIdeas = (text) => (ideasAt(lines(text))?.list ?? []).filter((x) => !x.done).map((x) => readIdea(x.text));
+export const writeIdea = (name, note) => [name, note].map((s) => String(s ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(': ');
+
+export function setIdea(text, { idea, on, at }) { // adds or removes one bullet; `at` puts a removed one back in its place
+  const all = lines(text), eol = eolOf(text), found = ideasAt(all);
+  const same = found?.list.find((x) => norm(x.text) === norm(idea));
+  if (!!same === on) return text;
+  if (!on) { all.splice(same.at[0], same.at[1] - same.at[0]); return all.join(eol); }
+  const put = idea.split('\n').map((l, i) => (i ? l : '- ' + l));
+  if (!found) {
+    while (all.length && !all.at(-1).trim()) all.pop();
+    all.push(...(all.length ? [''] : []), '## To try', '', ...put, '');
+    return all.join(eol);
+  }
+  const { s, list } = found, next = list[at];
+  if (next) all.splice(next.at[0], 0, ...put);
+  else if (list.length) all.splice(list.at(-1).at[1], 0, ...put);
+  else { // an empty section: after what it says, with one blank line on either side
+    let end = s[1];
+    while (end > s[0] && !all[end - 1].trim()) end--;
+    all.splice(end, s[1] - end, '', ...put, '');
+  }
+  return all.join(eol);
+}
+
 // ---------- ticks in the Master Shopping List (same callout as Dev/Scripts/shopping-planner) ----------
 
 const TICKS = '> [!info]- Shopping state (ticked = already have; managed by the shopping list)';
