@@ -25,17 +25,22 @@ export function times(text) {
   return out;
 }
 
-let kit = null; // what app.js lends: { esc, inline, ingredients, keep, toast, finish }
-let view = null, now = null, timers = [], tick = 0, sound = null, lock = null;
+let kit = null; // what app.js lends: { esc, inline, ingredients, recipe, keep, toast, closed, finish }
+let view = null, pill = null, now = null, timers = [], tick = 0, sound = null, lock = null;
 const reached = new Map(); // recipe -> the step it was left at
 
+export const begun = (name) => reached.get(name) > 0;
 const secondsLeft = (t) => Math.max(0, Math.ceil((t.ends - Date.now()) / 1000));
 const save = () => kit.keep.set('timers', timers);
 
 export function setupCook(tools) {
   kit = tools;
   timers = kit.keep.get('timers', []).filter((t) => Date.now() - t.ends < 600000); // a reload does not lose a timer
-  if (timers.length) run();
+  pill = document.createElement('button');
+  pill.className = 'btn main pill'; pill.hidden = true;
+  pill.onclick = () => { const t = next(), r = t && kit.recipe(t.name); if (r?.directions) openCook(r); else { timers = timers.filter((x) => x !== t); save(); drawPill(); } };
+  document.body.append(pill);
+  if (timers.length) { run(); drawPill(); }
   document.addEventListener('visibilitychange', awake);
   addEventListener('hashchange', () => view?.open && view.close());
 }
@@ -54,7 +59,7 @@ export function openCook(r) {
     document.body.append(view);
     view.addEventListener('click', click);
     view.addEventListener('keydown', keys);
-    view.addEventListener('close', () => { lock?.release?.(); lock = null; document.documentElement.style.overflow = ''; });
+    view.addEventListener('close', () => { lock?.release?.(); lock = null; document.documentElement.style.overflow = ''; drawPill(); kit.closed(); });
     swipes();
   }
   view.setAttribute('aria-label', 'Cooking ' + r.name);
@@ -63,7 +68,7 @@ export function openCook(r) {
     <div class="cook-main"><section class="cook-step" tabindex="-1" aria-live="polite"></section><section id="cook-list" class="cook-list" aria-label="Ingredients"><h2>Ingredients${r.scale === 1 ? '' : ', ' + r.scale + 'x'}</h2>${kit.ingredients(r)}</section></div>
     <footer><button class="btn" data-cook="back">Back</button><button class="btn main" data-cook="next"></button></footer>`;
   document.documentElement.style.overflow = 'hidden';
-  view.showModal();
+  view.showModal(); drawPill();
   draw(); drawTimers(); awake();
   view.querySelector('.cook-step').focus({ preventScroll: true });
 }
@@ -139,12 +144,11 @@ function run() {
     if (!timers.length) return clearInterval(tick);
     for (const t of timers) {
       if (secondsLeft(t) > 0 || t.rung >= 20) continue;
-      if (!t.rung && !view?.open) kit.toast(`Time is up: ${spoken(t.sec)}, step ${t.step} of ${t.name}.`, null, 60000);
+      if (!t.rung && !view?.open) kit.toast(`Time is up: ${spoken(t.sec)}, step ${t.step} of ${t.name}.`, null, 10000);
       if (++t.rung === 1) save();
       if (t.rung % 2) ring();
-      if (t.rung === 20 && !view?.open) { timers = timers.filter((x) => x !== t); save(); }
     }
-    if (view?.open) drawTimers();
+    if (view?.open) drawTimers(); else drawPill();
   }, 1000);
 }
 
@@ -156,6 +160,14 @@ function ring() {
     o.frequency.value = hz; g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
     o.connect(g).connect(sound.destination); o.start(t); o.stop(t + 0.2);
   }
+}
+
+// With the view closed, the timer that is up first stays in sight and leads back to it
+const next = () => timers.toSorted((a, b) => a.ends - b.ends)[0];
+function drawPill() {
+  const t = next();
+  pill.hidden = !t || !!view?.open;
+  if (t) pill.textContent = `${t.name}, ${secondsLeft(t) ? clock(secondsLeft(t)) : 'time is up'}`;
 }
 
 function drawTimers() {

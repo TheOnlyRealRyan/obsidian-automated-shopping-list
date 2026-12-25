@@ -9,7 +9,7 @@ import { suggest } from './suggest.js';
 import { switcher } from './switcher.js';
 import { have } from './have.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
-import { setupCook, openCook } from './cook.js';
+import { setupCook, openCook, begun } from './cook.js';
 import { byAisle, listText } from './aisles.js';
 
 
@@ -243,7 +243,7 @@ function recipeHtml(name) {
   const steps = r.directions.split('\n').filter((l) => l.trim());
   return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden></div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${tag.star(r)}</div>
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    <div class="row do">${steps.length ? `<button class="btn main" data-act="cook" data-name="${esc(r.name)}">Start cooking</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button><a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a></div></div></div>
+    <div class="row do">${steps.length ? `<button class="btn main" data-act="cook" data-name="${esc(r.name)}">${begun(r.name) ? 'Carry on cooking' : 'Start cooking'}</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button><a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a></div></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}
     <div class="cook"><section><div class="head"><h2>Ingredients</h2>${scaleSeg(r)}</div>${ingredientsHtml(r)}</section>
     <section><div class="head"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${inline(l)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
@@ -432,7 +432,7 @@ function settings() {
     <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
     : connectHtml}</section>
     <section><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">${[['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${t}</button>`).join('')}</div></section>
-    ${store.connected && !testing() ? '<section><h3>Change password</h3><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><input class="field" type="password" name="old" placeholder="Current password" aria-label="Current password" autocomplete="current-password" required><input class="field" type="password" name="password" placeholder="New password, at least 8 characters" aria-label="New password" autocomplete="new-password" minlength="8" required><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form><p class="muted">Every other browser has to sign in again.</p></section>' : ''}
+    ${store.connected && !testing() ? '<section><h3>Change password</h3><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form><p class="muted">Every other browser has to sign in again.</p></section>' : ''}
     <section><button class="btn" data-act="signout">Sign out of this browser</button>${store.waiting ? `<p class="muted">${changes(store.waiting)} not saved to Google Drive yet.</p>` : ''}</section></div>`);
 }
 
@@ -637,7 +637,7 @@ const redrawPlan = (row) => { // after several days changed at once
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
 suggest({ ...app, redrawPlan }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app);
-setupCook({ esc, inline, keep, toast, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
+setupCook({ esc, inline, keep, toast, recipe, closed: refresh, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
 
 setTheme();
 start();

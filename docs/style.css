@@ -209,7 +209,7 @@ form.add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 /* One recipe */
 .recipe { container: recipe / inline-size; }
 .lead { display: grid; gap: 20px; }
-.titled { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; } .titled .star { flex: none; margin: -5px -12px 0 0; }
+.titled { display: flex; align-items: flex-start; gap: 4px; } .titled .star { flex: none; margin: -5px -12px 0 0; }
 .photo { aspect-ratio: 16 / 9; border-radius: 8px; background: var(--rail); overflow: hidden; }
 .photo[hidden] { display: none; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -301,6 +301,8 @@ dialog form { gap: 14px; }
 .timer b { font-size: 1.5rem; font-weight: 650; min-width: 4.5rem; white-space: nowrap; } .timer span { flex: 1; min-width: 0; color: var(--muted); }
 .timer .btn { min-height: 44px; }
 .timer.up { background: var(--accent); } .timer.up b, .timer.up span { color: var(--on-accent); }
+.pill { position: fixed; right: 24px; bottom: 24px; z-index: 6; min-height: 44px; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
+.pill[hidden], body.out .pill { display: none; }
 .cook-main { flex: 1; min-height: 0; display: grid; }
 .cook-step { overflow: auto; display: flex; flex-direction: column; padding: 28px 24px; outline: none; }
 .cook-step::before, .cook-step::after { content: ""; flex: 1; }
@@ -352,6 +354,8 @@ body:has(.save) #toasts { bottom: 84px; }
   dialog.tall { height: 90dvh; }
   dialog .in { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
   #toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .pill { right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); } body:has(.save) .pill { bottom: calc(142px + env(safe-area-inset-bottom)); }
+  .props > div:has(a, button) { min-height: 30px; align-items: center; } .props a, .props button.link { display: inline-block; padding: 3px 0 !important; }
   body:has(.save) #toasts { bottom: calc(142px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 861px) {
