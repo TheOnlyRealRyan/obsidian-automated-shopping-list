@@ -89,7 +89,7 @@ function draw() {
 function move(by) {
   const to = now.at + by;
   if (to < 0) return;
-  if (to >= now.steps.length) { const { r } = now; reached.delete(r.name); view.close(); kit.finish(r); return; }
+  if (to >= now.steps.length) { const { r } = now; reached.delete(r.name); timers = timers.filter((t) => t.name !== r.name || secondsLeft(t)); save(); view.close(); kit.finish(r); return; }
   now.at = to; now.list = false; draw();
 }
 
