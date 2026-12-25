@@ -1,0 +1,53 @@
+// A stand-in for Google Drive, used until DRIVE_URL is set in config.js.
+// It keeps its own notes in this browser and answers the same requests as backend/Code.gs, so the site syncs with it
+// exactly as it will with Drive. Nothing in here ever reaches the real vault.
+import * as V from './vault.js';
+
+export const TEST = 'test';
+const KEY = 'testdb';
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const write = (db) => localStorage.setItem(KEY, JSON.stringify(db));
+const ver = (text) => { let a = 5381, b = 52711; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length; };
+const find = (db, id) => db.notes.find((n) => n.id === id);
+
+export const hasTest = () => !!read()?.notes;
+export const clearTest = () => localStorage.removeItem(KEY);
+export function fillTest({ files, images }) { write({ notes: files.map(({ id, name, kind, text }) => ({ id, name, kind, text })), images, made: {}, n: 0 }); }
+
+export async function testPost(q) {
+  const db = read();
+  if (!db) return { error: 'key' };
+  const out = (n) => ({ id: n.id, name: n.name, kind: n.kind, ver: ver(n.text) });
+  if (q.action === 'sync') return { files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
+  if (q.action === 'image') { const m = db.images?.[q.name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; }
+  if (q.action === 'write') {
+    const n = find(db, q.id);
+    if (!n) return { gone: true };
+    if (ver(n.text) !== q.ver) return { conflict: true, ver: ver(n.text), text: n.text };
+    n.text = q.text; write(db);
+    return { ver: ver(n.text) };
+  }
+  if (q.action === 'create') {
+    if (db.made[q.once]) return db.made[q.once];
+    const taken = new Set(db.notes.filter((n) => n.kind === 'recipe').map((n) => V.norm(n.name)));
+    let name = V.cleanName(q.name);
+    for (let i = 2; taken.has(V.norm(name)); i++) name = V.cleanName(q.name) + ' ' + i;
+    const note = { id: 't' + ++db.n, name, kind: 'recipe', text: q.text };
+    db.notes.push(note);
+    const r = { id: note.id, name, ver: ver(note.text) };
+    db.made[q.once] = r; write(db);
+    return r;
+  }
+  return { error: 'unknown request' };
+}
+
+// Changes the test notes behind the site's back, the way an edit in Obsidian would. Returns what it did.
+export function editAsObsidian() {
+  const db = read(), plan = db.notes.find((n) => n.kind === 'plan'), days = V.readPlan(plan.text) ?? [];
+  const planned = new Set(days.map((d) => V.norm(d.name)));
+  const pool = db.notes.filter((n) => n.kind === 'recipe' && !planned.has(V.norm(n.name)) && !V.readRecipe('', n.text).types.some((t) => ['dessert', 'side', 'spice'].includes(t)));
+  const row = Math.max(0, days.findIndex((d) => !d.name)), pick = pool[Math.floor(Math.random() * pool.length)];
+  plan.text = V.setPlan(plan.text, { row, day: days[row].day, from: days[row].name, to: pick.name, link: true }).text;
+  write(db);
+  return { day: days[row].day, name: pick.name };
+}

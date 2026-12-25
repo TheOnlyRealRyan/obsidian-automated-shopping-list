@@ -1,0 +1,179 @@
+/**
+ * Connects the recipe site to the Obsidian vault in Google Drive.
+ * Runs in the vault owner's own Google account and answers only to the site's password or an allowed Google account.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan" and "Master Shopping List", and nothing else.
+ *
+ * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
+ */
+const CONFIG = {
+  RECIPES: '', // Drive folder IDs: Personal/Food/Recipes
+  LISTS: '',   // Personal/Food/Lists
+  IMAGES: '',  // Media/Images
+  FIRST_PASSWORD: '',    // "salt:hash" of the password that works until one is chosen on the site
+  GOOGLE_CLIENT_ID: '',  // optional, for Sign in with Google
+  GOOGLE_ACCOUNTS: [],   // the addresses that may sign in with Google
+};
+const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md' };
+
+const API = 'https://www.googleapis.com/drive/v3/files';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const props_ = () => PropertiesService.getScriptProperties();
+const random_ = () => (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+const hash_ = (salt, text) => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + text, Utilities.Charset.UTF_8));
+
+function doPost(e) {
+  let out;
+  try {
+    const q = JSON.parse(e.postData.contents);
+    const run = { sync: sync_, write: write_, create: create_, image: image_, password: password_ }[q.action];
+    if (q.action === 'login') out = login_(q);
+    else if (!props_().getProperty('KEY') || q.key !== props_().getProperty('KEY')) out = { error: 'key' };
+    else out = run ? run(q) : { error: 'unknown request' };
+  } catch (err) { out = { error: String(err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() { return ContentService.createTextOutput('The recipe site talks to this address. There is nothing to see here.'); }
+
+/** Run this once from the editor. It asks for permission and checks that the vault can be read. */
+function test() {
+  const files = list_();
+  console.log(files.filter(f => f.kind === 'recipe').length + ' recipes found');
+  for (const kind in LISTS_USED) console.log(LISTS_USED[kind] + ': ' + (files.some(f => f.kind === kind) ? 'found' : 'NOT FOUND'));
+}
+
+// ---------- signing in ----------
+
+function login_(q) { // twenty wrong tries stop new sign-ins for ten minutes. Browsers already signed in carry on
+  const cache = CacheService.getScriptCache(), tries = Number(cache.get('tries')) || 0;
+  if (tries >= 20) return { error: 'wait' };
+  if (!(q.credential ? google_(q.credential) : right_(q.password))) { cache.put('tries', String(tries + 1), 600); return { error: q.credential ? 'account' : 'password' }; }
+  if (!props_().getProperty('KEY')) props_().setProperty('KEY', random_());
+  return { key: props_().getProperty('KEY') };
+}
+
+function right_(password) {
+  const [salt, hash] = String(props_().getProperty('PASSWORD') || CONFIG.FIRST_PASSWORD).split(':');
+  return !!salt && !!hash && hash_(salt, String(password || '')) === hash;
+}
+
+function google_(credential) { // Google checks its own signature and expiry; the rest is checked here
+  if (!CONFIG.GOOGLE_CLIENT_ID) return false;
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return false;
+  const t = JSON.parse(r.getContentText());
+  return t.aud === CONFIG.GOOGLE_CLIENT_ID && String(t.email_verified) === 'true' && Number(t.exp) * 1000 > Date.now() &&
+    CONFIG.GOOGLE_ACCOUNTS.map(a => a.toLowerCase()).includes(String(t.email).toLowerCase());
+}
+
+function password_(q) { // a new password also makes a new key, so every other browser has to sign in again
+  if (!right_(q.old)) return { error: 'password' };
+  const text = String(q.password || ''); if (text.length < 8 || text.length > 200) return { error: 'The new password needs at least 8 characters.' };
+  const salt = random_(), key = random_();
+  props_().setProperties({ PASSWORD: salt + ':' + hash_(salt, text), KEY: key });
+  return { key };
+}
+
+// ---------- Drive ----------
+
+function request_(url, options) {
+  return Object.assign({ url, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }, options);
+}
+
+function check_(r) {
+  if (r.getResponseCode() < 300) return r;
+  throw Error('Google Drive answered ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
+}
+
+function call_(url, options) {
+  const q = request_(url, options); delete q.url;
+  return check_(UrlFetchApp.fetch(url, q));
+}
+
+const query_ = o => '?' + Object.keys(o).map(k => k + '=' + encodeURIComponent(o[k])).join('&');
+
+function kind_(f) { // which note this is, or '' for one the site has nothing to do with
+  if (f.trashed || !/\.md$/i.test(f.name) || / \(conflict \d{4}-[\d-]+\)\.md$/i.test(f.name)) return '';
+  if ((f.parents || []).includes(CONFIG.RECIPES)) return 'recipe';
+  if ((f.parents || []).includes(CONFIG.LISTS)) return Object.keys(LISTS_USED).find(k => LISTS_USED[k] === f.name) || '';
+  return '';
+}
+
+function list_() { // the newest first, so that of two notes with one name the newest counts
+  const q = "('" + CONFIG.RECIPES + "' in parents or '" + CONFIG.LISTS + "' in parents) and trashed = false";
+  const out = [], seen = {};
+  let page = '';
+  do {
+    const o = { q, pageSize: 1000, orderBy: 'modifiedTime desc', fields: 'nextPageToken,files(id,name,parents,md5Checksum)' }; if (page) o.pageToken = page;
+    const r = JSON.parse(call_(API + query_(o)).getContentText());
+    for (const f of r.files) {
+      const kind = kind_(f), name = f.name.replace(/\.md$/i, ''), id = kind + '/' + name.toLowerCase();
+      if (!kind || !f.md5Checksum || seen[id]) continue;
+      seen[id] = true; out.push({ id: f.id, name, kind, ver: f.md5Checksum });
+    }
+    page = r.nextPageToken || '';
+  } while (page);
+  return out;
+}
+
+const text_ = id => call_(API + '/' + id + '?alt=media').getContentText('UTF-8');
+
+/** Everything the site shows. The text is sent only for notes that differ from what the browser has: q.have is { id: version }. */
+function sync_(q) {
+  const have = q.have || {}, files = list_(), need = files.filter(f => have[f.id] !== f.ver);
+  for (let i = 0; i < need.length; i += 40) {
+    const part = need.slice(i, i + 40);
+    UrlFetchApp.fetchAll(part.map(f => request_(API + '/' + f.id + '?alt=media')))
+      .forEach((r, n) => { part[n].text = check_(r).getContentText('UTF-8'); });
+  }
+  return { files };
+}
+
+/** Saves a note only if it is still the version the browser changed. Otherwise the current one goes back and the browser tries again. */
+function write_(q) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const r = UrlFetchApp.fetch(API + '/' + encodeURIComponent(q.id) + '?fields=id,name,parents,trashed,md5Checksum', { muteHttpExceptions: true, headers: request_('').headers });
+    if (r.getResponseCode() === 404) return { gone: true };
+    const f = JSON.parse(check_(r).getContentText());
+    if (f.trashed) return { gone: true };
+    if (!kind_(f)) return { error: 'This note is not one the site may change.' };
+    if (f.md5Checksum !== q.ver) return { conflict: true, ver: f.md5Checksum, text: text_(f.id) };
+    if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
+    const saved = call_(UPLOAD + '/' + f.id + '?uploadType=media&fields=md5Checksum', { method: 'patch', contentType: 'text/markdown', payload: Utilities.newBlob(q.text, 'text/markdown').getBytes() });
+    return { ver: JSON.parse(saved.getContentText()).md5Checksum };
+  } finally { lock.releaseLock(); }
+}
+
+/** Adds a recipe note. If the name is taken it becomes "Name 2", so an existing recipe is never replaced. */
+function create_(q) {
+  const wanted = String(q.name || '').replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/\s+/g, ' ').trim();
+  if (!wanted || wanted.length > 120) return { error: 'The recipe needs a name.' };
+  if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    // A request that is sent twice, because the first answer got lost on the way, must not make two notes
+    const cache = CacheService.getScriptCache(), before = q.once && cache.get('made ' + q.once);
+    if (before) return JSON.parse(before);
+    const taken = list_().filter(f => f.kind === 'recipe').map(f => f.name.toLowerCase());
+    let name = wanted;
+    for (let n = 2; taken.includes(name.toLowerCase()); n++) name = wanted + ' ' + n;
+    const edge = 'part' + random_();
+    const body = '--' + edge + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+      JSON.stringify({ name: name + '.md', parents: [CONFIG.RECIPES], mimeType: 'text/markdown' }) +
+      '\r\n--' + edge + '\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n' + q.text + '\r\n--' + edge + '--';
+    const r = call_(UPLOAD + '?uploadType=multipart&fields=id,md5Checksum', { method: 'post', contentType: 'multipart/related; boundary=' + edge, payload: Utilities.newBlob(body).getBytes() });
+    const made = JSON.parse(r.getContentText()), out = { id: made.id, ver: made.md5Checksum, name };
+    if (q.once) cache.put('made ' + q.once, JSON.stringify(out), 21600);
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
+/** A picture from Media/Images, scaled down by Drive because the originals are up to 10 MB. */
+function image_(q) {
+  const name = String(q.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const found = JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and name = '" + name + "' and trashed = false", fields: 'files(thumbnailLink)' })).getContentText()).files[0];
+  if (!found || !found.thumbnailLink) return { missing: true };
+  const r = call_(found.thumbnailLink.replace(/=s\d+$/, '=s1200')), blob = r.getBlob();
+  return { type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+}

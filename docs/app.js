@@ -1,14 +1,13 @@
 import * as V from './vault.js';
 import { Store, post, recipeDoc } from './store.js';
+import { lib, filters, cooked } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL, GOOGLE_CLIENT_ID } from './config.js';
+import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 
-// The vault's own scripts, unchanged, loaded the way Obsidian loads them. Scaling, times and shopping amounts match the notebook.
-const load = async (f) => new Function(await (await fetch(f)).text())();
-const [lib, filters, cooked] = await Promise.all(['lib.js', 'filters.js', 'cooked.js'].map(load));
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const changes = (n) => (n === 1 ? '1 change' : n + ' changes'), was = (n) => (n === 1 ? 'was' : 'were');
+const changes = (n) => (n === 1 ? '1 change' : n + ' changes');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const wide = matchMedia('(min-width: 861px)');
 const keep = {
@@ -16,9 +15,13 @@ const keep = {
   set: (k, v) => { try { localStorage.setItem('site:' + k, JSON.stringify(v)); } catch { /* private window */ } },
 };
 
-const store = new Store({ storage: localStorage, post, notice: (t) => toast(t, null, 9000), changed: () => queueMicrotask(refresh) });
-if (DRIVE_URL && store.s.url !== DRIVE_URL) store.change((s) => { s.url = DRIVE_URL; s.key = ''; });
-const hasCopy = !DRIVE_URL && await fetch('copy.json', { method: 'HEAD' }).then((r) => r.ok, () => false);
+const send = (url, body) => (url === TEST ? testPost(body) : post(url, body));
+const store = new Store({ storage: localStorage, post: send, notice: (t) => toast(t, null, 9000), changed: () => queueMicrotask(refresh) });
+// Moving between the test data and Drive starts clean, so test changes never end up in the vault
+const connect = (url) => store.change((s) => { if (s.url !== url) Object.assign(s, { url, key: '', files: {}, ops: [], synced: 0, images: {} }); });
+if (DRIVE_URL) connect(DRIVE_URL);
+else if (!store.s.url && await fetch('copy.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) connect(TEST);
+const testing = () => store.s.url === TEST;
 
 // ---------- what is in the vault ----------
 
@@ -155,8 +158,8 @@ const pages = {};
 pages.plan = {
   title: 'Dinner plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week">${banner()}<h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
-    : `<div class="pad">${banner()}<h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
+    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches) { sel = null; return; }
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name));
@@ -174,7 +177,7 @@ const bookHtml = () => {
 };
 pages.recipes = {
   title: 'Recipes',
-  html: () => `<div class="pad">${banner()}<div class="top"><h1>Recipes</h1><a class="btn main" href="#/new">Add recipe</a></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`,
+  html: () => `<div class="pad"><div class="top"><h1>Recipes</h1><a class="btn main" href="#/new">Add recipe</a></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`,
   parts: { book: bookHtml },
 };
 
@@ -315,7 +318,7 @@ function shopHtml() {
     : `<p class="muted">${items.length ? 'Nothing left to buy.' : 'Plan some dinners and what they need appears here.'}</p>`}
     ${missing.length ? `<p class="muted" style="margin-top:18px">No recipe for: ${esc(missing.join(', '))}</p>` : ''}${bare.length ? `<p class="muted" style="margin-top:18px">No ingredients in: ${esc(bare.join(', '))}</p>` : ''}`;
 }
-pages.shopping = { title: 'Shopping', html: () => `<div class="pad">${banner()}<h1>Shopping</h1><p class="muted" style="margin:6px 0 10px">Everything the planned dinners need. Tick what you already have.</p><div data-part="shop">${shopHtml()}</div></div>`, parts: { shop: shopHtml } };
+pages.shopping = { title: 'Shopping', html: () => `<div class="pad"><h1>Shopping</h1><p class="muted" style="margin:6px 0 10px">Everything the planned dinners need. Tick what you already have.</p><div data-part="shop">${shopHtml()}</div></div>`, parts: { shop: shopHtml } };
 
 // ---------- frame: tabs, status, messages ----------
 
@@ -328,13 +331,13 @@ const TABS = [
 let open = keep.get('open', []);
 
 function status() {
-  if (!store.s.url) return ['wait-on', 'Not connected to Drive'];
+  if (testing()) return ['test', 'Test data'];
   if (store.busy) return ['wait-on', store.waiting ? 'Saving' : 'Syncing'];
   if (store.error) return ['bad', store.waiting ? `Offline, ${store.waiting} waiting` : 'Offline'];
   return store.waiting ? ['wait-on', store.waiting + ' waiting'] : ['', 'Synced'];
 }
 const statusHtml = () => { const [c, t] = status(); return `<button class="status ${c}" data-act="settings" data-part="status" title="Sync and settings"><i></i>${t}</button>`; };
-const banner = () => (store.s.url ? '' : '<p class="banner">This is a saved copy of your recipes. Changes stay in this browser until <button class="link" data-act="settings">Google Drive is connected</button>.</p>');
+
 
 function frame(page, arg) {
   const tab = (href, label, on, close) => `<div class="tab ${close ? 'page' : ''} ${on ? 'on' : ''}"><a href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}</a>${close ? `<button data-act="shut" data-name="${esc(close)}" aria-label="Close ${esc(close)}">×</button>` : ''}</div>`;
@@ -363,17 +366,26 @@ function sheet(html, cls = '', then = null) {
   if (!d.open) d.showModal();
   d.scrollTop = 0;
 }
-$('#sheet').addEventListener('close', () => { $('#sheet').innerHTML = ''; const f = onShut; onShut = null; f?.(); });
+$('#sheet').addEventListener('close', () => { if ($('#sheet').open) return; $('#sheet').innerHTML = ''; const f = onShut; onShut = null; f?.(); });
+
+// A question in the page itself: resolves to true for yes, false for no or closing it
+function ask(title, text, yes, no) {
+  return new Promise((done) => {
+    let answer = false;
+    sheet(`<div class="in"><h2>${esc(title)}</h2><p class="muted" style="margin:6px 0 18px">${esc(text)}</p><div class="row"><button class="btn main" data-yes>${esc(yes)}</button><button class="btn" data-act="close">${esc(no)}</button></div></div>`, '', () => done(answer));
+    $('[data-yes]', $('#sheet')).onclick = () => { answer = true; $('#sheet').close(); };
+  });
+}
 
 const connectHtml = `<h3>Connect Google Drive</h3><p class="muted">Paste the web app address of the script in your Google account. It ends in /exec.</p><form data-form="connect"><input class="field" name="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="Web app address" autocomplete="off"><p class="problem" role="alert"></p><div><button class="btn main">Connect</button></div></form>`;
 function settings() {
   const s = store.s, theme = keep.get('theme', '');
   sheet(`<div class="shut"><h2>Sync and settings</h2><button class="btn" data-act="close">Close</button></div><div class="in">
-    <section>${s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
+    <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
     : connectHtml}</section>
     <section><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">${[['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${t}</button>`).join('')}</div></section>
-    ${store.connected ? '<section><h3>Change password</h3><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><input class="field" type="password" name="old" placeholder="Current password" aria-label="Current password" autocomplete="current-password" required><input class="field" type="password" name="password" placeholder="New password, at least 8 characters" aria-label="New password" autocomplete="new-password" minlength="8" required><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form><p class="muted">Every other browser has to sign in again.</p></section>' : ''}
-    <section><button class="btn" data-act="signout">Sign out of this browser</button>${store.waiting ? `<p class="muted">${changes(store.waiting)} made here ${was(store.waiting)} not saved to Google Drive yet and would be lost.</p>` : ''}</section></div>`);
+    ${store.connected && !testing() ? '<section><h3>Change password</h3><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><input class="field" type="password" name="old" placeholder="Current password" aria-label="Current password" autocomplete="current-password" required><input class="field" type="password" name="password" placeholder="New password, at least 8 characters" aria-label="New password" autocomplete="new-password" minlength="8" required><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form><p class="muted">Every other browser has to sign in again.</p></section>' : ''}
+    <section><button class="btn" data-act="signout">Sign out of this browser</button>${store.waiting ? `<p class="muted">${changes(store.waiting)} not saved to Google Drive yet.</p>` : ''}</section></div>`);
 }
 
 // ---------- signing in ----------
@@ -384,8 +396,8 @@ function door(message = '') {
   if ($('#sheet').open) $('#sheet').close();
   document.title = 'Dinners';
   $('#main').innerHTML = `<div class="door"><svg viewBox="0 0 340 132" aria-hidden="true"><path d="M20 92 88 40l70 50 74-62 88 58" fill="none" stroke="var(--line)" stroke-width="2.5"/><g stroke="var(--page)" stroke-width="5"><circle cx="20" cy="92" r="11" fill="var(--meatless)"/><circle cx="88" cy="40" r="15" fill="var(--chicken)"/><circle cx="158" cy="90" r="19" fill="var(--accent)"/><circle cx="232" cy="28" r="13" fill="var(--seafood)"/><circle cx="320" cy="86" r="11" fill="var(--beef)"/></g></svg>
-    <h1>What’s for dinner?</h1>${store.s.url || hasCopy ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
-  if (!store.s.url && !hasCopy) return;
+    <h1>What’s for dinner?</h1>${store.s.url ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
+  if (!store.s.url) return;
   $('.door').insertAdjacentHTML('beforeend', `<p class="muted" style="margin-top:8px">Sign in to plan the week.</p>
     ${GOOGLE_CLIENT_ID && store.s.url ? '<div id="google"></div>' : ''}
     <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Password</span><input class="field" type="password" name="password" autocomplete="current-password" required></label><p class="problem" role="alert">${esc(message)}</p><button class="btn main">Sign in</button></form>`);
@@ -403,34 +415,32 @@ function door(message = '') {
 const WHY = { password: 'That password is not right.', account: 'That Google account has no access here.', wait: 'Too many wrong tries. Wait ten minutes and try again.' };
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-async function openCopy(password) { // before Drive is connected: the saved copy, encrypted with the password
+async function readCopy(password) { // what the test data starts from: a copy of the vault, encrypted with the password
   const c = await (await fetch('copy.json')).json();
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(c.salt), iterations: c.rounds }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   let plain;
   try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(c.iv) }, key, bytes(c.data)); } catch { throw new Error(WHY.password); }
-  const { files, images } = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
-  store.change((s) => { s.files = Object.fromEntries(files.map((f) => [f.id, f])); s.images = images; });
+  return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }
 
 async function signIn(how) {
   const say = (t) => { const p = $('.door .problem'); if (p) p.textContent = t; }, button = $('.door .btn');
   button.disabled = true; button.textContent = 'Signing in'; say('');
   try {
-    if (store.s.url) {
-      const r = await post(store.s.url, { action: 'login', ...how });
-      if (r.error) throw new Error(WHY[r.error] ?? r.error);
-      if (store.waiting && !store.s.synced && !confirm(`${changes(store.waiting)} ${was(store.waiting)} made in this browser before Google Drive was connected.\n\nOK saves to Google Drive. Cancel discards.`)) store.change((s) => { s.ops = []; });
-      store.change((s) => { s.key = r.key; });
-      if (!store.s.synced) { button.textContent = 'Reading your recipes'; await store.sync(); }
-    } else await openCopy(how.password);
+    let r;
+    if (testing()) { const copy = await readCopy(how.password); if (!hasTest()) fillTest(copy); r = { key: TEST }; }
+    else r = await post(store.s.url, { action: 'login', ...how });
+    if (r.error) throw new Error(WHY[r.error] ?? r.error);
+    store.change((s) => { s.key = r.key; });
+    if (!store.s.synced) { button.textContent = 'Reading your recipes'; await store.sync(); }
     start();
   } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Sign in'; $('.door [type=password]')?.select(); }
 }
 
 // ---------- drawing ----------
 
-const signedIn = () => (store.s.url ? store.connected : Object.keys(store.s.files).length > 0);
+const signedIn = () => store.connected;
 function route() {
   const [, page = '', arg] = location.hash.match(/^#\/(\w+)(?:\/(.*))?$/) ?? [];
   let name; try { name = arg && decodeURIComponent(arg); } catch { name = arg; }
@@ -442,7 +452,12 @@ function start() {
   if (!signedIn()) return door();
   document.body.classList.remove('out');
   const [page, arg] = route();
-  if (dirty && last !== location.hash && !confirm('Leave without saving this recipe?')) { history.replaceState(null, '', last); return; }
+  if (dirty && last !== location.hash) {
+    const to = location.hash;
+    history.replaceState(null, '', last);
+    ask('Leave without saving?', 'What you typed in this recipe will be lost.', 'Leave', 'Keep editing').then((yes) => { if (yes) { dirty = false; location.hash = to; } });
+    return;
+  }
   dirty = false;
   if ($('#sheet').open) $('#sheet').close();
   if (page === 'recipe' && recipe(arg) && !open.some((n) => V.norm(n) === V.norm(arg))) { open = [...open, recipe(arg).name].slice(-6); keep.set('open', open); }
@@ -489,10 +504,12 @@ const acts = {
   ticked: (b) => { keep.set('ticked', b.checked); refresh(); },
   'reset-ask': () => { sureReset = true; refresh(); }, 'reset-no': () => { sureReset = false; refresh(); },
   reset: () => { sureReset = false; store.add({ doc: 'shop', do: 'untick' }); },
+  'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
+  'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   settings: () => settings(), close: () => $('#sheet').close(),
   theme: (b) => { keep.set('theme', b.dataset.v); setTheme(); settings(); },
   sync: async () => { await store.sync().catch(() => {}); if ($('#sheet').open) settings(); },
-  signout: () => { if (store.waiting && !confirm('Sign out and lose the changes that are not in Google Drive yet?')) return; const url = store.s.url; localStorage.removeItem('recipes'); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
+  signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
 };
 function filtered(where) {
   for (const el of document.querySelectorAll(`[data-bar=${where}]`)) {
@@ -525,7 +542,7 @@ document.addEventListener('submit', async (e) => {
   if (f.dataset.form === 'connect') {
     const url = String(d.get('url')).trim();
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return say('The address starts with https://script.google.com/macros/s/ and ends with /exec.');
-    store.change((s) => { s.url = url; s.key = ''; }); door();
+    connect(url); door();
   }
   if (f.dataset.form === 'password') {
     try {

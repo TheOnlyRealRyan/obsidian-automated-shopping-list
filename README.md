@@ -1,0 +1,48 @@
+# Dinners
+
+Recipe book and dinner planner on top of an Obsidian vault in Google Drive.
+Live at https://theonlyrealryan.github.io/obsidian-automated-shopping-list/
+
+The notes in Drive are the only store, so there is no database. A change in Obsidian shows on the site within about half a minute of reaching Drive. A change on the site is written to the note straight away.
+
+| Site | Note in the vault |
+| --- | --- |
+| Dinner plan | the table in `Personal/Food/Lists/Dinner Plan.md` |
+| Recipes | `Personal/Food/Recipes/*.md`. New ones follow `Media/Templates/Template-Recipe.md` |
+| Portions, last made | `scale` and `last made` in the recipe's properties |
+| Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
+
+## Parts
+
+- `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
+- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the two notes above, nothing else in Drive.
+- `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
+- `docs/testdb.js` stands in for Drive until `DRIVE_URL` is set. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
+- `Food/` and `Media/` are an old copy of the vault. The site does not use them.
+
+This repository is public. Keep passwords, folder IDs and email addresses out of it; they belong in the installed copy of the script.
+
+## Connect Google Drive
+
+1. Open [Apps Script](https://script.google.com), make a project, paste in `backend/Code.gs` and, after turning on "Show appsscript.json" in Project Settings, `backend/appsscript.json`.
+2. Fill in `CONFIG` in that copy: the three folder IDs (the last part of each folder's address in Drive) and `FIRST_PASSWORD`, made with
+   `python3 -c "import hashlib,base64,getpass,secrets;s=secrets.token_hex(8);print(s+':'+base64.b64encode(hashlib.sha256((s+getpass.getpass()).encode()).digest()).decode())"`
+3. Run `test` once and allow access. The log should list the number of recipes.
+4. Deploy, New deployment, Web app, run as you, access for anyone. "Anyone" is what lets the site reach it; the script itself asks for the password.
+5. Put the address in `DRIVE_URL` in `docs/config.js`, delete `docs/copy.json`, and push. To try it in one browser first, paste it under the status at the top right of the site.
+
+After changing the script, use Manage deployments and a new version, so the address stays the same.
+
+## Sign in with Google (optional)
+
+In [Google Cloud](https://console.cloud.google.com/apis/credentials) set up the consent screen and create an OAuth client ID of type Web application, with `https://theonlyrealryan.github.io` as an authorised JavaScript origin. Put the ID in `docs/config.js` and in the script's `CONFIG`, along with the Google accounts that may sign in. The password keeps working.
+
+## When both sides change
+
+Each change is applied to the newest version of the note, so edits to different parts are both kept. If the same day was planned in both places, Obsidian's choice stays and the site says so. Changes made offline wait in the browser.
+
+## Tests
+
+`node --test tests/*.test.mjs` runs the site's sync code and the real `Code.gs` against a pretend Drive. Add `VAULT=/path/to/Recipes` to check that every recipe survives being opened and saved.
+
+The font is Schibsted Grotesk, under the SIL Open Font License (`docs/font-licence.txt`).

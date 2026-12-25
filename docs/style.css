@@ -60,20 +60,18 @@ main:focus { outline: none; }
 .status { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 @media (hover: hover) { .status:hover { background: var(--raise); color: var(--text); } }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--meatless); }
-.status.wait-on i { background: var(--chicken); } .status.bad i { background: var(--beef); }
+.status.wait-on i { background: var(--chicken); } .status.test i { background: var(--accent); } .status.bad i { background: var(--beef); }
 .crumb { display: none; }
 #nav { display: none; }
 
 #main { flex: 1; width: 100%; }
 .pad { width: 100%; max-width: 1080px; margin: 0 auto; padding: 32px 28px 72px; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 18px; }
-.banner { margin-bottom: 20px; padding: 10px 14px; border-radius: 6px; background: var(--tint); font-size: .9375rem; }
-.banner .link { padding: 0; }
 
 /* The week: days joined like notes in the graph, coloured by what is for dinner */
 .plan { display: grid; grid-template-columns: minmax(330px, 5fr) 8fr; min-height: calc(100dvh - var(--bar)); }
 .week { padding: 32px 20px 48px 28px; }
-.week > * + ol { margin-top: 14px; }
+.week h1 + ol { margin-top: 14px; }
 .week ol { list-style: none; }
 .day { position: relative; }
 .day::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 2px; background: var(--line); }

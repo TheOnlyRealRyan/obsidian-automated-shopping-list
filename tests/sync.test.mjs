@@ -1,0 +1,198 @@
+// Runs the real backend/Code.gs against a pretend Google Drive, with the site's sync code in front of it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import crypto from 'node:crypto';
+import * as V from '../docs/vault.js';
+import { Store, recipeDoc } from '../docs/store.js';
+
+const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
+const sha = (s) => crypto.createHash('sha256').update(s).digest('base64');
+const PLAN = '> | Day | Dinner |\n> | --- | --- |\n> | Fri | [[Lasagna]] |\n> | Sat |  |\n';
+
+export function world() {
+  const drive = new Map(), props = {}, cache = {};
+  let n = 0;
+  const add = (name, parent, text) => { const id = 'id' + ++n; drive.set(id, { id, name, parents: [parent], text, trashed: false, t: n }); return id; };
+  const meta = (f) => ({ id: f.id, name: f.name, parents: f.parents, trashed: f.trashed, md5Checksum: md5(f.text) });
+  const answer = (code, body, type = 'application/json') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)), getBlob: () => ({ getContentType: () => type, getBytes: () => Buffer.from(body) }) });
+  const fetch = (url, o = {}) => {
+    const u = new URL(url), id = u.pathname.split('/files/')[1];
+    if (u.hostname === 'oauth2.googleapis.com') { const t = JSON.parse(u.searchParams.get('id_token')); return t.bad ? answer(400, {}) : answer(200, t); }
+    if (u.hostname === 'lh3.example') return answer(200, 'jpeg ' + url, 'image/jpeg');
+    assert.equal(o.headers.Authorization, 'Bearer token');
+    if (u.pathname.startsWith('/upload/') && !id) {
+      const [, m, t] = Buffer.from(o.payload).toString('utf8').split(/--part\w+(?:\r\n|--)/), after = (s) => s.slice(s.indexOf('\r\n\r\n') + 4, -2);
+      const j = JSON.parse(after(m)); return answer(200, meta(drive.get(add(j.name, j.parents[0], after(t)))));
+    }
+    if (u.pathname.startsWith('/upload/')) { const f = drive.get(id); f.text = Buffer.from(o.payload).toString('utf8'); f.t = ++n; return answer(200, meta(f)); }
+    if (id) { const f = drive.get(id); if (!f) return answer(404, {}); return answer(200, u.searchParams.get('alt') === 'media' ? f.text : meta(f)); }
+    const q = u.searchParams.get('q'), img = q.match(/name = '(.*?)' and/);
+    if (img) return answer(200, { files: img[1] === 'a.png' ? [{ thumbnailLink: 'https://lh3.example/x=s220' }] : [] });
+    const parents = [...q.matchAll(/'(\w+)' in parents/g)].map((m) => m[1]);
+    return answer(200, { files: [...drive.values()].filter((f) => !f.trashed && parents.includes(f.parents[0])).sort((a, b) => b.t - a.t).map(meta) });
+  };
+  const ctx = vm.createContext({
+    console, JSON, encodeURIComponent,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, setProperties: (o) => Object.assign(props, o) }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ScriptApp: { getOAuthToken: () => 'token' },
+    Utilities: { getUuid: () => crypto.randomUUID(), DigestAlgorithm: {}, Charset: {}, computeDigest: (a, s) => crypto.createHash('sha256').update(s).digest(), base64Encode: (b) => Buffer.from(b).toString('base64'), newBlob: (s) => ({ getBytes: () => Buffer.from(s) }) },
+    UrlFetchApp: { fetch, fetchAll: (list) => list.map((r) => fetch(r.url, r)) },
+    ContentService: { MimeType: {}, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
+  });
+  const code = fs.readFileSync(new URL('../backend/Code.gs', import.meta.url), 'utf8')
+    .replace("RECIPES: ''", "RECIPES: 'R'").replace("LISTS: ''", "LISTS: 'L'").replace("IMAGES: ''", "IMAGES: 'I'")
+    .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`)
+    .replace("GOOGLE_CLIENT_ID: ''", "GOOGLE_CLIENT_ID: 'client'").replace('GOOGLE_ACCOUNTS: []', "GOOGLE_ACCOUNTS: ['Ryan@example.com']");
+  vm.runInContext(code, ctx);
+  const server = { down: false, log: [], lose: 0 };
+  const post = async (url, body) => {
+    await null;
+    if (server.down) throw new Error('offline');
+    server.log.push(body.action);
+    const out = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).t);
+    if (server.lose && body.action !== 'sync') { server.lose--; throw new Error('answer lost'); }
+    return out;
+  };
+  const browser = async () => {
+    const mem = {}, notes = [];
+    const s = new Store({ storage: { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }, post, notice: (t) => notes.push(t) });
+    s.notes = notes;
+    const { key } = await post('', { action: 'login', password: 'letmein-1' });
+    s.change((x) => { x.url = 'u'; x.key = key; });
+    await s.sync();
+    return s;
+  };
+  const obsidian = { edit: (name, fn) => { const f = [...drive.values()].find((x) => x.name === name + '.md' && !x.trashed); f.text = fn(f.text); f.t = ++n; }, text: (name) => [...drive.values()].find((x) => x.name === name + '.md' && !x.trashed)?.text, add, drive };
+  add('Lasagna.md', 'R', V.newRecipe('Lasagna', { ingredients: '1 egg', directions: 'Bake.', servings: '4' }));
+  add('Lasagna (conflict 2026-12-25-22-23-29).md', 'R', 'old');
+  add('Dinner Plan.md', 'L', PLAN); add('Master Shopping List.md', 'L', '# Full List\n'); add('Wine List.md', 'L', 'private');
+  return { post, server, browser, obsidian, props };
+}
+const settle = async (s) => { while (s.busy) await s.busy.catch(() => {}); };
+const plan = (row, day, from, to) => ({ doc: 'plan', do: 'plan', row, day, from, to, link: true });
+
+test('sign in: password, lockout, Google accounts, key', async () => {
+  const w = world(), login = (q) => w.post('', { action: 'login', ...q });
+  const g = (o) => login({ credential: JSON.stringify({ aud: 'client', email_verified: 'true', email: 'ryan@example.com', exp: Date.now() / 1000 + 60, ...o }) });
+  assert.equal((await w.post('', { action: 'sync', key: '' })).error, 'key');
+  assert.equal((await login({ password: 'x' })).error, 'password');
+  assert.equal((await w.post('', { action: 'sync' })).error, 'key');
+  const { key } = await login({ password: 'letmein-1' });
+  assert.equal(key.length, 64);
+  assert.equal((await g({})).key, key);
+  for (const bad of [{ aud: 'other' }, { email: 'eve@example.com' }, { email_verified: 'false' }, { exp: 1 }, { bad: 1 }]) assert.equal((await g(bad)).error, 'account');
+  assert.equal((await w.post('', { action: 'password', key, old: 'wrong', password: 'something else' })).error, 'password');
+  const next = await w.post('', { action: 'password', key, old: 'letmein-1', password: 'something else' });
+  assert.notEqual(next.key, key);
+  assert.equal((await w.post('', { action: 'sync', key })).error, 'key');
+  assert.equal((await login({ password: 'letmein-1' })).error, 'password');
+  for (let i = 0; i < 20; i++) await login({ password: 'x' });
+  assert.equal((await login({ password: 'something else' })).error, 'wait');
+});
+
+test('the site sees recipes, the plan and the ticks, and nothing else', async () => {
+  const w = world(), s = await w.browser();
+  assert.deepEqual([...s.view().recipes.keys()], ['lasagna']);
+  assert.equal(Object.keys(s.s.files).length, 3);
+  const wine = [...w.obsidian.drive.values()].find((f) => f.name === 'Wine List.md');
+  assert.match((await w.post('', { action: 'write', key: s.s.key, id: wine.id, ver: md5('private'), text: 'x' })).error, /not one the site/);
+});
+
+test('Obsidian to site: new, changed and removed notes arrive', async () => {
+  const w = world(), s = await w.browser();
+  w.obsidian.add('Fish Tacos.md', 'R', V.newRecipe('Fish Tacos', { servings: '2' }));
+  w.obsidian.edit('Lasagna', (t) => V.setProp(t, 'cuisine', 'Italian'));
+  await s.sync();
+  assert.equal(V.readRecipe('', s.view().recipes.get('lasagna').text).cuisine, 'Italian');
+  assert.ok(s.view().recipes.has('fish tacos'));
+  [...w.obsidian.drive.values()].find((f) => f.name === 'Lasagna.md').trashed = true;
+  await s.sync();
+  assert.deepEqual([...s.view().recipes.keys()], ['fish tacos']);
+});
+
+test('site to Obsidian: a new recipe, a plan, a tick and an edit are written', async () => {
+  const w = world(), s = await w.browser();
+  s.add({ doc: recipeDoc('Stew é'), do: 'new', name: 'Stew é', text: V.newRecipe('Stew é', { notes: 'crème' }) }, plan(1, 'Sat', '', 'Stew é'), { doc: 'shop', do: 'tick', item: 'eggs', on: true }, { doc: recipeDoc('Lasagna'), do: 'edit', fields: { servings: '6' } });
+  assert.equal(V.readPlan(s.view().plan)[1].name, 'Stew é');
+  await settle(s);
+  assert.match(w.obsidian.text('Stew é'), /crème/);
+  assert.match(w.obsidian.text('Dinner Plan'), /\| Sat \| \[\[Stew é\]\]/);
+  assert.match(w.obsidian.text('Master Shopping List'), /> - eggs/);
+  assert.match(w.obsidian.text('Lasagna'), /servings: 6/);
+  assert.equal(s.waiting, 0);
+});
+
+test('both sides changed the same note: both edits are kept', async () => {
+  const w = world(), s = await w.browser();
+  w.obsidian.edit('Lasagna', (t) => V.editRecipe(t, { directions: 'Bake longer.' }));
+  s.add({ doc: recipeDoc('Lasagna'), do: 'edit', fields: { servings: '8' } });
+  await settle(s);
+  const r = V.readRecipe('', w.obsidian.text('Lasagna'));
+  assert.deepEqual([r.servings, r.directions], ['8', 'Bake longer.']);
+});
+
+test('both sides planned the same day: Obsidian is kept and the site says so', async () => {
+  const w = world(), s = await w.browser();
+  w.obsidian.edit('Dinner Plan', (t) => t.replace('[[Lasagna]]', '[[Burgers]]'));
+  s.add(plan(0, 'Fri', 'Lasagna', 'Fish Tacos'), plan(1, 'Sat', '', 'Lasagna'));
+  await settle(s);
+  assert.deepEqual(V.readPlan(w.obsidian.text('Dinner Plan')).map((r) => r.name), ['Burgers', 'Lasagna']);
+  assert.match(s.notes[0], /Fri was changed in Obsidian to Burgers, so Fish Tacos was not planned/);
+});
+
+test('offline changes wait, survive a reload and are sent once', async () => {
+  const w = world(), s = await w.browser();
+  w.server.down = true;
+  s.add({ doc: recipeDoc('Soup'), do: 'new', name: 'Soup', text: V.newRecipe('Soup', {}) }, plan(1, 'Sat', '', 'Soup'));
+  await settle(s);
+  assert.equal(s.waiting, 2);
+  const s2 = new Store({ storage: s.storage, post: w.post });
+  assert.ok(s2.view().recipes.has('soup'));
+  w.server.down = false; w.server.lose = 2; // the note is made, but the answer never arrives
+  await s2.sync().catch(() => {}); await s2.sync().catch(() => {}); await s2.sync();
+  assert.equal([...w.obsidian.drive.values()].filter((f) => f.name.startsWith('Soup')).length, 1);
+  assert.equal(V.readPlan(w.obsidian.text('Dinner Plan'))[1].name, 'Soup');
+  assert.equal(s2.waiting, 0);
+});
+
+test('a name that is already taken gets a number, and the plan follows', async () => {
+  const w = world(), s = await w.browser();
+  w.obsidian.add('Soup.md', 'R', 'theirs');
+  s.add({ doc: recipeDoc('Soup'), do: 'new', name: 'Soup', text: V.newRecipe('Soup', {}) }, plan(1, 'Sat', '', 'Soup'), { doc: recipeDoc('Soup'), do: 'edit', fields: { servings: '3' } });
+  await settle(s);
+  assert.equal(w.obsidian.text('Soup'), 'theirs');
+  assert.match(w.obsidian.text('Soup 2'), /servings: 3/);
+  assert.equal(V.readPlan(w.obsidian.text('Dinner Plan'))[1].name, 'Soup 2');
+});
+
+test('a recipe removed in Obsidian drops its waiting edit with a message', async () => {
+  const w = world(), s = await w.browser();
+  [...w.obsidian.drive.values()].find((f) => f.name === 'Lasagna.md').trashed = true;
+  s.add({ doc: recipeDoc('Lasagna'), do: 'prop', key: 'scale', value: 2 });
+  await settle(s);
+  assert.equal(s.waiting, 0);
+  assert.match(s.notes[0], /no longer in Google Drive/);
+});
+
+test('pictures', async () => {
+  const w = world(), s = await w.browser();
+  assert.match(Buffer.from((await s.ask('image', { name: 'a.png' })).data, 'base64').toString(), /=s1200$/);
+  assert.equal((await s.ask('image', { name: 'b.png' })).missing, true);
+});
+
+test('changes made on the saved copy reach Drive after connecting', async () => {
+  const w = world(), mem = {};
+  const s = new Store({ storage: { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }, post: w.post });
+  s.change((x) => { x.files = { c1: { id: 'c1', name: 'Dinner Plan', kind: 'plan', ver: '', text: PLAN }, c2: { id: 'c2', name: 'Lasagna', kind: 'recipe', ver: '', text: 'old' } }; });
+  s.add(plan(1, 'Sat', '', 'Lasagna'), { doc: recipeDoc('Lasagna'), do: 'prop', key: 'scale', value: 2 });
+  const { key } = await w.post('', { action: 'login', password: 'letmein-1' });
+  s.change((x) => { x.url = 'u'; x.key = key; });
+  await s.sync();
+  assert.equal(V.readPlan(w.obsidian.text('Dinner Plan'))[1].name, 'Lasagna');
+  assert.match(w.obsidian.text('Lasagna'), /scale: 2/);
+  assert.equal(s.waiting, 0);
+});
