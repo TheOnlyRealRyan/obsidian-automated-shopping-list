@@ -149,7 +149,7 @@ table.book { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 .cook .list li { padding: 8px 0; line-height: 1.4; }
 .cook h3 { margin: 18px 0 4px; }
 @container recipe (min-width: 700px) {
-  .cook { grid-template-columns: minmax(260px, 4fr) 7fr; }
+  .cook { grid-template-columns: minmax(290px, 4fr) 7fr; }
   .lead:not(:has(.photo:not([hidden]))) .props { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 44rem; }
   .lead:has(.photo:not([hidden])) { gap: 32px; align-items: start; grid-template-columns: 1fr min(44%, 440px); }
   .lead .photo { order: 1; aspect-ratio: 4 / 3; }
@@ -268,7 +268,6 @@ body:has(.save) #toasts { bottom: 84px; }
   .book, .book tbody, .book tr { display: block; } .book td { display: block; border: 0; height: auto; padding: 0; }
   .book tr { border-bottom: 1px solid var(--line); padding: 8px 0; } #main .book tr:hover td { background: none; }
   .book a { min-height: 28px; } .book td:first-child { padding: 0; } .book td.sub { padding-left: 24px; font-size: .875rem; }
-  .do { display: grid; grid-template-columns: 1fr 1fr; } .do > :only-child, .do > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   html { scroll-padding: 64px 0 150px; }
   .save { bottom: calc(60px + env(safe-area-inset-bottom)); }
   .timer { flex-wrap: wrap; } .timer span { flex: 1 0 60%; } .timer b { min-width: 0; } .timer .btn { flex: 1; }
@@ -285,4 +284,13 @@ body:has(.save) #toasts { bottom: 84px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .day .node { transition: background-color .25s; }
+}
+@media (max-width: 560px) {
+  .do { display: grid; grid-template-columns: 1fr 1fr; } .do > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-height: 500px) { /* a phone on its side, or a page zoomed in: keep the room for the content */
+  .save { position: static; }
+  #cook header { padding-top: 4px; padding-bottom: 4px; }
+  #cook footer { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); } #cook footer .btn { min-height: 48px; }
+  .cook-step { padding-top: 12px; padding-bottom: 12px; } .cook-step h2 { margin-bottom: 6px; } .cook-step p { font-size: 1.375rem; } .cook-step .row { margin-top: 12px; }
 }

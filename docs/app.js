@@ -472,7 +472,7 @@ function route() {
   return pages[page] && (name || !['recipe', 'edit'].includes(page)) ? [page, name] : ['plan'];
 }
 
-let last = '';
+let last = null; // the page before this one, null until one is drawn
 function start() {
   if (!signedIn()) return door();
   document.body.classList.remove('out');
@@ -490,7 +490,7 @@ function start() {
   $('#main').innerHTML = pages[page].html(arg);
   const form = $('[data-form=recipe]');
   if (form?.dataset.name) form.was = recipe(form.dataset.name);
-  if (last && last !== location.hash) { scrollTo(0, 0); if (page !== 'new') $('#main').focus({ preventScroll: true }); }
+  if (last !== null && last !== location.hash) { scrollTo(0, 0); if (page !== 'new') $('#main').focus({ preventScroll: true }); }
   last = location.hash;
   pages[page].after?.();
 }
