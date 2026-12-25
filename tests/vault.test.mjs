@@ -130,3 +130,11 @@ test('every real recipe survives being opened and saved', { skip: !dir }, () => 
     assert.deepEqual(V.readRecipe(r.name, V.editRecipe(text, { season: r.season, types: [] })).types, [], f);
   }
 });
+
+test('index.html is stamped with the current version of every script', async () => {
+  const { createHash } = await import('node:crypto');
+  const docs = new URL('../docs/', import.meta.url), page = fs.readFileSync(new URL('index.html', docs), 'utf8');
+  const map = JSON.parse(page.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
+  for (const f of fs.readdirSync(docs).filter((x) => x.endsWith('.js')))
+    assert.equal(map['./' + f], `./${f}?v=${createHash('sha256').update(fs.readFileSync(new URL(f, docs))).digest('hex').slice(0, 10)}`, `${f}: run python3 tools/stamp.py`);
+});

@@ -44,6 +44,10 @@ In [Google Cloud](https://console.cloud.google.com/apis/credentials) set up the 
 
 Each change is applied to the newest version of the note, so edits to different parts are both kept. If the same day was planned in both places, Obsidian's choice stays and the site says so. Changes made offline wait in the browser.
 
+## Before every push
+
+Run `python3 tools/stamp.py`, so that browsers load all files of a release together. A test checks it.
+
 ## Tests
 
 `node --test tests/*.test.mjs` runs the site's sync code and the real `Code.gs` against a pretend Drive. Add `VAULT=/path/to/Recipes` to check that every recipe survives being opened and saved.
