@@ -108,7 +108,7 @@ main:focus { outline: none; }
 .filters .line { display: flex; flex-wrap: wrap; gap: 8px; }
 .field, input[type=search] { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 6px; background: var(--page); }
 .field[aria-invalid] { border-color: var(--warn); }
-select.field { width: auto; min-height: 40px; padding: 0 8px; }
+select.field { border-color: var(--line); width: auto; min-height: 40px; padding: 0 8px; }
 ::placeholder { color: var(--muted); opacity: 1; }
 .chip { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--page); white-space: nowrap; }
 @media (hover: hover) { .chip:hover { border-color: var(--none); } }
