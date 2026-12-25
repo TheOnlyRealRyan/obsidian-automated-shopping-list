@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
 import { fillDays, isWeekday, rank } from '../docs/suggest.js';
+import { cookedDates, planText } from '../docs/week.js';
+import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { score } from '../docs/switcher.js';
-import { covers, mainItems, rankByHave } from '../docs/have.js';
+import { covers, mainItems, rankByHave, sharing } from '../docs/have.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
 const NOW = new Date(2026, 11, 26, 12).getTime(), ago = (days) => new Date(NOW - days * 86400000);
@@ -64,4 +66,27 @@ test('what can I make: names match the shopping list, staples stay out', () => {
   for (const [h, i] of no) assert.ok(!covers(h, i), `${h} does not cover ${i}`);
   const out = rankByHave([{ r: R('A'), items: ['rice', 'peas', 'prawn'] }, { r: R('B'), items: ['rice', 'eggs'] }, { r: R('C'), items: ['tofu'] }, { r: R('D'), items: [] }], ['rice', 'egg']);
   assert.deepEqual(out.map((x) => [x.r.name, x.got, x.total, x.missing.join()]), [['B', 2, 2, ''], ['A', 1, 3, 'peas,prawn']]);
+});
+
+test('a new week: the days get their dates, counting back from today', () => {
+  const on = (list, today) => cookedDates(list, new Date(2026, 11, today, 9)).map((d) => `${d.getDate()}/${d.getMonth() + 1}`);
+  assert.deepEqual(on(['Sat', 'Sun', 'Mon', 'Sat'], 26), ['19/12', '20/12', '21/12', '26/12']); // 26 December 2026 is a Saturday
+  assert.deepEqual(on(['Sat', 'Sun', 'Mon', 'Sat', 'Sun'], 28), ['19/12', '20/12', '21/12', '26/12', '27/12']);
+  assert.deepEqual(on(['Fri'], 26), ['25/12']);
+  assert.deepEqual(on(['Braai'], 26), ['26/12']);
+  assert.ok(cookedDates(['Sat'], new Date(2026, 11, 26, 9))[0] <= new Date(2026, 11, 26, 9));
+  assert.equal(planText([{ day: 'Sat', name: 'Pho' }, { day: 'Sun', name: '' }]), 'Sat: Pho');
+});
+
+test('cooking: the times in a step', () => {
+  assert.deepEqual(timesIn('Bake for 20-25 min, then rest 5 minutes.'), [1200, 300]);
+  assert.deepEqual(timesIn('Simmer 1 h 30 min. Grill 90 seconds'), [5400, 90]);
+  assert.deepEqual(timesIn('Cook 1.5 hours or 2 hrs at 180C, 4 minced cloves, 5 minis'), [5400, 7200]);
+  assert.deepEqual(timesIn('Heat 30 ml oil in a 20 cm pan to 180C'), []);
+  assert.deepEqual([spell(5400), spell(90), clock(5400), clock(65)], ['1 h 30 min', '1 min 30 sec', '1:30:00', '1:05']);
+});
+
+test('shared ingredients leave out staples and the recipe itself', () => {
+  const a = R('A', { ingredients: '1 egg\n1 celery stick\nsalt' }), b = R('B', { ingredients: '2 eggs\nsalt\n200 g rice' }), of = sharing([a]);
+  assert.deepEqual([of(b), of(a)], [['eggs'], []]);
 });

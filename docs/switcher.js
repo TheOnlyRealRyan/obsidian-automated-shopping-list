@@ -1,5 +1,6 @@
 // Jump to a recipe, a page or an action by typing part of its name, like Obsidian's quick switcher (Ctrl or Cmd+K).
 import { norm } from './vault.js';
+import { sendWord } from './week.js';
 import { groupLink, groupsBy } from './sidebar.js';
 
 const plain = (s) => norm(s).normalize('NFD').replace(/\p{M}/gu, '');
@@ -25,7 +26,7 @@ export function switcher({ $, esc, recipes, node, link, acts, shared, ideas, she
     const page = (name, href) => ({ name, sub: 'Page', run: go(href) }), action = (name, act) => ({ name, sub: 'Action', run: () => acts[act]({ dataset: {} }) });
     return [
       page('Dinner plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping', '#/shopping'), page('What can I make', '#/have'),
-      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Plan the empty days', 'offer'), action('Add idea', 'idea-new'), action('Sync and settings', 'settings'),
+      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Suggest dinners', 'offer'), action('Start a new week', 'new-week'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Sync and settings', 'settings'),
       ...recipes().map((r) => ({ name: r.name, r, run: go(link(r.name)) })),
       { name: 'Favourites', sub: 'Group', run: go(groupLink('favourites')) },
       ...['type', 'cuisine', 'tag'].flatMap((by) => groupsBy(recipes(), by).filter((g) => g.key).map((g) => ({ name: g.label, sub: 'Group', run: go(groupLink(g.id)) }))),
@@ -36,7 +37,7 @@ export function switcher({ $, esc, recipes, node, link, acts, shared, ideas, she
   function draw() {
     const q = $('#sheet [data-jump]').value;
     if (q.trim()) shown = items.map((x) => [score(x.name, q), x]).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 30).map(([, x]) => x);
-    else { const recent = opened(); shown = [...items.filter((x) => x.r && recent.includes(x.name)), ...items.slice(0, 8)]; }
+    else { const recent = opened(); shown = [...items.filter((x) => x.r && recent.includes(x.name)), ...items.slice(0, 11)]; }
     at = 0;
     $('#sheet .jumps').innerHTML = shown.map((x, i) => `<li role="option" id="jump${i}" data-act="jump" data-i="${i}" aria-selected="${!i}">${x.r ? node(x.r) : '<span></span>'}<span>${esc(x.name)}</span><small>${esc(x.sub ?? '')}</small></li>`).join('');
     $('#sheet .none').hidden = shown.length > 0;

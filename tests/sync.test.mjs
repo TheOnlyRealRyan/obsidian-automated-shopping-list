@@ -204,6 +204,9 @@ test('ideas: the note is made once, and an existing one is added to', async () =
   b.add(add('Kiev')); assert.equal(V.readIdeas(b.view().ideas).length, 1); await settle(b);
   assert.match(w.obsidian.text('Dinner ideas'), /^# Dinner ideas\n\n## To try\n\n- Ramen\n- Kiev\n/);
   assert.equal([...w.obsidian.drive.values()].filter((f) => f.name === 'Dinner ideas.md').length, 1);
+  const other = world(); other.obsidian.add('Dinner Ideas.md', 'L', 'Mine\n'); // written another way, still the same note
+  const c = await other.browser(); c.add(add('Pho')); await settle(c);
+  assert.equal(other.obsidian.text('Dinner Ideas'), 'Mine\n\n## To try\n\n- Pho\n');
   b.add({ doc: 'ideas', do: 'idea', idea: 'Ramen', on: false }); await settle(b); await a.sync();
   assert.deepEqual(V.readIdeas(a.view().ideas).map((i) => i.name), ['Kiev']);
   assert.equal(b.waiting, 0);

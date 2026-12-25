@@ -2,7 +2,7 @@
 // Timers belong to the page and not to a step, so they carry on between steps and after closing the view.
 
 const NUM = String.raw`\d+(?:[.,]\d+)?(?:\s+\d\/\d)?|\d\/\d|an?|half an`;
-const TIME = new RegExp(String.raw`(?<!\bevery )(?<![\d.\/])(${NUM})(?:\s*(?:-|to|or)\s*(${NUM}))?\s*(?:more\s+)?(hours?|hrs?|h|minutes?|mins?|seconds?|secs?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:minutes?|mins?)\b)?(?!\s*(?:early|less|ago)\b)`, 'gi');
+const TIME = new RegExp(String.raw`(?<!\bevery )(?<![\d.\/])(${NUM})(?:\s*(?:-|–|to|or)\s*(${NUM}))?\s*(?:more\s+)?(hours?|hrs?|h|minutes?|mins?|seconds?|secs?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:minutes?|mins?)\b)?(?!\s*(?:early|less|ago)\b)`, 'gi');
 const value = (s) => (/^half/i.test(s) ? 0.5 : /^an?$/i.test(s) ? 1 : s.replace(',', '.').split(/\s+/).reduce((n, x) => n + (x.includes('/') ? x.split('/')[0] / x.split('/')[1] : Number(x)), 0));
 
 export const spoken = (sec) => {

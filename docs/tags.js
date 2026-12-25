@@ -28,7 +28,6 @@ export function tags({ $, esc, store, recipes, recipe, acts, forms, sheet, recip
 
   return {
     star: (r) => `<button class="star" data-act="favourite" data-name="${esc(r.name)}" aria-pressed="${isFavourite(r)}" aria-label="Favourite: ${esc(r.name)}">${STAR}</button>`,
-    button: (r) => `<button class="btn" data-act="favourite" data-name="${esc(r.name)}">${isFavourite(r) ? 'Remove from favourites' : 'Add to favourites'}</button>`,
     line: (r) => { const mine = ownTags(r.tags); return `${mine.map((t) => `<a href="${esc(groupLink('tag:' + norm(t)))}">${esc(t)}</a>`).join(', ')} <button class="link" style="padding:0${mine.length ? ';margin-left:10px' : ''}" data-act="tags" data-name="${esc(r.name)}">${mine.length ? 'Change tags' : 'Add a tag'}</button>`; },
   };
 }

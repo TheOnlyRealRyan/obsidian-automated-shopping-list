@@ -95,7 +95,7 @@ const query_ = o => '?' + Object.keys(o).map(k => k + '=' + encodeURIComponent(o
 function kind_(f) { // which note this is, or '' for one the site has nothing to do with
   if (f.trashed || !/\.md$/i.test(f.name) || / \(conflict \d{4}-[\d-]+\)\.md$/i.test(f.name)) return '';
   if ((f.parents || []).includes(CONFIG.RECIPES)) return 'recipe';
-  if ((f.parents || []).includes(CONFIG.LISTS)) return Object.keys(LISTS_USED).find(k => LISTS_USED[k] === f.name) || '';
+  if ((f.parents || []).includes(CONFIG.LISTS)) return Object.keys(LISTS_USED).find(k => LISTS_USED[k].toLowerCase() === f.name.toLowerCase()) || '';
   return '';
 }
 
