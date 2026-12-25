@@ -128,6 +128,56 @@ table.book { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 .book a { display: flex; align-items: center; gap: 12px; min-height: 45px; color: var(--text); font-weight: 600; text-decoration: none; }
 @media (hover: hover) { .book a:hover { color: var(--accent); } }
 
+.book tr td.fav, .book th.fav { width: 44px; padding: 0; }
+.star { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.star svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.star[aria-pressed=true] { color: var(--accent); } .star[aria-pressed=true] svg { fill: currentColor; }
+@media (hover: hover) { .star:hover { color: var(--accent); } }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stack { display: grid; gap: 14px; }
+@media (max-width: 860px) {
+  .book tr { position: relative; padding-right: 48px; }
+  .book tr td.fav { display: block; position: absolute; right: -6px; top: 6px; width: auto; }
+}
+
+/* The sidebar, like the file pane in Obsidian. A drawer below 1150px */
+#side { position: fixed; z-index: 5; inset: 0 auto 0 0; width: 264px; display: flex; flex-direction: column; background: var(--rail); border-right: 1px solid var(--line); }
+#side[hidden] { display: none; }
+body.docked { padding-left: 264px; }
+dialog#drawer { width: min(320px, 88vw); height: 100dvh; max-height: none; margin: 0 auto 0 0; border-width: 0 1px 0 0; border-radius: 0; background: var(--rail); overflow: hidden; }
+#drawer[open] { display: flex; flex-direction: column; }
+#side .head, #drawer .head { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--bar); padding: 0 16px; font-weight: 650; border-bottom: 1px solid var(--line); }
+#drawer .head { height: 56px; padding-right: 8px; }
+.files { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 10px 8px calc(24px + env(safe-area-inset-bottom)); font-size: .9375rem; }
+.files section + section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.files ul { list-style: none; margin-left: 15px; border-left: 1px solid var(--line); padding-left: 5px; }
+.files a, .files li button { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 32px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: left; text-decoration: none; line-height: 1.3; }
+.files .node { width: 9px; height: 9px; } .files .node.empty { background: none; border: 1.5px solid var(--none); }
+.files li span:last-child { min-width: 0; overflow-wrap: anywhere; }
+@media (hover: hover) { .files a:hover, .files li button:hover, .fold > button:hover { background: var(--raise); } }
+.files a[aria-current] { background: var(--tint); color: var(--accent); font-weight: 600; }
+.files :focus-visible { outline-offset: -2px; }
+.fold { display: flex; align-items: center; font-weight: 600; }
+.fold > button { flex: none; display: grid; place-items: center; width: 28px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fold [aria-expanded=true] svg { transform: rotate(90deg); }
+.fold a { flex: 1; padding-left: 4px; } .fold .grow { flex: 1; padding-left: 4px; } .fold .count { padding: 0 8px; font-weight: 400; }
+.files .muted { padding: 4px 8px 6px 32px; font-size: .875rem; }
+.files .link { padding: 6px 8px; margin-left: 24px; }
+.by { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 4px 8px; }
+.by h2 { font-size: inherit; }
+.by label { display: flex; align-items: center; gap: 6px; color: var(--muted); } .by label > span { font-weight: 400; }
+.by select.field { min-height: 32px; padding: 0 4px; }
+.icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .icon:hover { background: var(--raise); color: var(--text); } }
+#tabs .icon { align-self: center; margin: 0 4px 6px -4px; }
+@media (max-width: 1149px) { .files a, .files li button, .fold > button, .by select.field { min-height: 44px; } .fold > button { width: 36px; } }
+@media (max-width: 860px) {
+  #tabs .icon { width: 44px; height: 44px; margin: 0; } #tabs .icon:first-child { margin-left: -12px; }
+  .crumb a { margin-left: 0; }
+}
+
 /* One recipe */
 .recipe { max-width: 980px; }
 .recipe .photo { display: block; width: 100%; max-height: 380px; object-fit: cover; border-radius: 8px; margin-bottom: 24px; }
