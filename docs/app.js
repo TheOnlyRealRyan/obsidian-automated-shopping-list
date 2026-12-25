@@ -213,6 +213,7 @@ function inline(s) { // the Markdown that turns up inside a line
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '$1');
 }
+const stepHtml = (l) => inline(l.includes('://') ? l : l.replace(/(\d)-(?=\d)/g, '$1-\u2060')); // keeps "25-35" on one line
 const paras = (t) => t.split('\n').filter((l) => l.trim()).map((l) => `<p>${inline(l)}</p>`).join('');
 
 function ingredientsHtml(r) {
@@ -246,7 +247,7 @@ function recipeHtml(name) {
     <div class="row do">${steps.length ? `<button class="btn main" data-act="cook" data-name="${esc(r.name)}">${begun(r.name) ? 'Carry on cooking' : 'Start cooking'}</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button><a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a></div></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}
     <div class="cook"><section><div class="head"><h2>Ingredients</h2>${scaleSeg(r)}</div>${ingredientsHtml(r)}</section>
-    <section><div class="head"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${inline(l)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
+    <section><div class="head"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${stepHtml(l)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
     ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
 }
 
@@ -637,7 +638,7 @@ const redrawPlan = (row) => { // after several days changed at once
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
 suggest({ ...app, redrawPlan }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app);
-setupCook({ esc, inline, keep, toast, recipe, closed: refresh, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
+setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
 
 setTheme();
 start();
