@@ -3,6 +3,8 @@ import { Store, post, recipeDoc } from './store.js';
 import { lib, filters, cooked } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL, GOOGLE_CLIENT_ID } from './config.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
+import { setupCook, openCook } from './cook.js';
+import { byAisle, listText } from './aisles.js';
 
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -216,11 +218,12 @@ function recipeHtml(name) {
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown at ${r.scale}x`)],
     ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
+    ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
   const steps = r.directions.split('\n').filter((l) => l.trim());
-  return `${r.image ? `<img class="photo" data-image="${esc(r.image)}" alt="" hidden>` : ''}<h1>${esc(r.name)}</h1>
-    <dl class="props">${props.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-    <div class="row"><button class="btn main" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button><a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a><a class="btn" href="${esc(obsidian(r))}">Open in Obsidian</a></div>
+  return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden></div>` : ''}<div class="about"><h1>${esc(r.name)}</h1>
+    <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <div class="row do">${steps.length ? `<button class="btn main" data-act="cook" data-name="${esc(r.name)}">Start cooking</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button><a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a></div></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}
     <div class="cook"><section><div class="head"><h2>Ingredients</h2>${scaleSeg(r)}</div>${ingredientsHtml(r)}</section>
     <section><div class="head"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${inline(l)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
@@ -240,7 +243,9 @@ async function showImages() {
       if (!saved && !store.connected) { pictures.delete(name); continue; }
     }
     const src = await pictures.get(name);
-    if (src && img.isConnected) { img.src = src; img.hidden = false; }
+    if (!img.isConnected) continue;
+    if (src) { img.src = src; img.hidden = false; }
+    const box = img.closest('.photo'); if (box) box.hidden = !src; // its space is kept while the photo loads
   }
 }
 pages.recipe = {
@@ -255,8 +260,9 @@ function formHtml(r, isNew) {
   const tick = (group, list, one) => list.map((t) => `<label class="check"><input type="${one ? 'radio' : 'checkbox'}" name="${group}" value="${t}"${r[group].includes(t) ? ' checked' : ''}><span>${cap(t)}</span></label>`).join('');
   const text = (name, label, hint = '', more = '') => `<label><span>${label}</span><input class="field" name="${name}" value="${esc(r[name])}" ${more}>${hint ? `<small>${hint}</small>` : ''}</label>`;
   const area = (name, label, hint) => `<label><span>${label}</span><small>${hint}</small><textarea class="field" name="${name}" rows="${name === 'notes' ? 3 : 8}">${esc(r[name])}</textarea></label>`;
+  const problem = '<p class="problem" id="problem" role="alert"></p>'; // next to what it is about
   return `<div class="pad"><h1 style="margin-bottom:22px">${isNew ? 'Add recipe' : 'Edit ' + esc(r.name)}</h1><form data-form="recipe" data-name="${isNew ? '' : esc(r.name)}" novalidate>
-    ${isNew ? text('name', 'Name', '', 'maxlength="100" required autocomplete="off"') : ''}
+    ${isNew ? text('name', 'Name', '', 'maxlength="100" required autocomplete="off" aria-describedby="problem"') + problem : ''}
     <fieldset><legend>Season</legend><div class="row" style="gap:4px 20px">${tick('season', V.SEASONS, isNew)}</div></fieldset>
     <fieldset><legend>Type</legend><div class="row" style="gap:4px 20px">${tick('types', V.TYPES)}</div></fieldset>
     <div class="three">${text('time', 'Total time', '', 'placeholder="1 h 30 min"')}${text('servings', 'Servings', '', 'placeholder="4"')}${text('cuisine', 'Cuisine')}</div>
@@ -264,8 +270,7 @@ function formHtml(r, isNew) {
     ${area('ingredients', 'Ingredients', 'One per line, amount first, such as “500 g beef mince”. Start a line with # to name a group, such as “# Sauce”.')}
     ${area('directions', 'Directions', 'One step per line. The numbers are added for you.')}
     ${area('notes', 'Notes', 'Anything worth remembering next time.')}
-    <p class="problem" role="alert"></p>
-    <div class="row"><button class="btn main">${isNew ? 'Add recipe' : 'Save changes'}</button><a class="btn" href="${isNew ? '#/recipes' : link(r.name)}">Cancel</a></div></form></div>`;
+    <div class="save">${isNew ? '' : problem}<div class="row"><button class="btn main">${isNew ? 'Add recipe' : 'Save changes'}</button><a class="btn" href="${isNew ? '#/recipes' : link(r.name)}">Cancel</a></div></div></form></div>`;
 }
 const BLANK = { name: '', season: [], types: [], time: '', servings: '', cuisine: '', source: '', ingredients: '', directions: '', notes: '' };
 pages.new = { title: 'Add recipe', html: (name) => formHtml({ ...BLANK, name: name ?? '', season: [DEFAULTS.season] }, true), after: () => $('[name=name]').focus() };
@@ -285,7 +290,7 @@ function saveRecipe(form) {
   } else {
     name = V.cleanName(d.get('name'));
     const bad = !name ? 'Give the recipe a name.' : recipe(name) ? `There is already a recipe called ${recipe(name).name}. Use another name, or edit that one.` : '';
-    if (bad) { $('.problem', form).textContent = bad; $('[name=name]', form).focus(); return; }
+    if (bad) { $('.problem', form).textContent = bad; const el = $('[name=name]', form); el.setAttribute('aria-invalid', 'true'); el.focus(); return; }
     store.add({ doc: recipeDoc(name), do: 'new', name, text: V.newRecipe(name, fields) });
     toast(name + ' added.', sel !== null && plan()[sel] && !plan()[sel].name ? ['Plan it for ' + fullDay(plan()[sel].day), ((row) => () => planDay(row, name))(sel)] : null, 8000);
   }
@@ -308,17 +313,32 @@ function shopping() { // the same steps as Dev/Scripts/shopping-planner
   return { items: lib.aggregate(entries), missing, bare };
 }
 let sureReset = false;
+const fresh = new Set(); // ticked on this visit: these stay in place, crossed out, so the list does not jump under a finger
 function shopHtml() {
   const { items, missing, bare } = shopping(), have = V.readTicks(store.view().shop), showAll = keep.get('ticked', false);
-  const left = items.filter((i) => !have.has(i.key)), list = showAll ? items : left;
-  return `<div class="row" style="gap:6px 18px;margin-bottom:10px"><span class="muted">${left.length} to buy${items.length - left.length ? ', ' + (items.length - left.length) + ' ticked' : ''}</span>
-    <label class="check"><input type="checkbox" data-act="ticked"${showAll ? ' checked' : ''}><span>Show ticked items</span></label>
-    ${sureReset ? '<button class="btn main" data-act="reset">Clear all ticks</button><button class="btn" data-act="reset-no">Keep them</button>' : `<button class="btn" data-act="reset-ask"${have.size ? '' : ' disabled'}>Reset after shopping</button>`}</div>
-    ${list.length ? `<ul class="buy">${list.map((i) => `<li><label class="${have.has(i.key) ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${have.has(i.key) ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span><span class="sub">${esc(i.recipes.map((r) => r.recipe + (r.days.length ? ' (' + r.days.join(', ') + ')' : '')).join(', '))}</span></label></li>`).join('')}</ul>`
-    : `<p class="muted">${items.length ? 'Nothing left to buy.' : 'Plan some dinners and what they need appears here.'}</p>`}
+  const left = items.filter((i) => !have.has(i.key)), list = showAll ? items : items.filter((i) => !have.has(i.key) || fresh.has(i.key));
+  const order = keep.get('shop order', 'aisle'), groups = order === 'aisle' ? byAisle(list) : [['', list]];
+  const row = (i) => `<li><label class="${have.has(i.key) ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${have.has(i.key) ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span><span class="sub">${esc(i.recipes.map((r) => r.recipe + (r.days.length ? ' (' + r.days.join(', ') + ')' : '')).join(', '))}</span></label></li>`;
+  return `${items.length ? `${list.length ? `<div class="row"><div class="seg" role="group" aria-label="Order">${[['aisle', 'By section'], ['name', 'A to Z']].map(([v, t]) => `<button type="button" data-act="shop-order" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>${left.length ? '<button class="btn" data-act="copy-list">Copy list</button>' : ''}</div>` : ''}
+    <div class="row shop-state"><span class="muted" role="status">${left.length} to buy${items.length - left.length ? ', ' + (items.length - left.length) + ' ticked' : ''}</span>
+    <label class="check"><input type="checkbox" data-act="ticked"${showAll ? ' checked' : ''}><span>Show ticked</span></label></div>` : ''}
+    ${left.length || !items.length ? '' : '<p style="margin-bottom:16px">Nothing left to buy.</p>'}
+    ${list.length ? `<div class="buys">${groups.map(([title, all]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${title}</h2>` : ''}<ul class="buy">${all.map(row).join('')}</ul></section>`).join('')}</div>`
+    : items.length ? '' : '<p class="muted" style="margin-bottom:16px">Plan some dinners and what they need appears here.</p><a class="btn main" href="#/plan">Plan dinners</a>'}
+    ${have.size ? `<div class="row">${sureReset ? '<button class="btn main" data-act="reset">Clear all ticks</button><button class="btn" data-act="reset-no">Keep them</button>' : '<button class="btn" data-act="reset-ask">Reset after shopping</button>'}</div>` : ''}
     ${missing.length ? `<p class="muted" style="margin-top:18px">No recipe for: ${esc(missing.join(', '))}</p>` : ''}${bare.length ? `<p class="muted" style="margin-top:18px">No ingredients in: ${esc(bare.join(', '))}</p>` : ''}`;
 }
-pages.shopping = { title: 'Shopping', html: () => `<div class="pad"><h1>Shopping</h1><p class="muted" style="margin:6px 0 10px">Everything the planned dinners need. Tick what you already have.</p><div data-part="shop">${shopHtml()}</div></div>`, parts: { shop: shopHtml } };
+pages.shopping = { title: 'Shopping', html: () => `<div class="pad"><h1>Shopping</h1><p class="muted" style="margin:6px 0 10px">Everything the planned dinners need. Tick what you already have.</p><div data-part="shop">${shopHtml()}</div></div>`, after: () => { fresh.clear(); sureReset = false; refresh(); }, parts: { shop: shopHtml } };
+
+async function copyList() {
+  const have = V.readTicks(store.view().shop), left = shopping().items.filter((i) => !have.has(i.key));
+  const text = listText(keep.get('shop order', 'aisle') === 'aisle' ? byAisle(left) : [['', left]]);
+  try { await navigator.clipboard.writeText(text); toast(`List copied, ${left.length} ${left.length === 1 ? 'item' : 'items'}.`); }
+  catch { // the browser did not allow it, so offer the text to copy by hand
+    sheet(`<div class="shut"><h2>Copy list</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted" style="margin-bottom:10px">This browser did not let the site copy. Select the text and copy it.</p><textarea class="field" rows="12" readonly aria-label="Shopping list">${esc(text)}</textarea></div>`);
+    $('#sheet textarea').select();
+  }
+}
 
 // ---------- frame: tabs, status, messages ----------
 
@@ -355,6 +375,7 @@ function toast(text, action, ms = 4000) {
   if (action) { const b = document.createElement('button'); b.textContent = action[0]; b.onclick = () => { el.remove(); action[1](); }; el.append(b); }
   const box = $('#toasts');
   if (box.matches(':popover-open')) box.hidePopover();
+  while (box.children.length > 2) box.firstChild.remove();
   box.append(el); box.showPopover(); // a popover, so that it also shows above an open sheet
   setTimeout(() => el.remove(), ms);
 }
@@ -362,17 +383,21 @@ function toast(text, action, ms = 4000) {
 let onShut = null;
 function sheet(html, cls = '', then = null) {
   const d = $('#sheet');
+  const at = d.open && document.activeElement?.dataset?.act && JSON.stringify(document.activeElement.dataset);
   d.className = cls; d.innerHTML = html; onShut = then;
-  if (!d.open) d.showModal();
+  d.setAttribute('aria-label', $('h2', d)?.textContent ?? '');
+  const root = document.documentElement, bar = innerWidth > root.clientWidth; // the page behind keeps still, scrollbar and all
+  if (!d.open) { d.showModal(); root.style.overflow = 'hidden'; root.style.scrollbarGutter = bar ? 'stable' : ''; }
+  else ([...d.querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === at) ?? $('button', d))?.focus();
   d.scrollTop = 0;
 }
-$('#sheet').addEventListener('close', () => { if ($('#sheet').open) return; $('#sheet').innerHTML = ''; const f = onShut; onShut = null; f?.(); });
+$('#sheet').addEventListener('close', () => { if ($('#sheet').open) return; $('#sheet').innerHTML = ''; Object.assign(document.documentElement.style, { overflow: '', scrollbarGutter: '' }); const f = onShut; onShut = null; f?.(); });
 
 // A question in the page itself: resolves to true for yes, false for no or closing it
 function ask(title, text, yes, no) {
   return new Promise((done) => {
     let answer = false;
-    sheet(`<div class="in"><h2>${esc(title)}</h2><p class="muted" style="margin:6px 0 18px">${esc(text)}</p><div class="row"><button class="btn main" data-yes>${esc(yes)}</button><button class="btn" data-act="close">${esc(no)}</button></div></div>`, '', () => done(answer));
+    sheet(`<div class="in"><h2>${esc(title)}</h2><p class="muted" style="margin:6px 0 18px">${esc(text)}</p><div class="row"><button class="btn main" data-yes>${esc(yes)}</button><button class="btn" data-act="close" autofocus>${esc(no)}</button></div></div>`, '', () => done(answer)); // Enter takes the answer that loses nothing
     $('[data-yes]', $('#sheet')).onclick = () => { answer = true; $('#sheet').close(); };
   });
 }
@@ -400,7 +425,7 @@ function door(message = '') {
   if (!store.s.url) return;
   $('.door').insertAdjacentHTML('beforeend', `<p class="muted" style="margin-top:8px">Sign in to plan the week.</p>
     ${GOOGLE_CLIENT_ID && store.s.url ? '<div id="google"></div>' : ''}
-    <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Password</span><input class="field" type="password" name="password" autocomplete="current-password" required></label><p class="problem" role="alert">${esc(message)}</p><button class="btn main">Sign in</button></form>`);
+    <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Password</span><input class="field" type="password" name="password" autocomplete="current-password" required aria-describedby="problem"></label><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label><p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">Sign in</button></form>`);
   if (GOOGLE_CLIENT_ID && store.s.url) {
     const js = document.createElement('script');
     js.src = 'https://accounts.google.com/gsi/client';
@@ -435,7 +460,7 @@ async function signIn(how) {
     store.change((s) => { s.key = r.key; });
     if (!store.s.synced) { button.textContent = 'Reading your recipes'; await store.sync(); }
     start();
-  } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Sign in'; $('.door [type=password]')?.select(); }
+  } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Sign in'; $('.door [name=password]')?.select(); }
 }
 
 // ---------- drawing ----------
@@ -500,10 +525,14 @@ const acts = {
   planit: (b) => sheet(`<div class="shut"><h2>Plan ${esc(b.dataset.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><ul class="list">${plan().map((d, i) => `<li><button class="pick" data-act="planon" data-row="${i}" data-name="${esc(b.dataset.name)}">${node(recipe(d.name))}<b>${esc(fullDay(d.day))}</b><span class="sub">${esc(d.name ? 'Replaces ' + d.name : 'Nothing planned')}</span></button></li>`).join('')}</ul></div>`),
   planon: (b) => { const row = Number(b.dataset.row), d = planDay(row, b.dataset.name); $('#sheet').close(); toast(`${b.dataset.name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, d.name, !!recipe(d.name))], 8000); },
   shut: (b) => { const [page, arg] = route(); open = open.filter((n) => n !== b.dataset.name); keep.set('open', open); if (page === 'recipe' && V.norm(arg) === V.norm(b.dataset.name)) location.hash = open.length ? link(open.at(-1)) : '#/recipes'; else frame(page, arg); },
-  tick: (b) => store.add({ doc: 'shop', do: 'tick', item: b.dataset.item, on: b.checked }),
+  tick: (b) => { if (b.checked) fresh.add(b.dataset.item); store.add({ doc: 'shop', do: 'tick', item: b.dataset.item, on: b.checked }); },
+  'shop-order': (b) => { keep.set('shop order', b.dataset.v); refresh(); },
+  'copy-list': copyList,
+  cook: (b) => openCook(recipe(b.dataset.name)),
+  peek: (b) => { $('.door [name=password]').type = b.checked ? 'text' : 'password'; },
   ticked: (b) => { keep.set('ticked', b.checked); refresh(); },
   'reset-ask': () => { sureReset = true; refresh(); }, 'reset-no': () => { sureReset = false; refresh(); },
-  reset: () => { sureReset = false; store.add({ doc: 'shop', do: 'untick' }); },
+  reset: () => { sureReset = false; fresh.clear(); store.add({ doc: 'shop', do: 'untick' }); },
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
   'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   settings: () => settings(), close: () => $('#sheet').close(),
@@ -532,7 +561,13 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.dataset.search) { find[t.dataset.search].q = t.value; refresh(); }
   else if (t.dataset.filter) { find[t.dataset.filter][t.dataset.k] = t.value; filtered(t.dataset.filter); }
-  else if (t.closest('[data-form=recipe]')) dirty = true;
+  else if (t.closest('[data-form=recipe]')) { dirty = true; if (t.ariaInvalid) { t.removeAttribute('aria-invalid'); $('#problem').textContent = ''; } }
+});
+document.addEventListener('keydown', (e) => { // Go on a phone keyboard moves on in a long form instead of saving it half filled in
+  const t = e.target;
+  if (e.key !== 'Enter' || e.isComposing || t.tagName !== 'INPUT' || !t.closest('[data-form=recipe]')) return;
+  e.preventDefault();
+  const all = [...t.form.querySelectorAll('.field')]; all[all.indexOf(t) + 1]?.focus();
 });
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -563,6 +598,7 @@ document.addEventListener('visibilitychange', pull);
 addEventListener('online', pull);
 setInterval(pull, 30000);
 
+setupCook({ esc, inline, keep, toast, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
 setTheme();
 start();
 pull();
