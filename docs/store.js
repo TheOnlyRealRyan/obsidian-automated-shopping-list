@@ -1,0 +1,159 @@
+// Keeps the browser's copy of the vault in step with Google Drive.
+//
+// base  what Drive held when it was last read
+// ops   changes made here that Drive does not have yet
+// What the page shows is always base with ops applied. Saving means applying the ops to the newest
+// version of the note, so an edit made in Obsidian in the meantime is kept.
+import * as V from './vault.js';
+
+const KEY = 'recipes';
+const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
+const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
+export const recipeDoc = (name) => 'recipe/' + V.norm(name);
+const newId = () => crypto.randomUUID();
+
+// Applies one change to a note's text: { text } or { refused: why }
+function apply(op, text) {
+  if (op.do === 'plan') {
+    const r = V.setPlan(text, op);
+    if (r.text !== undefined) return r;
+    return { refused: `${op.day} was changed in Obsidian${r.refused ? ' to ' + r.refused : ''}, so ${op.to ? op.to + ' was not planned' : 'it was not cleared'}.` };
+  }
+  if (op.do === 'tick') return { text: V.writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))) };
+  if (op.do === 'untick') return { text: V.writeTicks(text, (s) => s.clear()) };
+  if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
+  if (op.do === 'edit') {
+    try { return { text: V.editRecipe(text, op.fields) }; } catch (e) { return { refused: 'Not saved: ' + e.message + '.' }; }
+  }
+  return { text };
+}
+
+export class Store {
+  constructor({ storage, post, notice = () => {}, changed = () => {} }) {
+    Object.assign(this, { storage, post, notice, changed, busy: null, error: '' });
+    this.read();
+  }
+
+  // Another tab may have written since, so every change starts from what is stored
+  read() {
+    try { this.s = { ...EMPTY, ...JSON.parse(this.storage.getItem(KEY)) }; } catch { this.s ??= { ...EMPTY }; }
+    this.shown = null;
+    return this.s;
+  }
+  change(fn) {
+    const s = this.read();
+    fn(s);
+    try { this.storage.setItem(KEY, JSON.stringify(s)); } catch { this.notice('This browser is out of storage, so changes last only until the page is closed.'); }
+    this.shown = null;
+    this.changed();
+  }
+
+  get connected() { return !!(this.s.url && this.s.key); }
+  get waiting() { return this.s.ops.length; }
+  file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
+
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop }
+    if (this.shown) return this.shown;
+    const v = { recipes: new Map(), plan: '', shop: '' };
+    for (const f of Object.values(this.s.files)) {
+      if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
+      else v[f.kind] = f.text;
+    }
+    for (const op of this.s.ops) {
+      if (op.do === 'new') { v.recipes.set(V.norm(op.name), { name: op.name, text: op.text }); continue; }
+      const r = op.doc.startsWith('recipe/') ? v.recipes.get(op.doc.slice(7)) : null;
+      const out = apply(op, r ? r.text : v[op.doc] ?? '');
+      if (out.text === undefined) continue;
+      if (r) r.text = out.text; else if (op.doc in v) v[op.doc] = out.text;
+    }
+    return (this.shown = v);
+  }
+
+  add(...ops) {
+    this.change((s) => s.ops.push(...ops.map((op) => ({ id: newId(), ...op }))));
+    if (this.connected) this.sync({ pull: false }).catch(() => {});
+  }
+
+  // ---------- talking to Drive, one request at a time ----------
+
+  async ask(action, body = {}) {
+    const r = await this.post(this.s.url, { action, key: this.s.key, ...body });
+    if (r.error === 'key') { this.change((s) => { s.key = ''; }); throw Object.assign(new Error('Sign in again.'), { signedOut: true }); }
+    if (r.error) throw new Error(r.error);
+    return r;
+  }
+
+  sync({ pull = true } = {}) {
+    this.want = (this.want || pull) && true;
+    this.again = true;
+    this.busy ??= (async () => {
+      try {
+        while (this.again) {
+          this.again = false;
+          const pullNow = this.want; this.want = false;
+          this.changed();
+          const first = !this.s.synced; // the saved copy knows no Drive files yet, so read before writing
+          if (first) await this.pull();
+          await this.push();
+          if (pullNow && !first) await this.pull();
+        }
+        this.error = '';
+      } catch (e) { this.error = e.message; throw e; } finally { this.busy = null; this.changed(); }
+    })();
+    return this.busy;
+  }
+
+  async pull() {
+    const have = Object.fromEntries(Object.values(this.s.files).map((f) => [f.id, f.ver]));
+    const { files } = await this.ask('sync', { have });
+    this.change((s) => {
+      const old = s.files;
+      s.files = Object.fromEntries(files.map((f) => [f.id, { ...f, text: f.text ?? old[f.id]?.text ?? '' }]));
+      s.synced = Date.now();
+    });
+  }
+
+  async push() {
+    for (let tries = 0; this.s.ops.length && tries < 200; tries++) {
+      const first = this.s.ops[0];
+      if (first.do === 'new') { await this.pushNew(first); continue; }
+
+      const ops = this.s.ops.filter((o) => o.doc === first.doc && o.do !== 'new'), file = this.file(first.doc);
+      const drop = (then) => this.change((s) => { s.ops = s.ops.filter((o) => !ops.some((d) => d.id === o.id)); then?.(s); });
+      if (!file) { drop(); this.notice(`${first.doc.replace('recipe/', '')} is no longer in Google Drive, so the change to it was not saved.`); continue; }
+
+      let text = file.text;
+      const refused = [];
+      for (const op of ops) { const r = apply(op, text); if (r.text === undefined) refused.push(r.refused); else text = r.text; }
+      if (text !== file.text) {
+        const r = await this.ask('write', { id: file.id, ver: file.ver, text });
+        if (r.conflict) { this.change((s) => { if (s.files[file.id]) Object.assign(s.files[file.id], { ver: r.ver, text: r.text }); }); continue; }
+        if (r.gone) { this.change((s) => { delete s.files[file.id]; }); continue; }
+        drop((s) => { if (s.files[file.id]) Object.assign(s.files[file.id], { ver: r.ver, text }); });
+      } else drop();
+      refused.forEach((t) => this.notice(t));
+    }
+  }
+
+  async pushNew(op) {
+    const r = await this.ask('create', { name: op.name, text: op.text, once: op.id });
+    const renamed = V.norm(r.name) !== V.norm(op.name);
+    this.change((s) => {
+      s.ops = s.ops.filter((o) => o.id !== op.id);
+      s.files[r.id] = { id: r.id, name: r.name, kind: 'recipe', ver: r.ver, text: op.text };
+      if (renamed) for (const o of s.ops) {
+        if (o.doc === op.doc) o.doc = recipeDoc(r.name);
+        if (o.do === 'plan') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
+      }
+    });
+    if (renamed) this.notice(`Google Drive already had a recipe called ${op.name}, so this one was saved as ${r.name}.`);
+  }
+}
+
+// Sends a request to the script in the vault owner's Google account. No headers, so browsers send it without asking first.
+export async function post(url, body) {
+  let r;
+  try { r = await fetch(url, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(90000) }); }
+  catch { throw Object.assign(new Error('Google Drive cannot be reached.'), { offline: true }); }
+  try { return await r.json(); } catch { throw new Error('The address for Google Drive did not give a usable answer.'); }
+}
