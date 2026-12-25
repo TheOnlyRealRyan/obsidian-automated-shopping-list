@@ -2,6 +2,12 @@ import * as V from './vault.js';
 import { Store, post, recipeDoc } from './store.js';
 import { lib, filters, cooked } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL, GOOGLE_CLIENT_ID } from './config.js';
+import { sidebar, groupOf, isFavourite } from './sidebar.js';
+import { tags } from './tags.js';
+import { ideas } from './ideas.js';
+import { suggest } from './suggest.js';
+import { switcher } from './switcher.js';
+import { have } from './have.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook } from './cook.js';
 import { byAisle, listText } from './aisles.js';
@@ -28,16 +34,21 @@ const testing = () => store.s.url === TEST;
 // ---------- what is in the vault ----------
 
 const parsed = new Map(); // note text -> recipe, so that a redraw does not read 60 notes again
+let listed = {};
 function recipes() {
-  const all = [...store.view().recipes.values()].map(({ name, text }) => {
+  const from = store.view().recipes;
+  if (listed.from === from) return listed.all;
+  const all = [...from.values()].map(({ name, text }) => {
     let r = parsed.get(text);
     if (!r || r.name !== name) { r = V.readRecipe(name, text); r.minutes = filters.minutes(r.time); r.madeAt = cooked.parse(r.made); parsed.set(text, r); }
     return r;
   });
   if (parsed.size > 600) parsed.clear();
-  return all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  listed = { from, all, by: new Map(all.map((r) => [V.norm(r.name), r])) };
+  return all;
 }
-const recipe = (name) => { const f = store.view().recipes.get(V.norm(name)); return f && recipes().find((r) => r.name === f.name); };
+const recipe = (name) => { recipes(); return listed.by.get(V.norm(name)); };
 const plan = () => V.readPlan(store.view().plan) ?? [];
 // The dot of a recipe: its type's colour, or two halves for a recipe tagged with two
 const paint = (r) => { const [a, b] = r?.types ?? []; return a ? ` style="--c:${b ? `linear-gradient(90deg, var(--${a}) 50%, var(--${b}) 50%)` : `var(--${a})`}"` : ''; };
@@ -73,18 +84,19 @@ function markCooked(r, row) {
 // ---------- finding a recipe ----------
 
 const month = new Date().getMonth(); // South African seasons, October to March is summer
-const DEFAULTS = { season: month >= 9 || month <= 2 ? 'summer' : 'winter', type: '', time: '', sort: 'oldest' };
+const DEFAULTS = { season: month >= 9 || month <= 2 ? 'summer' : 'winter', type: '', time: '', fav: '', sort: 'oldest' };
 const find = {
   plan: { ...DEFAULTS, ...keep.get('find', {}), q: '' },
-  book: { season: '', type: '', time: '', sort: 'name', q: '' },
+  book: { season: '', type: '', time: '', fav: '', sort: 'name', q: '', group: '' },
 };
 const PARTS = ['dessert', 'side', 'spice']; // not a dinner on their own, so the planner lists them only when asked
 
 function search(where) {
   const f = find[where], words = V.norm(f.q).split(/\s+/).filter(Boolean);
-  const out = recipes().filter((r) => {
+  const out = (groupOf(recipes(), f.group)?.list ?? recipes()).filter((r) => {
     const text = V.norm([r.name, r.cuisine, r.tags.join(' '), r.ingredients].join(' '));
     if (words.length) return words.every((w) => text.includes(w)); // a search looks through everything
+    if (f.fav && !isFavourite(r)) return false;
     if (f.season && !r.season.includes(f.season)) return false;
     if (f.type ? !r.types.includes(f.type) : where === 'plan' && r.types.some((t) => PARTS.includes(t))) return false;
     return !f.time || (r.minutes !== null && r.minutes <= Number(f.time));
@@ -100,7 +112,7 @@ function filterBar(where) {
   return `<div class="line"><div class="seg" role="group" aria-label="Season">${[['', 'All'], ['summer', 'Summer'], ['winter', 'Winter']].map(([v, t]) => `<button type="button" ${on('season', v)}>${t}</button>`).join('')}</div>
     ${pick('time', 'Total time', [['', 'Any time'], ['30', '30 min or less'], ['60', '1 hour or less']])}
     ${pick('sort', 'Order', [['oldest', 'Not had lately'], ['name', 'A to Z']])}</div>
-    <div class="line scroll">${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
+    <div class="line scroll">${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
 }
 
 const finder = (where, label) => `<div class="filters"><input type="search" data-search="${where}" value="${esc(find[where].q)}" placeholder="${label}" aria-label="${label}" autocomplete="off" enterkeyhint="search"><div data-bar="${where}" style="display:grid;gap:10px">${filterBar(where)}</div></div>`;
@@ -117,6 +129,12 @@ function weekHtml() {
   }).join('');
 }
 
+// Offered once there is a day to fill
+function fillHtml() {
+  const n = plan().filter((d) => !d.name).length;
+  return n ? `<button class="btn" data-act="offer">${n === 1 ? 'Suggest a dinner for the empty day' : `Suggest dinners for the ${n} empty days`}</button>` : '';
+}
+
 const scaleSeg = (r) => `<div class="seg" role="group" aria-label="Portions">${[...new Set([1, 2, 3, 4, r.scale])].sort((a, b) => a - b).map((n) => `<button type="button" data-act="scale" data-name="${esc(r.name)}" data-n="${n}" aria-pressed="${r.scale === n}">${n}x</button>`).join('')}</div>`;
 
 function nowHtml() {
@@ -124,7 +142,7 @@ function nowHtml() {
   if (!d?.name) return '';
   return `<div class="now"><div class="name">${node(r)}${esc(d.name)}</div>
     ${r ? `<div class="muted">${esc([typeNames(r), r.time, made(r).toLowerCase()].filter(Boolean).join(', '))}</div>` : '<div class="muted">No recipe for this one, so nothing from it is on the shopping list.</div>'}
-    <div class="row">${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a><button class="btn" data-act="cooked" data-name="${esc(r.name)}" data-row="${sel}">Mark as cooked</button>` : ''}<button class="btn" data-act="clear">Clear day</button></div>
+    <div class="row">${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a><button class="btn" data-act="cooked" data-name="${esc(r.name)}" data-row="${sel}">Mark as cooked</button>` : ''}<button class="btn" data-act="move" data-row="${sel}">Move</button><button class="btn" data-act="clear">Clear day</button></div>
     ${r ? `<div class="row">${scaleSeg(r)}${r.servings ? `<span class="muted">${esc(lib.scaleServings(/^\d+$/.test(r.servings) ? Number(r.servings) : r.servings, r.scale) ?? '')}</span>` : ''}</div>` : ''}</div>`;
 }
 
@@ -160,26 +178,28 @@ const pages = {};
 pages.plan = {
   title: 'Dinner plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol><div data-part="fill">${fillHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches) { sel = null; return; }
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name));
     drawPanel(); refresh();
   },
-  parts: { week: weekHtml, now: nowHtml, choices: choicesHtml },
+  parts: { week: weekHtml, fill: fillHtml, now: nowHtml, choices: choicesHtml },
 };
 
 // ---------- recipes ----------
 
 const bookHtml = () => {
-  const list = search('book');
+  const list = search('book'), group = groupOf(recipes(), find.book.group);
+  if (find.book.group && !group) return '<p class="muted">Nothing is in this group any more. <a href="#/recipes">Show all recipes</a></p>';
+  if (group && !group.list.length) return '<p class="muted">No favourites yet. Star a recipe in the list or on its page. <a href="#/recipes">Show all recipes</a></p>';
   return `<p class="count" style="margin-bottom:6px">${list.length === recipes().length ? list.length + ' recipes' : list.length + ' of ' + recipes().length + ' recipes'}</p>
-  <table class="book"><thead><tr><th>Name</th><th>Type</th><th>Time</th><th>Servings</th><th>Last made</th></tr></thead><tbody>${list.map((r) => `<tr><td><a href="${link(r.name)}">${node(r)}${esc(r.name)}</a></td><td class="sub">${esc([typeNames(r), r.time].filter(Boolean).join(', '))}</td><td>${esc(typeNames(r))}</td><td>${esc(r.time)}</td><td>${esc(r.servings)}</td><td>${r.madeAt ? esc(cap(cooked.ago(r.madeAt))) : ''}</td></tr>`).join('')}</tbody></table>`;
+  <table class="book"><thead><tr><th>Name</th><th>Type</th><th>Time</th><th>Servings</th><th>Last made</th><th class="fav"><span class="hide">Favourite</span></th></tr></thead><tbody>${list.map((r) => `<tr><td><a href="${link(r.name)}">${node(r)}${esc(r.name)}</a></td><td class="sub">${esc([typeNames(r), r.time].filter(Boolean).join(', '))}</td><td>${esc(typeNames(r))}</td><td>${esc(r.time)}</td><td>${esc(r.servings)}</td><td>${r.madeAt ? esc(cap(cooked.ago(r.madeAt))) : ''}</td><td class="fav">${tag.star(r)}</td></tr>`).join('')}</tbody></table>`;
 };
 pages.recipes = {
   title: 'Recipes',
-  html: () => `<div class="pad"><div class="top"><h1>Recipes</h1><a class="btn main" href="#/new">Add recipe</a></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`,
+  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/have">What can I make?</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`),
   parts: { book: bookHtml },
 };
 
@@ -218,10 +238,10 @@ function recipeHtml(name) {
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown at ${r.scale}x`)],
     ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
-    ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
+    ['Tags', tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
   const steps = r.directions.split('\n').filter((l) => l.trim());
-  return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden></div>` : ''}<div class="about"><h1>${esc(r.name)}</h1>
+  return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden></div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${tag.star(r)}</div>
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <div class="row do">${steps.length ? `<button class="btn main" data-act="cook" data-name="${esc(r.name)}">Start cooking</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button><a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a></div></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}
@@ -273,7 +293,7 @@ function formHtml(r, isNew) {
     <div class="save">${isNew ? '' : problem}<div class="row"><button class="btn main">${isNew ? 'Add recipe' : 'Save changes'}</button><a class="btn" href="${isNew ? '#/recipes' : link(r.name)}">Cancel</a></div></div></form></div>`;
 }
 const BLANK = { name: '', season: [], types: [], time: '', servings: '', cuisine: '', source: '', ingredients: '', directions: '', notes: '' };
-pages.new = { title: 'Add recipe', html: (name) => formHtml({ ...BLANK, name: name ?? '', season: [DEFAULTS.season] }, true), after: () => $('[name=name]').focus() };
+pages.new = { title: 'Add recipe', html: (name) => formHtml({ ...BLANK, ...idea.fill(name), name: name ?? '', season: [DEFAULTS.season] }, true), after: () => $('[name=name]').focus() };
 pages.edit = { title: (name) => 'Edit ' + name, html: (name) => (recipe(name) ? formHtml(recipe(name)) : pages.recipe.html(name)) };
 
 let dirty = false;
@@ -292,6 +312,7 @@ function saveRecipe(form) {
     const bad = !name ? 'Give the recipe a name.' : recipe(name) ? `There is already a recipe called ${recipe(name).name}. Use another name, or edit that one.` : '';
     if (bad) { $('.problem', form).textContent = bad; const el = $('[name=name]', form); el.setAttribute('aria-invalid', 'true'); el.focus(); return; }
     store.add({ doc: recipeDoc(name), do: 'new', name, text: V.newRecipe(name, fields) });
+    idea.used(route()[1]);
     toast(name + ' added.', sel !== null && plan()[sel] && !plan()[sel].name ? ['Plan it for ' + fullDay(plan()[sel].day), ((row) => () => planDay(row, name))(sel)] : null, 8000);
   }
   dirty = false;
@@ -362,10 +383,12 @@ const statusHtml = () => { const [c, t] = status(); return `<button class="statu
 function frame(page, arg) {
   const tab = (href, label, on, close) => `<div class="tab ${close ? 'page' : ''} ${on ? 'on' : ''}"><a href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}</a>${close ? `<button data-act="shut" data-name="${esc(close)}" aria-label="Close ${esc(close)}">×</button>` : ''}</div>`;
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
-  $('#tabs').innerHTML = TABS.slice(0, 3).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
-    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
-    `<div class="crumb">${['recipe', 'edit', 'new'].includes(page) ? `<a href="${page === 'edit' ? link(arg) : '#/recipes'}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${statusHtml()}`;
-  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'recipes' && ['recipe', 'edit'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+  const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
+  $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 3).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
+    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'have'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
+    `<div class="crumb">${['recipe', 'edit', 'new', 'have'].includes(page) ? `<a href="${esc(page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
+  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'recipes' && ['recipe', 'edit', 'have'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+  bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }
 
@@ -416,6 +439,7 @@ function settings() {
 // ---------- signing in ----------
 
 function door(message = '') {
+  bar.close(); $('#side').hidden = true; document.body.classList.remove('docked');
   document.body.classList.add('out');
   $('#tabs').innerHTML = $('#nav').innerHTML = '';
   if ($('#sheet').open) $('#sheet').close();
@@ -472,7 +496,7 @@ function route() {
   return pages[page] && (name || !['recipe', 'edit'].includes(page)) ? [page, name] : ['plan'];
 }
 
-let last = null; // the page before this one, null until one is drawn
+let last = null, bookAt = '#/recipes', fromHave = false; // where the list of recipes was left
 function start() {
   if (!signedIn()) return door();
   document.body.classList.remove('out');
@@ -484,10 +508,13 @@ function start() {
     return;
   }
   dirty = false;
+  if (page === 'recipes') bookAt = location.hash;
+  if (page === 'recipes' || page === 'have') fromHave = page === 'have';
   if ($('#sheet').open) $('#sheet').close();
   if (page === 'recipe' && recipe(arg) && !open.some((n) => V.norm(n) === V.norm(arg))) { open = [...open, recipe(arg).name].slice(-6); keep.set('open', open); }
   frame(page, arg);
   $('#main').innerHTML = pages[page].html(arg);
+  for (const el of document.querySelectorAll('#side [data-part]')) { el.was = shared.side(); el.innerHTML = el.was; }
   const form = $('[data-form=recipe]');
   if (form?.dataset.name) form.was = recipe(form.dataset.name);
   if (last !== null && last !== location.hash) { scrollTo(0, 0); if (page !== 'new') $('#main').focus({ preventScroll: true }); }
@@ -503,7 +530,7 @@ function refresh() {
   for (const el of document.querySelectorAll('[data-part]')) {
     const part = el.dataset.part;
     if (part === 'status') { const [c, t] = status(); if (el.textContent !== t) { el.className = 'status ' + c; el.innerHTML = '<i></i>' + t; } continue; }
-    const draw = pages[page].parts?.[part], html = draw?.(arg);
+    const draw = pages[page].parts?.[part] ?? shared[part], html = draw?.(arg);
     if (html === undefined || el.was === html) continue;
     const f = document.activeElement, key = el.contains(f) && f.dataset.act && JSON.stringify(f.dataset);
     el.innerHTML = html; el.was = html;
@@ -521,7 +548,7 @@ const acts = {
   clear: () => { const row = sel, d = planDay(row, ''); if (!wide.matches) $('#sheet').close(); else openDay(row); toast(`${fullDay(d.day)} cleared.`, ['Undo', () => { planDay(row, d.name, !!recipe(d.name)); if (wide.matches) openDay(row); }], 8000); },
   cooked: (b) => { const row = b.dataset.row; markCooked(recipe(b.dataset.name), row === undefined ? undefined : Number(row)); if (row !== undefined) { if (wide.matches) openDay(Number(row)); else $('#sheet').close(); } },
   scale: (b) => setScale(recipe(b.dataset.name), Number(b.dataset.n)),
-  filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k === 'type' ? '' : v; f.q = ''; filtered(where); },
+  filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
   planit: (b) => sheet(`<div class="shut"><h2>Plan ${esc(b.dataset.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><ul class="list">${plan().map((d, i) => `<li><button class="pick" data-act="planon" data-row="${i}" data-name="${esc(b.dataset.name)}">${node(recipe(d.name))}<b>${esc(fullDay(d.day))}</b><span class="sub">${esc(d.name ? 'Replaces ' + d.name : 'Nothing planned')}</span></button></li>`).join('')}</ul></div>`),
   planon: (b) => { const row = Number(b.dataset.row), d = planDay(row, b.dataset.name); $('#sheet').close(); toast(`${b.dataset.name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, d.name, !!recipe(d.name))], 8000); },
   shut: (b) => { const [page, arg] = route(); open = open.filter((n) => n !== b.dataset.name); keep.set('open', open); if (page === 'recipe' && V.norm(arg) === V.norm(b.dataset.name)) location.hash = open.length ? link(open.at(-1)) : '#/recipes'; else frame(page, arg); },
@@ -574,6 +601,7 @@ document.addEventListener('submit', async (e) => {
   const f = e.target, d = new FormData(f), say = (t) => { $('.problem', f).textContent = t; };
   if (f.dataset.form === 'login') signIn({ password: String(d.get('password')) });
   if (f.dataset.form === 'recipe') saveRecipe(f);
+  forms[f.dataset.form]?.(f, d, say);
   if (f.dataset.form === 'connect') {
     const url = String(d.get('url')).trim();
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return say('The address starts with https://script.google.com/macros/s/ and ends with /exec.');
@@ -598,7 +626,19 @@ document.addEventListener('visibilitychange', pull);
 addEventListener('online', pull);
 setInterval(pull, 30000);
 
+// ---------- the parts in their own files ----------
+
+const forms = {}, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
+const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
+const idea = ideas(app), tag = tags(app), bar = sidebar({ ...app, ideas: idea.all });
+
+const redrawPlan = (row) => { // after several days changed at once
+  if (route()[0] !== 'plan') return refresh();
+  if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
+};
+suggest({ ...app, redrawPlan }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app);
 setupCook({ esc, inline, keep, toast, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
+
 setTheme();
 start();
 pull();

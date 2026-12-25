@@ -77,6 +77,43 @@ test('ticks use the shopping planner callout', () => {
   assert.deepEqual([...V.readTicks(V.writeTicks('x', (s) => s.add('a')))], ['a']);
 });
 
+test('two days swap whole cells, and only when both are as expected', () => {
+  const op = { row: 1, day: 'Sun', from: 'Beef Bourguignon', row2: 3, day2: 'Sat', to: '' };
+  const { text } = V.swapPlan(PLAN, op);
+  assert.deepEqual(V.readPlan(text).map((r) => r.name), ['Lasagna', '', 'takeaways', 'Beef Bourguignon']);
+  assert.match(text, /\| Sat \| \[\[Food\/Recipes\/Beef Bourguignon\\\|Stew\]\]/);
+  assert.equal(V.swapPlan(text, op).text, text);
+  assert.equal(V.swapPlan(PLAN, { ...op, to: 'Burgers' }).refused, true);
+  assert.equal(V.swapPlan(PLAN, { ...op, day2: 'Tue' }).refused, true);
+});
+
+test('tags: only the one named changes', () => {
+  const t = '---\ntags:\n  - recipe\n  - Dinner\n  - winter\n---\nx';
+  const on = V.setTag(t, 'favourite', true);
+  assert.deepEqual(V.getProp(on, 'tags'), ['recipe', 'Dinner', 'winter', 'favourite']);
+  assert.equal(V.setTag(on, 'favourite', true), on);
+  assert.equal(V.setTag(on, 'Favourite', false), t);
+  assert.deepEqual(V.ownTags(V.readRecipe('', on).tags), ['Dinner']);
+  assert.deepEqual(['#Braai night', 'kid/lunch box', '2026', 'a.b!c', '--', 'crème'].map(V.cleanTag), ['Braai-night', 'kid/lunch-box', '', 'abc', '', 'crème']);
+  assert.deepEqual(V.getProp(V.setTag('no properties', 'favourite', true), 'tags'), ['favourite']);
+});
+
+test('ideas: added, read and removed without touching the rest of the note', () => {
+  const note = '# Dinner ideas\nMine, keep.\n\n## To try\n\n- Ramen: https://a.example/r?x=1\n- [Laksa](https://b.example) with prawns\n  - ask Mom\n- [x] Done already\n- [ ] Kiev - oven\n\n## Other\n- not an idea\n';
+  const list = V.readIdeas(note);
+  assert.deepEqual(list.map((i) => [i.name, i.note, i.link]), [['Ramen', '', 'https://a.example/r?x=1'], ['Laksa', 'with prawns\nask Mom', 'https://b.example'], ['Kiev', 'oven', '']]);
+  const less = V.setIdea(note, { idea: list[1].text, on: false });
+  assert.equal(less, note.replace('- [Laksa](https://b.example) with prawns\n  - ask Mom\n', ''));
+  assert.equal(V.setIdea(less, { idea: list[1].text, on: true, at: 1 }), note);
+  assert.equal(V.setIdea(note, { idea: 'Ramen: https://a.example/r?x=1', on: true }), note);
+  assert.equal(V.setIdea('My list\n', { idea: 'Pho', on: true }), 'My list\n\n## To try\n\n- Pho\n');
+  assert.equal(V.setIdea('', { idea: 'Pho', on: true }), '## To try\n\n- Pho\n');
+  assert.equal(V.setIdea(V.IDEAS, { idea: 'Pho', on: true }), '# Dinner ideas\n\n## To try\n\n- Pho\n');
+  assert.equal(V.setIdea('## To try\n\n## Other\nx', { idea: 'Pho', on: true }), '## To try\n\n- Pho\n\n## Other\nx');
+  assert.deepEqual(V.readIdeas('no heading\n- x'), []);
+  assert.ok(!V.setIdea('a\r\n', { idea: 'Pho', on: true }).replace(/\r\n/g, '').includes('\n'));
+});
+
 const dir = process.env.VAULT;
 test('every real recipe survives being opened and saved', { skip: !dir }, () => {
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.md'));

@@ -58,7 +58,8 @@ main:focus { outline: none; }
 .tab.page a { flex: 1; padding-right: 2px; }
 .tab button { flex: none; width: 26px; height: 26px; margin-right: 5px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
 @media (hover: hover) { .tab button:hover { background: var(--raise); color: var(--text); } }
-#tabs .status { align-self: center; margin: 0 0 6px auto; }
+#tabs .status { align-self: center; margin: 0 0 6px; }
+#tabs .icon.go { margin-left: auto; }
 .status { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: .875rem; white-space: nowrap; min-width: 6rem; }
 @media (hover: hover) { .status:hover { background: var(--raise); color: var(--text); } }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--meatless); }
@@ -131,9 +132,84 @@ table.book { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 .book a { display: flex; align-items: center; gap: 12px; min-height: 45px; color: var(--text); font-weight: 600; text-decoration: none; }
 @media (hover: hover) { .book a:hover { color: var(--accent); } }
 
+.book tr td.fav, .book th.fav { width: 44px; padding: 0; }
+.star { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.star svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.star[aria-pressed=true] { color: var(--accent); } .star[aria-pressed=true] svg { fill: currentColor; }
+@media (hover: hover) { .star:hover { color: var(--accent); } }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stack { display: grid; gap: 14px; }
+@media (max-width: 860px) {
+  .book tr { position: relative; padding-right: 48px; }
+  .book tr td.fav { display: block; position: absolute; right: -6px; top: 6px; width: auto; }
+}
+
+/* The sidebar, like the file pane in Obsidian. A drawer below 1150px */
+#side { position: fixed; z-index: 5; inset: 0 auto 0 0; width: 264px; display: flex; flex-direction: column; background: var(--rail); border-right: 1px solid var(--line); }
+#side[hidden] { display: none; }
+body.docked { padding-left: 264px; }
+dialog#drawer { width: min(320px, 88vw); height: 100dvh; max-height: none; margin: 0 auto 0 0; border-width: 0 1px 0 0; border-radius: 0; background: var(--rail); overflow: hidden; }
+#drawer[open] { display: flex; flex-direction: column; }
+#side .head, #drawer .head { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--bar); padding: 0 16px; font-weight: 650; border-bottom: 1px solid var(--line); }
+#drawer .head { height: 56px; padding-right: 8px; }
+.files { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 10px 8px calc(24px + env(safe-area-inset-bottom)); font-size: .9375rem; }
+.files section + section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.files ul { list-style: none; margin-left: 15px; border-left: 1px solid var(--line); padding-left: 5px; }
+.files a, .files li button { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 32px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: left; text-decoration: none; line-height: 1.3; }
+.files .node { width: 9px; height: 9px; } .files .node.empty { background: none; border: 1.5px solid var(--none); }
+.files li span:last-child { min-width: 0; overflow-wrap: anywhere; }
+@media (hover: hover) { .files a:hover, .files li button:hover, .fold > button:hover { background: var(--raise); } }
+.files a[aria-current] { background: var(--tint); color: var(--accent); font-weight: 600; }
+.files :focus-visible { outline-offset: -2px; }
+.fold { display: flex; align-items: center; font-weight: 600; }
+.fold > button { flex: none; display: grid; place-items: center; width: 28px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fold [aria-expanded=true] svg { transform: rotate(90deg); }
+.fold a { flex: 1; padding-left: 4px; } .fold .grow { flex: 1; padding-left: 4px; } .fold .count { padding: 0 8px; font-weight: 400; }
+.files .muted { padding: 4px 8px 6px 32px; font-size: .875rem; }
+.files .link { padding: 6px 8px; margin-left: 24px; }
+.by { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 4px 8px; }
+.by h2 { font-size: inherit; }
+.by label { display: flex; align-items: center; gap: 6px; color: var(--muted); } .by label > span { font-weight: 400; }
+.by select.field { min-height: 32px; padding: 0 4px; }
+.icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .icon:hover { background: var(--raise); color: var(--text); } }
+#tabs .icon { align-self: center; margin: 0 4px 6px -4px; }
+@media (max-width: 1149px) { .files a, .files li button, .fold > button, .by select.field { min-height: 44px; } .fold > button { width: 36px; } }
+@media (max-width: 860px) {
+  #tabs .icon { width: 44px; height: 44px; margin: 0; } #tabs .icon:first-child { margin-left: -12px; }
+  .crumb a { margin-left: 0; }
+}
+
+/* Suggested dinners, the quick switcher, and what is in the kitchen */
+[data-part=fill] { margin: 14px 0 0 12px; }
+.offer { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 8px 10px; align-items: center; padding: 10px 0; min-height: 76px; }
+.offer .btn:last-child:nth-child(3) { grid-column: 3 / -1; justify-self: end; }
+.offer .node.empty { background: none; border: 2px solid var(--none); }
+.offer div { min-width: 0; } .offer b, .offer small { display: block; line-height: 1.35; } .offer b { font-weight: 600; } .offer small { font-size: .875rem; color: var(--muted); }
+.foot { position: sticky; bottom: 0; margin: 0 -24px -28px; padding: 12px 24px calc(16px + env(safe-area-inset-bottom)); background: var(--page); border-top: 1px solid var(--line); }
+.foot .btn { width: 100%; min-height: 44px; }
+dialog.jump { overflow: hidden; } dialog.jump[open] { display: flex; flex-direction: column; }
+.ask { flex: none; display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.jumps { flex: 1; overflow: auto; list-style: none; padding: 6px; }
+.jumps li { display: grid; grid-template-columns: 12px 1fr auto; gap: 12px; align-items: center; min-height: 44px; padding: 4px 12px; border-radius: 6px; cursor: pointer; }
+@media (hover: hover) { .jumps li:hover { background: var(--rail); } }
+.jumps li[aria-selected=true] { background: var(--tint); }
+.jumps small { font-size: .875rem; color: var(--muted); }
+.none { padding: 0 24px 24px; }
+form.add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.pad > .line.scroll { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 860px) {
+  .btn, .foot .btn { min-height: 44px; }
+  .offer { grid-template-columns: 12px 1fr auto; } .offer .btn + .btn { grid-column: 3; } .offer div { grid-row: span 2; } .offer .node { grid-row: span 2; }
+  .pad > .line.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
+}
+
 /* One recipe */
 .recipe { container: recipe / inline-size; }
 .lead { display: grid; gap: 20px; }
+.titled { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; } .titled .star { flex: none; margin: -5px -12px 0 0; }
 .photo { aspect-ratio: 16 / 9; border-radius: 8px; background: var(--rail); overflow: hidden; }
 .photo[hidden] { display: none; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -248,7 +324,7 @@ body:has(.save) #toasts { bottom: 84px; }
   body.out { padding-bottom: 0; }
   #tabs { height: 48px; padding: 0 8px 0 16px; align-items: center; }
   #tabs .tab { display: none; } #tabs .open { display: none; }
-  #tabs .status { margin: 0 0 0 auto; min-height: 44px; }
+  #tabs .status { margin: 0; min-height: 44px; }
   .crumb { display: flex; align-items: center; min-width: 0; font-weight: 650; }
   .crumb a { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -14px; text-decoration: none; }
   .crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

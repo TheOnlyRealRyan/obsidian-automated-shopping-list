@@ -27,6 +27,11 @@ export async function testPost(q) {
     n.text = q.text; write(db);
     return { ver: ver(n.text) };
   }
+  if (q.action === 'create' && q.kind === 'ideas') {
+    let n = db.notes.find((x) => x.kind === 'ideas');
+    if (!n) { n = { id: 't' + ++db.n, name: 'Dinner ideas', kind: 'ideas', text: q.text }; db.notes.push(n); write(db); }
+    return { id: n.id, name: n.name, ver: ver(n.text), text: n.text };
+  }
   if (q.action === 'create') {
     if (db.made[q.once]) return db.made[q.once];
     const taken = new Set(db.notes.filter((n) => n.kind === 'recipe').map((n) => V.norm(n.name)));
