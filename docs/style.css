@@ -77,7 +77,7 @@ main:focus { outline: none; }
 .day { position: relative; }
 .day::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 2px; background: var(--line); }
 .day:first-child::before { top: 50%; } .day:last-child::before { bottom: 50%; }
-.day button { position: relative; display: grid; grid-template-columns: 20px 3.1rem 1fr auto; align-items: center; gap: 0 10px; width: 100%; min-height: 58px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.day button { position: relative; display: grid; grid-template-columns: 20px 2.6rem 1fr auto; align-items: center; gap: 0 10px; width: 100%; min-height: 58px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; }
 @media (hover: hover) { .day button:hover { background: var(--rail); } }
 .day button[aria-pressed=true] { background: var(--tint); }
 .day .node { width: 18px; height: 18px; margin-left: 1px; box-shadow: 0 0 0 4px var(--page); }
@@ -205,10 +205,15 @@ dialog.jump { overflow: hidden; } dialog.jump[open] { display: flex; flex-direct
 .cookfoot { flex: none; display: grid; grid-template-columns: 1fr 2fr; gap: 8px; padding: 12px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .cookfoot .btn { min-height: 52px; }
 form.add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-.pad > .line.scroll { display: flex; flex-wrap: wrap; gap: 8px; }
+.pad > .line.scroll, [data-part=choices] > .line.scroll { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+[data-part=choices] > .line.scroll { margin: 14px 0; } .line .btn { min-height: 36px; background: none; } .line .muted { white-space: nowrap; }
+.pick .node.empty { background: none; border: 2px solid var(--none); }
 @media (max-width: 860px) {
   .btn, .foot .btn { min-height: 44px; }
   .offer { grid-template-columns: 12px 1fr auto; } .offer .btn + .btn { grid-column: 3; } .offer div { grid-row: span 2; } .offer .node { grid-row: span 2; }
+  [data-part=choices] > .line.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 12px -24px; padding: 2px 24px; scrollbar-width: none; }
+  .line .btn { min-height: 44px; }
+  .filters select.field { flex: 1 1 130px; min-width: 0; }
   .pad > .line.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
 }
 
@@ -311,6 +316,7 @@ dialog section > * + * { margin-top: 10px; }
   dialog .in { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
   #toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
+@media (min-width: 861px) and (max-width: 1000px) { .week { padding-left: 14px; padding-right: 12px; } }
 @media (min-width: 861px) {
   .panel { position: sticky; top: var(--bar); height: calc(100dvh - var(--bar)); overflow: auto; }
   .book td.sub { display: none; }

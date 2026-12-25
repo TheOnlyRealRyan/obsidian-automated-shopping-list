@@ -6,7 +6,7 @@ import { fillDays, isWeekday, rank } from '../docs/suggest.js';
 import { cookedDates, listText, planText } from '../docs/week.js';
 import { clock, spell, timesIn } from '../docs/cook.js';
 import { score } from '../docs/switcher.js';
-import { covers, mainItems, rankByHave } from '../docs/have.js';
+import { covers, mainItems, rankByHave, sharing } from '../docs/have.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
 const NOW = new Date(2026, 11, 26, 12).getTime(), ago = (days) => new Date(NOW - days * 86400000);
@@ -85,4 +85,9 @@ test('cooking: the times in a step', () => {
   assert.deepEqual(timesIn('Cook 1.5 hours or 2 hrs at 180C, 4 minced cloves, 5 minis'), [5400, 7200]);
   assert.deepEqual(timesIn('Heat 30 ml oil in a 20 cm pan to 180C'), []);
   assert.deepEqual([spell(5400), spell(90), clock(5400), clock(65)], ['1 h 30 min', '1 min 30 sec', '1:30:00', '1:05']);
+});
+
+test('shared ingredients leave out staples and the recipe itself', () => {
+  const a = R('A', { ingredients: '1 egg\n1 celery stick\nsalt' }), b = R('B', { ingredients: '2 eggs\nsalt\n200 g rice' }), of = sharing([a]);
+  assert.deepEqual([of(b), of(a)], [['eggs'], []]);
 });

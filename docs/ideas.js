@@ -27,7 +27,7 @@ export function ideas({ $, esc, store, plan, planDay, recipe, node, fullDay, act
     $('#sheet [name=name]').focus();
   };
   acts['idea-gone'] = () => { $('#sheet').close(); remove(now); };
-  acts['idea-plan'] = () => sheet(`${head('Plan ' + now.name)}<div class="in"><ul class="list">${plan().map((d, i) => `<li><button class="pick" data-act="idea-on" data-row="${i}">${node(recipe(d.name))}<b>${esc(fullDay(d.day))}</b><span class="sub">${esc(d.name ? 'Replaces ' + d.name : 'Nothing planned')}</span></button></li>`).join('')}</ul></div>`);
+  acts['idea-plan'] = () => sheet(`${head('Plan ' + now.name)}<div class="in"><ul class="list">${plan().map((d, i) => `<li><button class="pick" data-act="idea-on" data-row="${i}">${node(recipe(d.name), d.name ? '' : 'empty')}<b>${esc(fullDay(d.day))}</b><span class="sub">${esc(d.name ? 'Replaces ' + d.name : 'Nothing planned')}</span></button></li>`).join('')}</ul></div>`);
   acts['idea-on'] = (b) => {
     const row = Number(b.dataset.row), name = now.name, d = planDay(row, name, !!recipe(name));
     $('#sheet').close();

@@ -15,6 +15,16 @@ const words = (s) => norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(singul
 export const itemsIn = (text) => lib.parseItems(text, {}).map((i) => i.name);
 export const mainItems = (ingredients) => [...new Set(ingredients.split('\n').filter((l) => l.trim() && !/^#/.test(l)).flatMap(itemsIn))].filter((n) => !STAPLE.test(n) && !SEASONING.test(n));
 
+const known = new WeakMap(); // recipe -> its main ingredients
+export function mainOf(r) { if (!known.has(r)) known.set(r, mainItems(r.ingredients)); return known.get(r); }
+
+// What a recipe has in common with the dinners already planned, so that half a bunch of celery gets used
+export function sharing(planned) {
+  const items = new Map();
+  for (const p of planned) for (const i of mainOf(p)) items.set(i, (items.get(i) ?? new Set()).add(p.name));
+  return (r) => mainOf(r).filter((i) => [...items.get(i) ?? []].some((n) => n !== r.name));
+}
+
 export function covers(have, item) { // having "chicken" covers "chicken breast fillets", but not "chicken stock"
   const h = words(have), all = words(item), rest = all.filter((w) => !h.includes(w));
   return h.length > 0 && h.every((w) => all.includes(w)) && !rest.some((w) => OTHER.has(w));
@@ -34,7 +44,7 @@ export function have({ $, esc, keep, recipes, node, time, link, acts, forms, pag
   function read() { // once for each version of the recipes
     if (from === recipes()) return;
     from = recipes();
-    list = from.filter((r) => !r.types.some((t) => PARTS.includes(t))).map((r) => ({ r, items: mainItems(r.ingredients) }));
+    list = from.filter((r) => !r.types.some((t) => PARTS.includes(t))).map((r) => ({ r, items: mainOf(r) }));
     const count = new Map();
     for (const { items } of list) for (const i of items) count.set(i, (count.get(i) ?? 0) + 1);
     names = [...count].sort((a, b) => b[1] - a[1]).map(([n]) => n);
