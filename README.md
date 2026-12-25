@@ -10,12 +10,14 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Dinner plan | the table in `Personal/Food/Lists/Dinner Plan.md` |
 | Recipes | `Personal/Food/Recipes/*.md`. New ones follow `Media/Templates/Template-Recipe.md` |
 | Portions, last made | `scale` and `last made` in the recipe's properties |
+| Favourites and your own tags | `tags` in the recipe's properties. A favourite has the tag `favourite` |
+| Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
 
 ## Parts
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
-- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the two notes above, nothing else in Drive.
+- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the three notes above from the Lists folder, nothing else in Drive.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
 - `docs/testdb.js` stands in for Drive until `DRIVE_URL` is set. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
 - `Food/` and `Media/` are an old copy of the vault. The site does not use them.

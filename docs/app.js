@@ -7,6 +7,8 @@ import { tags } from './tags.js';
 import { ideas } from './ideas.js';
 import { suggest } from './suggest.js';
 import { switcher } from './switcher.js';
+import { week, sendWord } from './week.js';
+import { cook } from './cook.js';
 import { have } from './have.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 
@@ -127,10 +129,10 @@ function weekHtml() {
   }).join('');
 }
 
-// Offered once there is a day to fill
+// What can be done with the plan as a whole
 function fillHtml() {
-  const n = plan().filter((d) => !d.name).length;
-  return n ? `<button class="btn" data-act="offer">${n === 1 ? 'Suggest a dinner for the empty day' : `Suggest dinners for the ${n} empty days`}</button>` : '';
+  const all = plan().length, n = plan().filter((d) => !d.name).length;
+  return `${n ? `<button class="btn" data-act="offer">${n === 1 ? 'Suggest a dinner for the empty day' : `Suggest dinners for the ${n} empty days`}</button>` : ''}${n < all ? `<button class="btn" data-act="new-week">Start a new week</button><button class="btn" data-act="send-plan">${sendWord} plan</button>` : ''}`;
 }
 
 const scaleSeg = (r) => `<div class="seg" role="group" aria-label="Portions">${[...new Set([1, 2, 3, 4, r.scale])].sort((a, b) => a - b).map((n) => `<button type="button" data-act="scale" data-name="${esc(r.name)}" data-n="${n}" aria-pressed="${r.scale === n}">${n}x</button>`).join('')}</div>`;
@@ -152,8 +154,10 @@ function choicesHtml() {
   return `<p class="count">${list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches these filters. Take one off to see more.'}</p><ul class="list">${rows}</ul>${own}`;
 }
 
-const panelHtml = () => `<h2>${esc(plan()[sel]?.name ? fullDay(plan()[sel].day) : 'Choose dinner for ' + fullDay(plan()[sel]?.day ?? ''))}</h2>`;
-const panelBody = () => `<div data-part="now">${nowHtml()}</div>${plan()[sel]?.name ? '<h3>Swap it for</h3>' : ''}${finder('plan', 'Search recipes or ingredients')}<div data-part="choices">${choicesHtml()}</div>`;
+const dayTitle = () => esc(plan()[sel]?.name ? fullDay(plan()[sel].day) : 'Choose dinner for ' + fullDay(plan()[sel]?.day ?? ''));
+const swapTitle = () => (plan()[sel]?.name ? '<h3>Swap it for</h3>' : '');
+const panelHtml = () => `<h2 data-part="title">${dayTitle()}</h2>`;
+const panelBody = () => `<div data-part="now">${nowHtml()}</div><div data-part="swap">${swapTitle()}</div>${finder('plan', 'Search recipes or ingredients')}<div data-part="choices">${choicesHtml()}</div>`;
 
 function openDay(row) {
   sel = row; find.plan.q = '';
@@ -176,14 +180,14 @@ const pages = {};
 pages.plan = {
   title: 'Dinner plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol><div data-part="fill">${fillHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol><div class="row" data-part="fill">${fillHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches) { sel = null; return; }
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name));
     drawPanel(); refresh();
   },
-  parts: { week: weekHtml, fill: fillHtml, now: nowHtml, choices: choicesHtml },
+  parts: { title: dayTitle, swap: swapTitle, week: weekHtml, fill: fillHtml, now: nowHtml, choices: choicesHtml },
 };
 
 // ---------- recipes ----------
@@ -244,7 +248,7 @@ function recipeHtml(name) {
     <div class="row"><button class="btn main" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button>${tag.button(r)}<a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a><a class="btn" href="${esc(obsidian(r))}">Open in Obsidian</a></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}
     <div class="cook"><section><div class="head"><h2>Ingredients</h2>${scaleSeg(r)}</div>${ingredientsHtml(r)}</section>
-    <section><div class="head"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${inline(l)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
+    <section><div class="head"><h2>Directions</h2>${steps.length ? `<button class="btn" data-act="cook" data-name="${esc(r.name)}">Step by step</button>` : ''}</div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${inline(l)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
     ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
 }
 
@@ -335,6 +339,7 @@ function shopHtml() {
   const left = items.filter((i) => !have.has(i.key)), list = showAll ? items : left;
   return `<div class="row" style="gap:6px 18px;margin-bottom:10px"><span class="muted">${left.length} to buy${items.length - left.length ? ', ' + (items.length - left.length) + ' ticked' : ''}</span>
     <label class="check"><input type="checkbox" data-act="ticked"${showAll ? ' checked' : ''}><span>Show ticked items</span></label>
+    ${left.length ? `<button class="btn" data-act="send-list">${sendWord} list</button>` : ''}
     ${sureReset ? '<button class="btn main" data-act="reset">Clear all ticks</button><button class="btn" data-act="reset-no">Keep them</button>' : `<button class="btn" data-act="reset-ask"${have.size ? '' : ' disabled'}>Reset after shopping</button>`}</div>
     ${list.length ? `<ul class="buy">${list.map((i) => `<li><label class="${have.has(i.key) ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${have.has(i.key) ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span><span class="sub">${esc(i.recipes.map((r) => r.recipe + (r.days.length ? ' (' + r.days.join(', ') + ')' : '')).join(', '))}</span></label></li>`).join('')}</ul>`
     : `<p class="muted">${items.length ? 'Nothing left to buy.' : 'Plan some dinners and what they need appears here.'}</p>`}
@@ -378,6 +383,7 @@ function toast(text, action, ms = 4000) {
   el.className = 'toast'; el.innerHTML = `<span>${esc(text)}</span>`;
   if (action) { const b = document.createElement('button'); b.textContent = action[0]; b.onclick = () => { el.remove(); action[1](); }; el.append(b); }
   const box = $('#toasts');
+  for (const old of [...box.children]) if (!$('button', old)) old.remove(); // only messages with an Undo stack up
   if (box.matches(':popover-open')) box.hidePopover();
   box.append(el); box.showPopover(); // a popover, so that it also shows above an open sheet
   setTimeout(() => el.remove(), ms);
@@ -602,7 +608,7 @@ const redrawPlan = (row) => { // after several days changed at once
   if (route()[0] !== 'plan') return refresh();
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
-suggest({ ...app, redrawPlan }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app);
+suggest({ ...app, redrawPlan }); week({ ...app, redrawPlan, shopping: () => { const have = V.readTicks(store.view().shop); return shopping().items.filter((i) => !have.has(i.key)); } }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); cook({ ...app, inline, ingredientsHtml, markCooked });
 
 setTheme();
 start();
