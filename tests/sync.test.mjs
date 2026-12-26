@@ -6,12 +6,13 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import * as V from '../docs/vault.js';
 import { Store, recipeDoc } from '../docs/store.js';
+import { history } from '../docs/vault-scripts.js';
 
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('base64');
 const PLAN = '> | Day | Dinner |\n> | --- | --- |\n> | Fri | [[Lasagna]] |\n> | Sat |  |\n';
 
-export function world() {
+export function world({ old = false } = {}) {
   const drive = new Map(), props = {}, cache = {};
   let n = 0;
   const add = (name, parent, text) => { const id = 'id' + ++n; drive.set(id, { id, name, parents: [parent], text, trashed: false, t: n }); return id; };
@@ -47,7 +48,10 @@ export function world() {
     .replace("RECIPES: ''", "RECIPES: 'R'").replace("LISTS: ''", "LISTS: 'L'").replace("IMAGES: ''", "IMAGES: 'I'")
     .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`)
     .replace("GOOGLE_CLIENT_ID: ''", "GOOGLE_CLIENT_ID: 'client'").replace('GOOGLE_ACCOUNTS: []', "GOOGLE_ACCOUNTS: ['Ryan@example.com']");
-  vm.runInContext(code, ctx);
+  if (old) assert.ok(code.includes(", history: 'Cooking History.md'") && code.includes(', kinds: Object.keys(LISTS_USED)'));
+  const drop = (c) => c.replace(", history: 'Cooking History.md'", '').replace(', kinds: Object.keys(LISTS_USED)', ''); // the script from before the history
+  const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);
+  start(old ? drop(code) : code);
   const server = { down: false, log: [], lose: 0 };
   const post = async (url, body) => {
     await null;
@@ -70,7 +74,7 @@ export function world() {
   add('Lasagna.md', 'R', V.newRecipe('Lasagna', { ingredients: '1 egg', directions: 'Bake.', servings: '4' }));
   add('Lasagna (conflict 2026-12-25-22-23-29).md', 'R', 'old');
   add('Dinner Plan.md', 'L', PLAN); add('Master Shopping List.md', 'L', '# Full List\n'); add('Wine List.md', 'L', 'private');
-  return { post, server, browser, obsidian, props };
+  return { post, server, browser, obsidian, props, update: () => start(code) };
 }
 const settle = async (s) => { while (s.busy) await s.busy.catch(() => {}); };
 const plan = (row, day, from, to) => ({ doc: 'plan', do: 'plan', row, day, from, to, link: true });
@@ -221,4 +225,35 @@ test('a swap happens whole or not at all, and tags are written', async () => {
   s.add({ ...swap, from: '', to: 'Lasagna' }); await settle(s);
   assert.deepEqual(V.readPlan(w.obsidian.text('Dinner Plan')).map((r) => r.name), ['', 'Burgers']);
   assert.match(s.notes[0], /not swapped/);
+});
+
+const cook = (name, at, was, on = true) => ({ doc: 'history', do: 'cook', on, name, at, was });
+
+test('cooking history: each time is a row, the old date is kept, and undo takes one row out', async () => {
+  const w = world(), s = await w.browser();
+  s.add(cook('Lasagna', '2026-12-26T18:30:05', '2026-11-02T19:00:00'), { doc: recipeDoc('Lasagna'), do: 'prop', key: 'last made', value: '2026-12-26T18:30:05' });
+  await settle(s);
+  assert.match(w.obsidian.text('Cooking History'), /\| 2026-11-02 19:00 \| \[\[Lasagna\]\] \|\n\| 2026-12-26 18:30 \| \[\[Lasagna\]\] \|\n$/);
+  assert.match(w.obsidian.text('Lasagna'), /last made: 2026-12-26T18:30:05/);
+  w.obsidian.edit('Cooking History', (t) => t + '| 2026-12-27 | [[Burgers]] |\n'); // added in Obsidian meanwhile
+  s.add(cook('Lasagna', '2026-12-26T18:30:05', undefined, false)); await settle(s);
+  assert.deepEqual(history.read(w.obsidian.text('Cooking History')).map((r) => r.day + r.name), ['2026-11-02Lasagna', '2026-12-27Burgers']);
+  assert.equal([...w.obsidian.drive.values()].filter((f) => f.name === 'Cooking History.md').length, 1);
+});
+
+test('cooking history: with an older script it waits, holds nothing else up, and is saved after the update', async () => {
+  const w = world({ old: true }), s = await w.browser();
+  s.add(cook('Lasagna', '2026-12-26T18:30:05'), { doc: recipeDoc('Lasagna'), do: 'prop', key: 'last made', value: '2026-12-26T18:30:05' });
+  await settle(s); await s.sync();
+  assert.match(w.obsidian.text('Lasagna'), /last made: 2026-12-26/);
+  assert.deepEqual([s.waiting, s.held, s.error], [1, 1, '']);
+  w.update(); await s.sync();
+  assert.deepEqual([s.waiting, history.read(w.obsidian.text('Cooking History')).length], [0, 1]);
+});
+
+test('cooking history: a renamed new recipe keeps its name in step', async () => {
+  const w = world(), s = await w.browser();
+  w.obsidian.add('Soup.md', 'R', 'theirs');
+  s.add({ doc: recipeDoc('Soup'), do: 'new', name: 'Soup', text: V.newRecipe('Soup', {}) }, cook('Soup', '2026-12-26T18:00:00')); await settle(s);
+  assert.match(w.obsidian.text('Cooking History'), /\[\[Soup 2\]\]/);
 });

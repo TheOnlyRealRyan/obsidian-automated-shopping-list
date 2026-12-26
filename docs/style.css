@@ -296,6 +296,42 @@ dialog form { gap: 14px; }
 
 .door h3 + p { margin: 4px 0 14px; } .door section form { margin-top: 0; }
 
+/* Analytics */
+.stats-year { margin: 14px 0 18px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tiles > div { padding: 14px 16px; border-radius: 8px; background: var(--rail); }
+.tiles dt { font-size: .875rem; color: var(--muted); }
+.tiles dd { font-size: 1.375rem; font-weight: 650; line-height: 1.25; margin-top: 2px; } .tiles dd.muted { font-size: .875rem; font-weight: 400; }
+.stat { margin-top: 36px; } .stat > .row { justify-content: space-between; } .stat > * + * { margin-top: 12px; }
+.months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); height: 190px; border-bottom: 0; }
+.months button { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: .875rem; }
+.months button:disabled { cursor: default; }
+.months i { width: min(24px, 60%); border-radius: 4px 4px 0 0; background: var(--accent); }
+.months button > :last-child { align-self: stretch; padding: 5px 0; border-top: 1px solid var(--line); text-align: center; }
+.months .n { color: var(--text); }
+@media (hover: hover) { .months button:enabled:hover { background: var(--rail); } }
+.months button[aria-pressed=true] { background: var(--tint); } .months button[aria-pressed=true] > :last-child { color: var(--accent); font-weight: 650; }
+.cooked { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.cooked th { padding: 8px 12px 8px 0; text-align: left; font-weight: 550; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.cooked td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.cooked td:first-child { font-weight: 600; min-width: 11rem; } .cooked td:first-child a { color: var(--text); text-decoration: none; display: flex; align-items: baseline; gap: 12px; }
+.cooked .n { text-align: right; padding-right: 28px; font-variant-numeric: tabular-nums; } .cooked td:last-child { padding-right: 0; text-align: right; } .cooked .link { padding: 0; }
+.when { color: var(--muted); } .when span { white-space: nowrap; }
+.splits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; grid-template-rows: repeat(2, auto) 1fr; } .splits > :last-child { grid-area: 1 / 2 / span 3; }
+.bars { list-style: none; margin-top: 6px; }
+.bars a { display: grid; grid-template-columns: 9.5rem 1fr 2rem; gap: 10px; align-items: center; min-height: 32px; color: var(--text); text-decoration: none; font-size: .9375rem; line-height: 1.25; border-radius: 4px; }
+@media (hover: hover) { .bars a:hover { background: var(--rail); } }
+.bars b { display: block; height: 14px; border-radius: 0 4px 4px 0; background: var(--accent); } .bars .n { text-align: right; font-variant-numeric: tabular-nums; }
+.stat summary { cursor: pointer; font-weight: 600; min-height: 40px; align-content: center; } .stat details p { line-height: 1.8; }
+.gaps { list-style: none; columns: 2 320px; column-gap: 48px; } .gaps li { padding: 5px 0; break-inside: avoid; }
+.dates { margin-top: 18px; } .dates li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+@media (max-width: 860px) {
+  .tiles { grid-template-columns: 1fr 1fr; } .splits { display: grid; grid-template: none / minmax(0, 1fr); } .splits > :last-child { grid-area: auto; } .bars a { min-height: 44px; }
+  .months button { font-size: .75rem; }
+  .cooked thead { display: none; } .cooked tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 0; border-bottom: 1px solid var(--line); } .cooked td { padding: 0; border: 0; }
+  .cooked .n { padding: 0; font-weight: 650; } .cooked .when { grid-column: 1; padding: 2px 8px 0 24px; } .cooked td:last-child { grid-column: 2; } .cooked .link { min-height: 40px; }
+}
+
 /* Cooking view: read from across the kitchen, tapped with a wet finger */
 #cook { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; overflow: hidden; }
 #cook[open] { display: flex; flex-direction: column; }
@@ -336,7 +372,7 @@ body:has(.save) #toasts { bottom: 84px; }
   .crumb { display: flex; align-items: center; min-width: 0; font-weight: 650; }
   .crumb a { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -14px; text-decoration: none; }
   .crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #nav { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; z-index: 6; inset: auto 0 0; background: var(--rail); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  #nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 6; inset: auto 0 0; background: var(--rail); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   #nav:empty { display: none; }
   #nav a { display: grid; justify-items: center; align-content: center; gap: 2px; height: 60px; color: var(--muted); text-decoration: none; font-size: .8125rem; font-weight: 550; }
   #nav a[aria-current] { color: var(--accent); }

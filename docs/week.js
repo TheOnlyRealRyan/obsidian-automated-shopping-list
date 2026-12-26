@@ -48,11 +48,12 @@ export function week({ $, esc, store, plan, recipe, recipeDoc, fullDay, node, ac
     });
     const clear = days.map((x, i) => ({ ...x, i, link: !!recipe(x.name) })).filter((x) => x.name && (ticked.includes(x.i) || !stay));
     const prop = (name, value) => ({ doc: recipeDoc(name), do: 'prop', key: 'last made', value });
-    store.add(...[...made].map(([name, m]) => prop(name, cooked.stamp(m.date))), ...clear.map((x) => op(x.i, x.day, x.name, '', x.link)));
+    const rows = ticked.map((i, n) => ({ doc: 'history', do: 'cook', on: true, name: recipe(days[i].name).name, at: cooked.stamp(dates[n]), was: recipe(days[i].name).made }));
+    store.add(...rows, ...[...made].map(([name, m]) => prop(name, cooked.stamp(m.date))), ...clear.map((x) => op(x.i, x.day, x.name, '', x.link)));
     $('#sheet').close(); redrawPlan();
     toast(`New week started.${made.size ? ` ${made.size === 1 ? '1 recipe' : made.size + ' recipes'} marked as cooked.` : ''}`, ['Undo', () => {
       const free = clear.filter((x) => !plan()[x.i]?.name); // a day planned again since then stays
-      store.add(...[...made].map(([name, m]) => prop(name, m.old)), ...free.map((x) => op(x.i, x.day, '', x.name, x.link)));
+      store.add(...rows.map((o) => ({ ...o, on: false })), ...[...made].map(([name, m]) => prop(name, m.old)), ...free.map((x) => op(x.i, x.day, '', x.name, x.link)));
       redrawPlan();
     }], 12000);
   };

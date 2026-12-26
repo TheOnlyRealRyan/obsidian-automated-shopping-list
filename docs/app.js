@@ -11,6 +11,7 @@ import { week, sendWord } from './week.js';
 import { have, sharing } from './have.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook, begun } from './cook.js';
+import { analytics } from './analytics.js';
 import { byAisle, listText } from './aisles.js';
 
 
@@ -71,12 +72,13 @@ function planDay(row, to, isRecipe = true) {
 const setScale = (r, n) => store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'scale', value: n === 1 ? null : n });
 
 function markCooked(r, row) {
-  const doc = recipeDoc(r.name), day = row === undefined ? null : plan()[row], old = r.made;
-  const ops = [{ doc, do: 'prop', key: 'last made', value: cooked.stamp(new Date()) }];
+  const doc = recipeDoc(r.name), day = row === undefined ? null : plan()[row], old = r.made, at = cooked.stamp(new Date());
+  const logged = { doc: 'history', do: 'cook', on: true, name: r.name, at, was: old }; // first the history, then the date in the recipe
+  const ops = [logged, { doc, do: 'prop', key: 'last made', value: at }];
   if (day) ops.push({ doc: 'plan', do: 'plan', row, day: day.day, from: day.name, to: '', link: true });
   store.add(...ops);
   toast(r.name + ' marked as cooked.', ['Undo', () => {
-    const back = [{ doc, do: 'prop', key: 'last made', value: old }];
+    const back = [{ ...logged, on: false }, { doc, do: 'prop', key: 'last made', value: old }];
     if (day) back.push({ doc: 'plan', do: 'plan', row, day: day.day, from: '', to: day.name, link: true });
     store.add(...back);
   }], 10000);
@@ -250,7 +252,7 @@ function recipeHtml(name) {
     ['Type', r.types.length ? `<span class="row" style="gap:4px 14px">${r.types.map((t) => `<span class="row"><span class="node" style="--c:var(--${t})"></span>${cap(t)}</span>`).join('')}</span>` : ''],
     ['Season', r.season.map(cap).join(', ')], ['Time', esc(r.time)],
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown at ${r.scale}x`)],
-    ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Planned', esc(planned)],
+    ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
     ['Tags', tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
@@ -376,6 +378,7 @@ const TABS = [
   ['plan', 'Dinner plan', 'Plan', '<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 7.5v9M12 5h8M12 19h8M12 12h8"/>'],
   ['recipes', 'Recipes', 'Recipes', '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5zM5 17.5h14M9 7.5h6"/>'],
   ['shopping', 'Shopping', 'Shopping', '<path d="M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8"/>'],
+  ['analytics', 'Analytics', 'Analytics', '<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>'],
   ['new', '', 'Add', '<path d="M12 5v14M5 12h14"/>'],
 ];
 let open = keep.get('open', []);
@@ -393,7 +396,7 @@ function frame(page, arg) {
   const tab = (href, label, on, close) => `<div class="tab ${close ? 'page' : ''} ${on ? 'on' : ''}"><a href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}</a>${close ? `<button data-act="shut" data-name="${esc(close)}" aria-label="Close ${esc(close)}">×</button>` : ''}</div>`;
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
-  $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 3).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
+  $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 4).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
     `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'have'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
     `<div class="crumb">${['recipe', 'edit', 'new', 'have'].includes(page) ? `<a href="${esc(page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
   $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'recipes' && ['recipe', 'edit', 'have'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
@@ -639,7 +642,7 @@ setInterval(pull, 30000);
 
 const forms = {}, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
 const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
-const idea = ideas(app), tag = tags(app), bar = sidebar({ ...app, ideas: idea.all });
+const idea = ideas(app), tag = tags(app), stats = analytics(app), bar = sidebar({ ...app, ideas: idea.all });
 
 const redrawPlan = (row) => { // after several days changed at once
   if (route()[0] !== 'plan') return refresh();

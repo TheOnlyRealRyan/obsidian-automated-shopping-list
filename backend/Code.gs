@@ -1,7 +1,7 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password or an allowed Google account.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List" and "Dinner ideas", and nothing else.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas" and "Cooking History", and nothing else.
  *
  * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
  */
@@ -13,7 +13,8 @@ const CONFIG = {
   GOOGLE_CLIENT_ID: '',  // optional, for Sign in with Google
   GOOGLE_ACCOUNTS: [],   // the addresses that may sign in with Google
 };
-const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md' };
+const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md' };
+const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked' };
 
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -39,7 +40,7 @@ function doGet() { return ContentService.createTextOutput('The recipe site talks
 function test() {
   const files = list_();
   console.log(files.filter(f => f.kind === 'recipe').length + ' recipes found');
-  for (const kind in LISTS_USED) console.log(LISTS_USED[kind] + ': ' + (files.some(f => f.kind === kind) ? 'found' : kind === 'ideas' ? 'made when the first idea is added' : 'NOT FOUND'));
+  for (const kind in LISTS_USED) console.log(LISTS_USED[kind] + ': ' + (files.some(f => f.kind === kind) ? 'found' : MADE_LATER[kind] || 'NOT FOUND'));
 }
 
 // ---------- signing in ----------
@@ -126,7 +127,7 @@ function sync_(q) {
     UrlFetchApp.fetchAll(part.map(f => request_(API + '/' + f.id + '?alt=media')))
       .forEach((r, n) => { part[n].text = check_(r).getContentText('UTF-8'); });
   }
-  return { files };
+  return { files, kinds: Object.keys(LISTS_USED) };
 }
 
 /** Saves a note only if it is still the version the browser changed. Otherwise the current one goes back and the browser tries again. */
@@ -156,19 +157,19 @@ function make_(name, folder, text) {
   return { id: made.id, ver: made.md5Checksum, name };
 }
 
-/** The ideas note, made if the vault has none. An existing one comes back as it is. */
-function ideas_(text) {
-  const f = list_().find(x => x.kind === 'ideas');
+/** The ideas or the cooking history, made if the vault has none. An existing one comes back as it is. */
+function listNote_(kind, text) {
+  const f = list_().find(x => x.kind === kind);
   if (f) return { id: f.id, ver: f.ver, name: f.name, text: text_(f.id) };
-  return Object.assign(make_(LISTS_USED.ideas.replace(/\.md$/, ''), CONFIG.LISTS, text), { text });
+  return Object.assign(make_(LISTS_USED[kind].replace(/\.md$/, ''), CONFIG.LISTS, text), { text });
 }
 
 /** Adds a recipe note. If the name is taken it becomes "Name 2", so an existing recipe is never replaced. */
 function create_(q) {
-  if (q.kind === 'ideas') {
+  if (Object.keys(MADE_LATER).includes(q.kind)) {
     if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
-    try { return ideas_(q.text); } finally { lock.releaseLock(); }
+    try { return listNote_(q.kind, q.text); } finally { lock.releaseLock(); }
   }
   const wanted = String(q.name || '').replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/\s+/g, ' ').trim();
   if (!wanted || wanted.length > 120) return { error: 'The recipe needs a name.' };

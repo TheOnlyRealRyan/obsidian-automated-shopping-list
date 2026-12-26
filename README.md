@@ -11,6 +11,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Recipes | `Personal/Food/Recipes/*.md`. New ones follow `Media/Templates/Template-Recipe.md` |
 | Portions, last made | `scale` and `last made` in the recipe's properties |
 | Favourites and your own tags | `tags` in the recipe's properties. A favourite has the tag `favourite` |
+| Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
 
@@ -18,7 +19,8 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
 - `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; add a word to its lists when something lands in the wrong section.
-- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the three notes above from the Lists folder, nothing else in Drive.
+- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the four notes above from the Lists folder, nothing else in Drive.
+- `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
 - `docs/testdb.js` stands in for Drive until `DRIVE_URL` is set. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
 - `Food/` and `Media/` are an old copy of the vault. The site does not use them.
@@ -34,7 +36,7 @@ This repository is public. Keep passwords, folder IDs and email addresses out of
 4. Deploy, New deployment, Web app, run as you, access for anyone. "Anyone" is what lets the site reach it; the script itself asks for the password.
 5. Put the address in `DRIVE_URL` in `docs/config.js`, delete `docs/copy.json`, and push. To try it in one browser first, paste it under the status at the top right of the site.
 
-After changing the script, use Manage deployments and a new version, so the address stays the same.
+After changing the script, use Manage deployments and a new version, so the address stays the same. Until the version that knows the cooking history is deployed, cooked dates wait in the browser and everything else saves as usual.
 
 ## Sign in with Google (optional)
 

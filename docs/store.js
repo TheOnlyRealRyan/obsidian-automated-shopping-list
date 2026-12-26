@@ -5,11 +5,15 @@
 // What the page shows is always base with ops applied. Saving means applying the ops to the newest
 // version of the note, so an edit made in Obsidian in the meantime is kept.
 import * as V from './vault.js';
+import { history } from './vault-scripts.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
 const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY }; // notes the vault may not have yet, and what they start as
+// An older backend/Code.gs does not know the cooking history. Those changes wait, and nothing else waits for them
+const held = (s, op) => op.doc === 'history' && !s.kinds?.includes('history');
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -26,6 +30,7 @@ function apply(op, text) {
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
   if (op.do === 'idea') return { text: V.setIdea(text, op) };
   if (op.do === 'tick') return { text: V.writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))) };
+  if (op.do === 'cook') return { text: op.on ? history.add(text, op) : history.remove(text, op) };
   if (op.do === 'untick') return { text: V.writeTicks(text, (s) => s.clear()) };
   if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
   if (op.do === 'edit') {
@@ -56,11 +61,12 @@ export class Store {
 
   get connected() { return !!(this.s.url && this.s.key); }
   get waiting() { return this.s.ops.length; }
+  get held() { return this.s.ops.filter((op) => held(this.s, op)).length; }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '' };
     for (const f of Object.values(this.s.files)) {
       if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
       else v[f.kind] = f.text;
@@ -111,24 +117,26 @@ export class Store {
 
   async pull() {
     const have = Object.fromEntries(Object.values(this.s.files).map((f) => [f.id, f.ver]));
-    const { files } = await this.ask('sync', { have });
+    const { files, kinds } = await this.ask('sync', { have }), before = this.held;
     this.change((s) => {
       const old = s.files;
       s.files = Object.fromEntries(files.map((f) => [f.id, { ...f, text: f.text ?? old[f.id]?.text ?? '' }]));
-      s.synced = Date.now();
+      s.synced = Date.now(); s.kinds = kinds ?? [];
     });
+    if (before > this.held) this.again = true; // the script was updated: what waited for it can go now
   }
 
   async push() {
-    for (let tries = 0; this.s.ops.length && tries < 200; tries++) {
-      const first = this.s.ops[0];
+    for (let tries = 0; tries < 200; tries++) {
+      const first = this.s.ops.find((op) => !held(this.s, op));
+      if (!first) break;
       if (first.do === 'new') { await this.pushNew(first); continue; }
 
       const ops = this.s.ops.filter((o) => o.doc === first.doc && o.do !== 'new'), file = this.file(first.doc);
       const drop = (then) => this.change((s) => { s.ops = s.ops.filter((o) => !ops.some((d) => d.id === o.id)); then?.(s); });
-      if (!file && first.doc === 'ideas') { // the one list the vault may not have yet
-        const r = await this.ask('create', { kind: 'ideas', text: V.IDEAS });
-        this.change((s) => { s.files[r.id] = { id: r.id, name: r.name, kind: 'ideas', ver: r.ver, text: r.text }; });
+      if (!file && STARTS[first.doc]) {
+        const kind = first.doc, r = await this.ask('create', { kind, text: STARTS[kind] });
+        this.change((s) => { s.files[r.id] = { id: r.id, name: r.name, kind, ver: r.ver, text: r.text }; });
         continue;
       }
       if (!file) { drop(); this.notice(`${first.doc.replace('recipe/', '')} is no longer in Google Drive, so the change to it was not saved.`); continue; }
@@ -154,6 +162,7 @@ export class Store {
       s.files[r.id] = { id: r.id, name: r.name, kind: 'recipe', ver: r.ver, text: op.text };
       if (renamed) for (const o of s.ops) {
         if (o.doc === op.doc) o.doc = recipeDoc(r.name);
+        if (o.do === 'cook' && V.norm(o.name) === V.norm(op.name)) o.name = r.name;
         if (o.do === 'plan' || o.do === 'swap') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
       }
     });
