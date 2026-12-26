@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { history as H } from '../docs/vault-scripts.js';
-import { missing, tally } from '../docs/analytics.js';
+import { example, kindOf, missing, running, tally } from '../docs/analytics.js';
+import { ticks } from '../docs/charts.js';
 
 const flat = (text) => H.read(text).map((r) => [r.day, r.time, r.name].filter(Boolean).join(' '));
 
@@ -43,4 +44,19 @@ test('counts for one year', () => {
   assert.deepEqual(t.cooked.map((x) => [x.name, x.dates.length, !!x.r]), [['Pho', 2, true], ['Gone', 1, false], ['Stew', 1, true]]);
   assert.deepEqual(t.never.map((r) => r.name), ['Cake']);
   assert.deepEqual(missing([R('A'), R('B', { cuisine: '', source: '' }), R('C', { types: ['spice'], season: [] })]).map((x) => [x.r.name, x.gaps.join()]), [['B', 'cuisine,source']]);
+});
+
+test('the running total, one kind per recipe, and example dates', () => {
+  const rows = ['2026-01-01', '2026-01-03', '2026-01-03', '2027-01-01'].map((day) => ({ day, time: '', name: 'Pho' }));
+  assert.deepEqual(running(rows, '2026-01-01', '2026-01-04'), [1, 1, 3, 3]);
+  assert.equal(running([], '2026-01-01', '2026-12-31').length, 365);
+  assert.deepEqual([['recipe', 'Lamb', 'beef'], ['recipe', 'side'], []].map((tags) => kindOf({ tags })), ['lamb', '', '']);
+  assert.equal(kindOf(undefined), '');
+  const made = example([{ name: 'Pho', types: ['beef'] }, { name: 'Rub', types: ['spice'] }], '2026-02-01');
+  assert.ok(made.length > 50 && made.every((x) => x.name === 'Pho' && x.day >= '2025-01-03' && x.day <= '2026-02-01'));
+  assert.equal(tally(rows, []).total, 4);
+});
+
+test('axis steps are round and reach the top', () => {
+  assert.deepEqual([0, 1, 3, 7, 23, 140].map((n) => ticks(n).join()), ['0,1', '0,1', '0,1,2,3', '0,2,4,6,8', '0,10,20,30', '0,50,100,150']);
 });

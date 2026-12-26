@@ -20,7 +20,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
 - `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; add a word to its lists when something lands in the wrong section.
 - `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the four notes above from the Lists folder, nothing else in Drive.
-- `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties.
+- `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
 - `docs/testdb.js` stands in for Drive until `DRIVE_URL` is set. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
 - `Food/` and `Media/` are an old copy of the vault. The site does not use them.
