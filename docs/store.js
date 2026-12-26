@@ -11,9 +11,9 @@ const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
 const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY }; // notes the vault may not have yet, and what they start as
-// An older backend/Code.gs does not know the cooking history. Those changes wait, and nothing else waits for them
-const held = (s, op) => op.doc === 'history' && !s.kinds?.includes('history');
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN }; // notes the vault may not have yet, and what they start as
+// An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
+const held = (s, op) => ['history', 'kitchen'].includes(op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -29,6 +29,7 @@ function apply(op, text) {
   }
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
   if (op.do === 'idea') return { text: V.setIdea(text, op) };
+  if (op.do === 'kitchen') return { text: V.setKitchen(text, op) };
   if (op.do === 'tick') return { text: V.writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))) };
   if (op.do === 'cook') return { text: op.on ? history.add(text, op) : history.remove(text, op) };
   if (op.do === 'untick') return { text: V.writeTicks(text, (s) => s.clear()) };
@@ -59,14 +60,24 @@ export class Store {
     this.changed();
   }
 
+  // The site's address for Drive. From one Drive address to another everything carries over, unsaved changes too,
+  // because both lead to the same notes. Test data never does: `test` is its address, and leaving or entering it starts clean.
+  connect(url, test) {
+    this.change((s) => {
+      if (s.url === url) return;
+      if (s.url === test || url === test) Object.assign(s, { key: '', files: {}, ops: [], synced: 0, images: {} });
+      s.url = url;
+    });
+  }
+
   get connected() { return !!(this.s.url && this.s.key); }
   get waiting() { return this.s.ops.length; }
   get held() { return this.s.ops.filter((op) => held(this.s, op)).length; }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '' };
     for (const f of Object.values(this.s.files)) {
       if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
       else v[f.kind] = f.text;

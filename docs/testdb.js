@@ -5,7 +5,7 @@ import * as V from './vault.js';
 
 export const TEST = 'test';
 const KEY = 'testdb';
-const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History' }; // notes made when first needed
+const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen' }; // notes made when first needed
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = (db) => localStorage.setItem(KEY, JSON.stringify(db));
 const ver = (text) => { let a = 5381, b = 52711; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length; };
@@ -19,7 +19,7 @@ export async function testPost(q) {
   const db = read();
   if (!db) return { error: 'key' };
   const out = (n) => ({ id: n.id, name: n.name, kind: n.kind, ver: ver(n.text) });
-  if (q.action === 'sync') return { kinds: ['plan', 'shop', 'ideas', 'history'], files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
+  if (q.action === 'sync') return { kinds: ['plan', 'shop', 'ideas', 'history', 'kitchen'], files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
   if (q.action === 'image') { const m = db.images?.[q.name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; }
   if (q.action === 'write') {
     const n = find(db, q.id);

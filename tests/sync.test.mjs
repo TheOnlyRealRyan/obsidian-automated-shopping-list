@@ -257,3 +257,23 @@ test('cooking history: a renamed new recipe keeps its name in step', async () =>
   s.add({ doc: recipeDoc('Soup'), do: 'new', name: 'Soup', text: V.newRecipe('Soup', {}) }, cook('Soup', '2026-12-26T18:00:00')); await settle(s);
   assert.match(w.obsidian.text('Cooking History'), /\[\[Soup 2\]\]/);
 });
+
+test('what is in the kitchen: one list for every device, in a note Obsidian can edit', async () => {
+  const w = world(), a = await w.browser(), b = await w.browser(), op = (item, on = true) => ({ doc: 'kitchen', do: 'kitchen', item, on });
+  a.add(op('rice'), op('chicken')); await settle(a);
+  b.add(op('Rice'), op('lentils')); await settle(b); // each device had a list of its own before
+  assert.equal(w.obsidian.text('In the kitchen'), '# In the kitchen\n\n- rice\n- chicken\n- lentils\n');
+  w.obsidian.edit('In the kitchen', (t) => t + '- [ ] Eggs\n'); b.add(op('chicken', false)); await settle(b); await a.sync();
+  assert.deepEqual(V.readKitchen(a.view().kitchen), ['rice', 'lentils', 'Eggs']);
+  const c = await world({ old: true }).browser(); c.add(op('rice')); await settle(c);
+  assert.deepEqual([c.held, c.error, V.readKitchen(c.view().kitchen)], [1, '', ['rice']]);
+});
+
+test('a new address for Drive keeps the sign-in and unsaved changes, and test data is left behind', async () => {
+  const w = world(), s = await w.browser();
+  w.server.down = true; s.add(plan(1, 'Sat', '', 'Lasagna')); await settle(s); w.server.down = false;
+  s.connect('v', 'test'); assert.deepEqual([s.s.url, s.connected, s.waiting], ['v', true, 1]);
+  await s.sync(); assert.equal(V.readPlan(w.obsidian.text('Dinner Plan'))[1].name, 'Lasagna');
+  s.connect('test', 'test'); s.add(plan(0, 'Fri', 'Lasagna', '')); s.connect('v', 'test');
+  assert.deepEqual([s.connected, s.waiting, s.view().plan], [false, 0, '']);
+});

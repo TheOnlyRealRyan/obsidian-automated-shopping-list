@@ -28,7 +28,7 @@ const keep = {
 const send = (url, body) => (url === TEST ? testPost(body) : post(url, body));
 const store = new Store({ storage: localStorage, post: send, notice: (t) => toast(t, null, 9000), changed: () => queueMicrotask(refresh) });
 // Moving between the test data and Drive starts clean, so test changes never end up in the vault
-const connect = (url) => store.change((s) => { if (s.url !== url) Object.assign(s, { url, key: '', files: {}, ops: [], synced: 0, images: {} }); });
+const connect = (url) => store.connect(url, TEST);
 if (DRIVE_URL) connect(DRIVE_URL);
 else if (!store.s.url && await fetch('copy.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) connect(TEST);
 const testing = () => store.s.url === TEST;

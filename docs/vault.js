@@ -389,6 +389,22 @@ export function setIdea(text, { idea, on, at }) { // adds or removes one bullet;
   return all.join(eol);
 }
 
+// ---------- the ingredients at home, in the note "In the kitchen" ----------
+
+export const KITCHEN = '# In the kitchen\n';
+
+export const readKitchen = (text) => [...new Map(lines(text).map((l) => l.match(BULLET)?.[3]).filter(Boolean).map((n) => [norm(n), n])).values()];
+
+export function setKitchen(text, { item, on }) { // adds or removes one bullet
+  const all = lines(text), same = (l) => norm(l.match(BULLET)?.[3]) === norm(item);
+  if (all.some(same) === on) return text;
+  if (!on) return all.filter((l) => !same(l)).join(eolOf(text));
+  let at = all.findLastIndex((l) => BULLET.test(l)) + 1;
+  if (at) all.splice(at, 0, '- ' + item);
+  else { while (all.length && !all.at(-1).trim()) all.pop(); all.push(...(all.length ? [''] : []), '- ' + item, ''); }
+  return all.join(eolOf(text));
+}
+
 // ---------- ticks in the Master Shopping List (same callout as Dev/Scripts/shopping-planner) ----------
 
 const TICKS = '> [!info]- Shopping state (ticked = already have; managed by the shopping list)';

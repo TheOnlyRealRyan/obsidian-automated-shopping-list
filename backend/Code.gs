@@ -1,7 +1,7 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password or an allowed Google account.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas" and "Cooking History", and nothing else.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History" and "In the kitchen", and nothing else.
  *
  * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
  */
@@ -13,8 +13,8 @@ const CONFIG = {
   GOOGLE_CLIENT_ID: '',  // optional, for Sign in with Google
   GOOGLE_ACCOUNTS: [],   // the addresses that may sign in with Google
 };
-const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md' };
-const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked' };
+const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md', kitchen: 'In the kitchen.md' };
+const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked', kitchen: 'made when the first ingredient is added' };
 
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -157,7 +157,7 @@ function make_(name, folder, text) {
   return { id: made.id, ver: made.md5Checksum, name };
 }
 
-/** The ideas or the cooking history, made if the vault has none. An existing one comes back as it is. */
+/** The ideas, the cooking history or what is in the kitchen, made if the vault has none. An existing one comes back as it is. */
 function listNote_(kind, text) {
   const f = list_().find(x => x.kind === kind);
   if (f) return { id: f.id, ver: f.ver, name: f.name, text: text_(f.id) };
