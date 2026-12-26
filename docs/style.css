@@ -290,7 +290,7 @@ dialog form { gap: 14px; }
 
 #toasts { position: fixed; inset: auto auto 24px 50%; margin: 0; padding: 0; border: 0; background: none; overflow: visible; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); pointer-events: none; }
 #toasts:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 11px 16px; border-radius: 8px; background: light-dark(#2a2a2f, #ececf0); color: light-dark(#ffffff, #1f1f23); }
+.toast { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; display: flex; align-items: center; gap: 14px; padding: 11px 16px; border-radius: 8px; background: light-dark(#2a2a2f, #ececf0); color: light-dark(#ffffff, #1f1f23); }
 .toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toast button { border: 0; background: none; min-height: 44px; margin: -11px -8px; padding: 0 8px; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .18em; }
 

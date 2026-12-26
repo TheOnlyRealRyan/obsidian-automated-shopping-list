@@ -413,7 +413,41 @@ function toast(text, action, ms = 4000) {
   if (box.matches(':popover-open')) box.hidePopover();
   while (box.children.length > 2) box.firstChild.remove();
   box.append(el); box.showPopover(); // a popover, so that it also shows above an open sheet
-  setTimeout(() => el.remove(), ms);
+  swipeAway(el, ms);
+}
+
+// A message goes by itself after ms, or at once when it is swiped left, right or down. While a finger holds it, it stays
+function swipeAway(el, ms) {
+  let from = null, by = [0, 0], late = false;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const place = ([x, y], ease) => {
+    el.style.transition = ease && !still ? 'transform .18s ease-out, opacity .18s ease-out' : 'none';
+    el.style.transform = x || y ? `translate(${x}px, ${y}px)` : '';
+    el.style.opacity = Math.max(0, 1 - Math.abs(x) / el.offsetWidth - y / 120);
+  };
+  setTimeout(() => { if (from) late = true; else el.remove(); }, ms);
+  el.addEventListener('pointerdown', (e) => { if (e.isPrimary && !e.button) from = { x: e.clientX, y: e.clientY, at: e.timeStamp, id: e.pointerId, axis: '' }; });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== from?.id) return;
+    const x = e.clientX - from.x, y = e.clientY - from.y;
+    if (!from.axis) { // a tap that shakes a little is still a tap on Undo
+      if (Math.hypot(x, y) < 8) return;
+      from.axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y'; el.setPointerCapture(e.pointerId);
+    }
+    by = from.axis === 'x' ? [x, 0] : [0, Math.max(0, y)]; place(by);
+  });
+  const end = (e) => {
+    if (e.pointerId !== from?.id || (e.type === 'lostpointercapture' && e.target !== el)) return; // the text or button under the finger loses it to the message
+    const far = Math.abs(by[0]) + by[1], fast = far / Math.max(1, e.timeStamp - from.at) > .4, side = from.axis === 'x';
+    from = null;
+    if (e.type === 'pointerup' && (far > (side ? 90 : 40) || (fast && far > 24))) {
+      place(side ? [Math.sign(by[0]) * innerWidth, 0] : [0, 120], true);
+      el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), still ? 0 : 180);
+    } else if (late) el.remove();
+    else { by = [0, 0]; place(by, true); }
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, end);
+  el.addEventListener('pointerleave', (e) => { if (from && !from.axis) end(e); });
 }
 
 let onShut = null;
