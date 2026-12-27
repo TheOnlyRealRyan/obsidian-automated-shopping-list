@@ -19,6 +19,7 @@ import { importing } from './import.js';
 import { photos } from './photo.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
+import { macros } from './macros.js';
 import { journal } from './journal.js';
 import { byAisle, listText } from './aisles.js';
 import { shop, shopItems, extraForm, moreButton } from './shop.js';
@@ -128,6 +129,7 @@ function search(where) {
   });
   if (words.length) { const q = V.norm(f.q); return out.sort((a, b) => V.norm(b.name).includes(q) - V.norm(a.name).includes(q)); }
   if (f.sort === 'shared') { const n = new Map(out.map((r) => [r, shares()(r).length])); return out.sort((a, b) => n.get(b) - n.get(a)); }
+  if (food.sorts[f.sort]) return out.sort(food.sorts[f.sort]);
   return f.sort === 'oldest' ? out.sort((a, b) => (a.madeAt ?? 0) - (b.madeAt ?? 0)) : out;
 }
 
@@ -137,7 +139,7 @@ function filterBar(where) {
   const used = V.TYPES.filter((t) => recipes().some((r) => r.types.includes(t)));
   return `<div class="line"><div class="seg" role="group" aria-label="Season">${[['', 'All'], ['summer', 'Summer'], ['winter', 'Winter']].map(([v, t]) => `<button type="button" ${on('season', v)}>${t}</button>`).join('')}</div>
     ${pick('time', 'Total time', [['', 'Any time'], ['30', '30 min or less'], ['60', '1 hour or less']])}
-    ${pick('sort', 'Order', [['oldest', 'Not had lately'], ...(where === 'plan' ? [['shared', 'Shares items']] : []), ['name', 'A to Z']])}</div>
+    ${pick('sort', 'Order', [['oldest', 'Not had lately'], ...(where === 'plan' ? [['shared', 'Shares items']] : []), ['protein', 'Most protein'], ['light', 'Fewest kcal'], ['name', 'A to Z']])}</div>
     <div class="line scroll">${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
 }
 
@@ -151,7 +153,7 @@ function weekHtml() {
   const days = plan(), past = when.at < 0, today = iso(new Date());
   return days.map((d, i) => {
     const r = d.name && recipe(d.name);
-    return `<li class="day${d.date === today ? ' today' : ''}"><button ${past ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : `data-act="day" data-row="${i}" aria-pressed="${sel === i}"`}${d.date === today ? ' aria-current="date"' : ''}>${node(r, d.name ? '' : 'empty')}<span class="when">${esc(shortDay(d))}</span><span class="what ${d.name ? '' : 'empty'}">${esc(d.name || (past ? 'Nothing recorded' : 'Choose a dinner'))}${r && extraTime(r) ? `<small>${esc(extraTime(r))}</small>` : ''}</span><span class="info">${esc(past ? (d.cooked ? 'Cooked' : '') : [r && r.scale !== 1 ? r.scale + 'x' : '', r ? time(r) : ''].filter(Boolean).join(', '))}${price.short(r) && !past ? `<small>${price.short(r)}</small>` : ''}</span></button></li>`;
+    return `<li class="day${d.date === today ? ' today' : ''}"><button ${past ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : `data-act="day" data-row="${i}" aria-pressed="${sel === i}"`}${d.date === today ? ' aria-current="date"' : ''}>${node(r, d.name ? '' : 'empty')}<span class="when">${esc(shortDay(d))}</span><span class="what ${d.name ? '' : 'empty'}">${esc(d.name || (past ? 'Nothing recorded' : 'Choose a dinner'))}${r && extraTime(r) ? `<small>${esc(extraTime(r))}</small>` : ''}</span><span class="info">${esc(past ? (d.cooked ? 'Cooked' : '') : [r && r.scale !== 1 ? r.scale + 'x' : '', r ? time(r) : ''].filter(Boolean).join(', '))}${!past && (price.short(r) || food.short(r)) ? `<small>${[price.short(r), food.short(r)].filter(Boolean).join(', ')}</small>` : ''}</span></button></li>`;
   }).join('');
 }
 
@@ -178,7 +180,7 @@ function choicesHtml() {
   const when = (r) => days.filter((d) => V.norm(d.name) === V.norm(r.name)).map(shortDay).join(', ');
   const same = (r) => { const s = f.sort === 'shared' && !f.q ? shares()(r) : []; return s.length ? 'shares ' + s.join(', ') : ''; };
   const quick = f.q ? '' : `<div class="line scroll" role="group" aria-labelledby="bare"><span class="muted" id="bare">No recipe</span>${[...new Set(['Leftovers', 'Takeaways', 'Eating out', ...idea.all().map((i) => i.name)])].map((n) => `<button type="button" class="btn" data-act="text" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
-  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}">${node(r)}<b>${esc(r.name)}</b><span class="end">${esc(time(r))}</span><span class="sub">${esc([when(r) ? 'Planned for ' + when(r) : made(r), extraTime(r), same(r)].filter(Boolean).join(', '))}</span></button></li>`).join('');
+  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}">${node(r)}<b>${esc(r.name)}</b><span class="end">${esc(time(r))}</span><span class="sub">${esc([when(r) ? 'Planned for ' + when(r) : made(r), extraTime(r), same(r), ['protein', 'light'].includes(f.sort) ? food.brief(r) : ''].filter(Boolean).join(', '))}</span></button></li>`).join('');
   const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="text" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
   return `${quick}<p class="count">${list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches these filters. Take one off to see more.'}</p><ul class="list">${rows}</ul>${own}`;
 }
@@ -205,18 +207,20 @@ function choose(name, isRecipe) {
   openDay(next >= 0 ? next : row);
 }
 
+const spendHtml = () => [price.week(), food.week()].filter(Boolean).join('. ');
+
 const pages = {};
 pages.plan = {
   title: 'Dinner plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="week">${weekHtml()}</ol><p class="spend" data-part="spend">${price.week()}</p><div class="row" data-part="fill">${fillHtml()}</div><div data-part="today">${shared.today()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="week">${weekHtml()}</ol><p class="spend" data-part="spend">${spendHtml()}</p><div class="row" data-part="fill">${fillHtml()}</div><div data-part="today">${shared.today()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches || when.at < 0) { sel = null; if (wide.matches) drawPanel(); return; }
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name && !gone(d)));
     drawPanel(); refresh();
   },
-  parts: { weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: weekHtml, spend: () => price.week(), fill: fillHtml, now: nowHtml, choices: choicesHtml },
+  parts: { weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: weekHtml, spend: spendHtml, fill: fillHtml, now: nowHtml, choices: choicesHtml },
 };
 
 // ---------- recipes ----------
@@ -268,7 +272,7 @@ function recipeHtml(name) {
     ['Type', r.types.length ? `<span class="row" style="gap:4px 14px">${r.types.map((t) => `<span class="row"><span class="node" style="--c:var(--${t})"></span>${cap(t)}</span>`).join('')}</span>` : ''],
     ['Season', r.season.map(cap).join(', ')], ['Time', esc(r.time)],
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown at ${r.scale}x`)],
-    ['Cost', price.line(r)], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
+    ['Cost', price.line(r)], ['Macros', food.line(r)], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
     ['Tags', tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
@@ -347,7 +351,7 @@ function saveRecipe(form) {
     idea.used(route()[1]);
     toast(name + ' added.', sel !== null && plan()[sel] && !plan()[sel].name ? ['Plan it for ' + fullDay(plan()[sel].day), ((row, d) => () => planDay(row, name, true, d))(sel, plan()[sel])] : null, 8000);
   }
-  price.keepNote(name);
+  price.keepNote(name); food.keepNote(name);
   dirty = false;
   location.replace(link(name));
 }
@@ -701,7 +705,7 @@ const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, 
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check(app) }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, mainOf });
 app.person = person; // who uses this device: me(), all(), pick()
-const price = costs(app);
+const price = costs(app), food = macros(app);
 const fromLink = importing(app), photo = photos({ ...app, pictures });
 
 const redrawPlan = (row) => { // after several days changed at once. null: another week is in view

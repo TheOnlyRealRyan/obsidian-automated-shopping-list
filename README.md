@@ -18,6 +18,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | What is in the kitchen (What can I make) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
 | The people, their swipes and their matches | `Personal/Food/Lists/Dinner People.md`, made with the first name |
+| The macros of each ingredient, read only | `Personal/Food/Lists/Ingredient Macros.md` |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
 | Extra shopping items, and items moved to another shop section | the "Extra shopping items" and "Shop sections" callouts in the same note. Items in the kitchen note count as ticked on the site; one unticked there goes under "Needed anyway" until the next reset |
 
@@ -28,11 +29,12 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 - `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the notes above from the Lists folder, nothing else in Drive except adding photos to `Media/Images`. For a recipe from a link it also reads that web page.
 - `docs/suggest.js` picks dinners for the empty days, `docs/roulette.js` is the wheel (its clicks are made in `docs/sounds.js`), and `docs/check.js` is the Recipe check in Analytics, which lists recipes with no season, time, servings or ingredients. Recipes tagged `drink`, `dessert`, `side` or `spice` are never offered as a dinner.
 - `docs/costs.js` estimates what a recipe costs, per dinner and per week, from the prices in `docs/prices.js`. Change a price there and every estimate follows. A `cost` in a recipe such as `R180` wins over the estimate; one starting with `~` is an estimate kept for Obsidian.
+- `docs/macros.js` shows a recipe's macros per serving, worked out from its ingredients. The values per 100 g are in the vault note `Personal/Food/Lists/Ingredient Macros.md`; `docs/macro-list.js` is a copy of it for when the script does not send the note. The sums are in the vault's own `macros.js`. In a recipe, `kcal`, `protein`, `carbs` and `fat` hold the result for Obsidian; they win over the estimate when `macros` is anything but `estimated ...`.
 - `docs/import.js` finds the recipe in a web page and fills in the form. `docs/photo.js` makes a photo smaller and saves it.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
 - `docs/match.js` is Swipe to match. Everyone signs in with the same password and picks their name once on each device. A dinner that all of them say yes to goes on the first free day of this week or the next. A swipe counts for two weeks. `docs/people.js` reads and writes the note.
 - `docs/journal.js` asks for a score after cooking, runs the cooking clock, shows On this day, and adds the Monthly report and Badges sections to Analytics. `docs/cooks.js` does the counting for it and `docs/story.js` draws the report as pictures. Badges and stamps are worked out from the history each time, so nothing else is stored.
-- `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
+- `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js` and, from the note `Ingredient Macros.md` kept there, `docs/macro-list.js`.
 - `docs/dates.js` gives the plan its dates and reads the other weeks.
 - `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for the password.
