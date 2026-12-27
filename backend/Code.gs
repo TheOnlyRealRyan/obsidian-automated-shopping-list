@@ -1,7 +1,7 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks" and "Ingredient Macros", and nothing else in Drive.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks" and "Ingredient Macros", Abby's own copies of five of them, and nothing else in Drive.
  * It adds photos of recipes to Media/Images, and reads the web page of a recipe when the site asks for it.
  *
  * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
@@ -11,9 +11,14 @@ const CONFIG = {
   LISTS: '',   // Personal/Food/Lists
   IMAGES: '',  // Media/Images
   FIRST_PASSWORD: '',    // "salt:hash" of the password that works until one is chosen on the site
+  GUEST_PASSWORD: '',    // "salt:hash" of the guest's password. Empty: nobody can sign in as a guest
 };
-const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md', kitchen: 'In the kitchen.md', people: 'Dinner People.md', weeks: 'Dinner Weeks.md', macros: 'Ingredient Macros.md' };
-const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked', kitchen: 'made when the first ingredient is added', people: 'made when the first person is added', weeks: 'made when the site is first opened' };
+const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md', kitchen: 'In the kitchen.md', people: 'Dinner People.md', weeks: 'Dinner Weeks.md', macros: 'Ingredient Macros.md',
+  'plan-abby': 'Dinner Plan Abby.md', 'weeks-abby': 'Dinner Weeks Abby.md', 'shop-abby': 'Shopping List Abby.md', 'kitchen-abby': 'In the kitchen Abby.md', 'history-abby': 'Cooking History Abby.md' };
+const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked', kitchen: 'made when the first ingredient is added', people: 'made with the first swipe or favourite', weeks: 'made when the site is first opened',
+  'plan-abby': 'made when Abby first uses it', 'weeks-abby': 'made when Abby first uses it', 'shop-abby': 'made when Abby first uses it', 'kitchen-abby': 'made when Abby first uses it', 'history-abby': 'made when Abby first uses it' };
+
+const GUEST_MAY = ['sync', 'image', 'images']; // the requests that change nothing
 
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -25,9 +30,10 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, page: page_, password: password_ }[q.action];
+    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
     if (q.action === 'login') out = login_(q);
-    else if (!props_().getProperty('KEY') || q.key !== props_().getProperty('KEY')) out = { error: 'key' };
+    else if (!role) out = { error: 'key' };
+    else if (role === 'guest' && !GUEST_MAY.includes(q.action)) out = { error: 'A guest can look, but not change anything.' };
     else out = run ? run(q) : { error: 'unknown request' };
   } catch (err) { out = { error: String(err.message || err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
@@ -47,13 +53,27 @@ function test() {
 function login_(q) { // twenty wrong tries stop new sign-ins for ten minutes. Browsers already signed in carry on
   const cache = CacheService.getScriptCache(), tries = Number(cache.get('tries')) || 0;
   if (tries >= 20) return { error: 'wait' };
-  if (!right_(q.password)) { cache.put('tries', String(tries + 1), 600); return { error: 'password' }; }
-  if (!props_().getProperty('KEY')) props_().setProperty('KEY', random_());
-  return { key: props_().getProperty('KEY') };
+  const guest = q.user === 'Guest';
+  if (!(guest ? same_(q.password, CONFIG.GUEST_PASSWORD) : right_(q.password))) { cache.put('tries', String(tries + 1), 600); return { error: 'password' }; }
+  return { key: key_(guest ? 'GUEST_KEY' : 'KEY') };
 }
 
-function right_(password) {
-  const [salt, hash] = String(props_().getProperty('PASSWORD') || CONFIG.FIRST_PASSWORD).split(':');
+function key_(name) { // made when it is first needed
+  if (!props_().getProperty(name)) props_().setProperty(name, random_());
+  return props_().getProperty(name);
+}
+
+function role_(key) { // who a request comes from: a browser that may do everything, one of a guest, or neither
+  if (!key) return '';
+  return key === props_().getProperty('KEY') ? 'member' : key === props_().getProperty('GUEST_KEY') ? 'guest' : '';
+}
+
+const guest_ = () => ({ key: key_('GUEST_KEY') }); // for a browser that is signed in and is handed to a guest
+
+const right_ = password => same_(password, props_().getProperty('PASSWORD') || CONFIG.FIRST_PASSWORD);
+
+function same_(password, saved) { // saved is "salt:hash"
+  const [salt, hash] = String(saved || '').split(':');
   return !!salt && !!hash && hash_(salt, String(password || '')) === hash;
 }
 
@@ -61,7 +81,7 @@ function password_(q) { // a new password also makes a new key, so every other b
   if (!right_(q.old)) return { error: 'password' };
   const text = String(q.password || ''); if (text.length < 8 || text.length > 200) return { error: 'The new password needs at least 8 characters.' };
   const salt = random_(), key = random_();
-  props_().setProperties({ PASSWORD: salt + ':' + hash_(salt, text), KEY: key });
+  props_().setProperties({ PASSWORD: salt + ':' + hash_(salt, text), KEY: key, GUEST_KEY: random_() });
   return { key };
 }
 
