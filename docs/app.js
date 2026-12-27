@@ -147,6 +147,21 @@ function filterBar(where) {
     <div class="line scroll">${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
 }
 
+// The list beside the plan shows only the search. Its filters, and the dinners without a recipe, open from two buttons
+let tool = ''; // 'filters', 'none' or ''
+const TOOLS = { filters: ['Filters', '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>'], none: ['No recipe', '<path d="M5 11.500h14a7 7 0 0 1-14 0zM8 20h8M9 8c0-1.500 1.500-1.500 1.500-3M13.500 8c0-1.500 1.500-1.500 1.500-3"/>'] };
+function toolsHtml() {
+  const n = active().length;
+  return Object.entries(TOOLS).map(([k, [label, icon]]) => `<button type="button" class="btn${tool === k ? ' on' : ''}" data-act="tool" data-v="${k}" aria-expanded="${tool === k}">${svg(icon)}${label}${k === 'filters' && n ? `<b aria-label="${n} on">${n}</b>` : ''}</button>`).join('');
+}
+function active() { // the filters that are on: [key, the value that takes it off, label]
+  const f = find.plan, order = { shared: 'Shares items first', protein: 'Most protein first', light: 'Fewest kcal first', name: 'A to Z' };
+  return [f.season && ['season', '', cap(f.season)], f.time && ['time', f.time, f.time === '30' ? '30 min or less' : '1 hour or less'], f.fav && ['fav', f.fav, 'Favourites'], f.type && ['type', f.type, cap(f.type)], order[f.sort] && ['sort', 'oldest', order[f.sort]]].filter(Boolean);
+}
+const noneHtml = () => `<div class="row" role="group" aria-label="Without a recipe">${[...new Set(['Leftovers', 'Takeaways', 'Eating out', ...idea.all().map((i) => i.name)])].map((n) => `<button type="button" class="btn" data-act="text" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div><p class="muted">For anything else, type it in the search box.</p>`;
+const barHtml = (where) => (where !== 'plan' ? filterBar(where) : tool === 'filters' ? filterBar(where) : tool ? noneHtml() : '');
+const picker = () => `<div class="filters lean"><div class="find"><input type="search" data-search="plan" value="${esc(find.plan.q)}" placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search"><div class="row" data-part="tools">${toolsHtml()}</div></div><div class="drawer" data-bar="plan">${barHtml('plan')}</div></div>`;
+
 const finder = (where, label) => `<div class="filters"><input type="search" data-search="${where}" value="${esc(find[where].q)}" placeholder="${label}" aria-label="${label}" autocomplete="off" enterkeyhint="search"><div data-bar="${where}" style="display:grid;gap:10px">${filterBar(where)}</div></div>`;
 
 // ---------- dinner plan ----------
@@ -195,20 +210,21 @@ function choicesHtml() {
   const list = search('plan'), f = find.plan, days = plan(), name = V.cleanName(f.q);
   const when = (r) => days.filter((d) => V.norm(d.name) === V.norm(r.name)).map(shortDay).join(', ');
   const same = (r) => { const s = f.sort === 'shared' && !f.q ? shares()(r) : []; return s.length ? 'shares ' + s.join(', ') : ''; };
-  const quick = f.q ? '' : `<div class="line scroll" role="group" aria-labelledby="bare"><span class="muted" id="bare">No recipe</span>${[...new Set(['Leftovers', 'Takeaways', 'Eating out', ...idea.all().map((i) => i.name)])].map((n) => `<button type="button" class="btn" data-act="text" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
-  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${node(r)}<b>${esc(r.name)}</b><span class="end">${esc(time(r))}</span><span class="sub">${esc([when(r) ? 'Planned for ' + when(r) : made(r), extraTime(r), same(r), ['protein', 'light'].includes(f.sort) ? food.brief(r) : ''].filter(Boolean).join(', '))}</span></button></li>`).join('');
+  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${node(r)}<b>${esc(r.name)}</b><span class="sub">${esc(cap([r.time, when(r) ? 'planned for ' + when(r) : made(r).toLowerCase(), same(r), ['protein', 'light'].includes(f.sort) ? food.brief(r) : ''].filter(Boolean).join(', ')))}</span></button></li>`).join('');
   const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="text" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
-  return `${quick}<p class="count">${list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches these filters. Take one off to see more.'}</p><ul class="list">${rows}</ul>${own}`;
+  const chips = f.q || tool === 'filters' ? '' : active().map(([k, v, label]) => `<button type="button" class="chip" data-act="filter" data-where="plan" data-k="${k}" data-v="${v}" aria-label="Take off ${esc(label)}">${esc(label)}<span aria-hidden="true">×</span></button>`).join(''); // the search looks through everything, and the open filters show themselves
+  return `<div class="tally"><p class="count">${list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.'}</p>${chips}</div><ul class="list">${rows}</ul>${own}`;
 }
 
 const over = () => { const d = plan()[sel]; return d && gone(d) ? { d, end: missed.of(d) } : null; }; // the chosen day, if it has passed
 const dayTitle = () => esc(fullDay(over() ? over().d.date : plan()[sel]?.day ?? ''));
 const swapTitle = () => (over() ? (over().end.name ? 'Had something else?' : 'What did you have?') : plan()[sel]?.name ? 'Swap it for' : 'Choose a dinner');
 const panelHtml = () => `<h2 data-part="title">${dayTitle()}</h2>`;
-const panelBody = () => `<div class="slot" data-part="now">${nowHtml()}</div><section class="pickers"><h3 data-part="swap">${swapTitle()}</h3>${finder('plan', 'Search recipes or ingredients')}<div data-part="choices">${choicesHtml()}</div></section>`;
+const panelBody = () => `<div class="slot" data-part="now">${nowHtml()}</div><section class="pickers"><h3 data-part="swap">${swapTitle()}</h3>${picker()}<div data-part="choices">${choicesHtml()}</div></section>`;
 
 function openDay(row) {
   sel = row; find.plan.q = '';
+  if (!wide.matches) tool = '';
   if (!wide.matches) sheet(`<div class="shut">${panelHtml()}<button class="btn" data-act="close">Close</button></div><div class="in" data-day>${panelBody()}</div>`, 'tall', () => { if (!wide.matches) { sel = null; refresh(); } });
   else if ($('.panel .pickers')) $('.panel [data-search]').value = ''; // the list is there already, and stays where it is
   else drawPanel();
@@ -217,6 +233,7 @@ function openDay(row) {
 function drawPanel() { const p = $('.panel .inner'); if (p) p.innerHTML = when.at < -BACK ? '<p class="muted">A week that is over. Choose a dinner to open its recipe.</p>' : plan().length ? panelHtml() + panelBody() : ''; }
 
 function choose(name, isRecipe) {
+  if (tool === 'none') { tool = ''; filtered('plan'); }
   const row = sel, before = plan()[row]?.name;
   if (over()) { find.plan.q = ''; if (!wide.matches) $('#sheet').close(); missed.record(row, name); if (wide.matches && route()[0] === 'plan') openDay(row); return; }
   const d = planDay(row, name, isRecipe);
@@ -238,7 +255,7 @@ pages.plan = {
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name && (when.at < 0 || !gone(d))));
     drawPanel(); refresh();
   },
-  parts: { copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: weekHtml, facts: () => factsHtml(), now: nowHtml, choices: choicesHtml },
+  parts: { copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: weekHtml, facts: () => factsHtml(), now: nowHtml, tools: toolsHtml, choices: choicesHtml },
 };
 
 // ---------- recipes ----------
@@ -632,6 +649,7 @@ const acts = {
   cooked: (b) => { const row = b.dataset.row; markCooked(recipe(b.dataset.name), row === undefined ? undefined : Number(row)); },
   scale: (b) => setScale(recipe(b.dataset.name), Number(b.dataset.n)),
   filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
+  tool: (b) => { tool = tool === b.dataset.v ? '' : b.dataset.v; filtered('plan'); },
   planit: (b) => sheet(`<div class="shut"><h2>Plan ${esc(b.dataset.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in">${[0, 1].map((k) => `${k ? '<h3 style="margin-top:18px">Next week</h3>' : ''}<ul class="list">${plan(k).map((d, i) => (gone(d) ? '' : `<li><button class="pick" data-act="planon" data-week="${k}" data-row="${i}" data-name="${esc(b.dataset.name)}">${node(recipe(d.name), d.name ? '' : 'empty')}<b>${esc(fullDay(d.day))}</b><span class="sub">${esc(d.name ? 'Replaces ' + d.name : 'Nothing planned')}</span></button></li>`)).join('')}</ul>`).slice(0, plan(1).length ? 2 : 1).join('')}</div>`),
   went: (b) => { location.hash = link(b.dataset.name); },
   planon: (b) => { const row = Number(b.dataset.row), d = planDay(row, b.dataset.name, true, plan(Number(b.dataset.week))[row]); $('#sheet').close(); toast(`${b.dataset.name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, d.name, !!recipe(d.name), d)], 8000); },
@@ -652,7 +670,7 @@ const acts = {
 function filtered(where) {
   for (const el of document.querySelectorAll(`[data-bar=${where}]`)) {
     const left = $('.scroll', el)?.scrollLeft, key = JSON.stringify(document.activeElement?.dataset);
-    el.innerHTML = filterBar(where); if (left) $('.scroll', el).scrollLeft = left;
+    el.innerHTML = barHtml(where); if (left && $('.scroll', el)) $('.scroll', el).scrollLeft = left;
     [...el.querySelectorAll('button, select')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
   }
   for (const el of document.querySelectorAll(`[data-search=${where}]`)) if (el.value !== find[where].q) el.value = find[where].q;
