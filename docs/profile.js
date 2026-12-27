@@ -17,7 +17,7 @@ const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
 
-export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door }) {
+export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door, testing }) {
   const user = () => USERS.find((u) => norm(u) === norm(keep.get('person', ''))) ?? '';
   const guest = () => user() === GUEST;
   const me = () => (guest() ? '' : user()); // '' for a guest, who has no swipes, scores or favourites
@@ -46,7 +46,7 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   const pick = () => sheet(`<div class="shut"><h2>Switch profile</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><div class="row who-are">${USERS.map((u) => `<button class="btn" data-act="profile" data-who="${u}" aria-pressed="${u === user()}">${u}</button>`).join('')}</div>
     <p class="muted">${guest() ? 'Leaving Guest asks for the password.' : 'A guest can look at everything and change nothing. Going back from Guest asks for the password.'}</p>
     ${!swipes() ? '' : '<div><p class="muted">Clearing all swipes also clears the matches, and starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>'}</div>`);
-  const settings = () => `<section><h3>Profile</h3><p>This device is used by ${esc(user())}.</p><button class="btn" data-act="people">Switch profile</button></section>`;
+  acts['new-password'] = () => sheet(`<div class="shut"><h2>Change password</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted">Ryan, Micaela and Abby share it. Every other browser has to sign in again.</p><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form></div>`);
 
   acts.people = () => { shut(); pick(); };
   acts.profile = (b) => choose(b.dataset.who);
@@ -64,7 +64,7 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   acts.me = (b) => {
     if (performance.now() - shutAt < 300) return; // the press on the icon has just closed it
     const at = b.getBoundingClientRect();
-    menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a>`}
+    menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a>${store.connected && !testing() ? '<button data-act="new-password">Change password</button>' : ''}`}
       <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>`;
     menu.style.top = at.bottom + 4 + 'px'; menu.style.right = Math.max(8, document.documentElement.clientWidth - at.right) + 'px';
     menu.showPopover(); $('button', menu).focus({ preventScroll: true });
@@ -88,5 +88,5 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   store.own = PLANNERS[user()] ?? '';
   store.mayChange = () => !guest() || (refuse(), false);
 
-  return { user, guest, me, swipes, options, button, choose, settings, guard, edits };
+  return { user, guest, me, swipes, options, button, choose, guard, edits };
 }

@@ -540,13 +540,11 @@ function ask(title, text, yes, no, danger) {
 
 const connectHtml = `<h3>Connect Google Drive</h3><p class="muted">Paste the web app address of the script in your Google account. It ends in /exec.</p><form data-form="connect"><input class="field" name="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="Web app address" autocomplete="off"><p class="problem" role="alert"></p><div><button class="btn main">Connect</button></div></form>`;
 function settings() {
-  const s = store.s, theme = keep.get('theme', '');
+  const s = store.s;
   sheet(`<div class="shut"><h2>Sync and settings</h2><button class="btn" data-act="close">Close</button></div><div class="in">
     <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
     : connectHtml}</section>
-    ${store.connected ? person.settings() : ''}
-    ${person.guest() || store.own ? '' : when.settings()}<section><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">${[['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${t}</button>`).join('')}</div></section>
-    ${store.connected && !testing() && !person.guest() ? '<section><h3>Change password</h3><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form><p class="muted">Every other browser has to sign in again.</p></section>' : ''}
+    ${person.guest() || store.own ? '' : when.settings()}
     <section><button class="btn" data-act="signout">Sign out of this browser</button>${store.waiting ? `<p class="muted">${changes(store.waiting)} not saved to Google Drive yet.</p>` : ''}</section></div>`);
 }
 
@@ -751,7 +749,7 @@ setInterval(pull, 30000);
 const forms = {
   other: (f, d, say) => { const name = V.cleanName(d.get('name')); if (!name) return say('Give the dinner a name.'); choose(recipe(name)?.name ?? name, !!recipe(name)); }, // a name that has a recipe plans that recipe
 }, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
-const person = profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door });
+const person = profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door, testing });
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 const missed = missing({ ...app, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
