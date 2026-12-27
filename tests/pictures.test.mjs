@@ -107,6 +107,6 @@ test('it works without a place to keep photos', async () => {
 test('many photos come in few requests, and one that Drive did not send is left out', async () => {
   const names = Array.from({ length: 40 }, (_, i) => i + '.jpg'), disk = fakeDisk(), store = drive((n) => (n === '3.jpg' ? undefined : { type: 'image/png', data: n })), p = photoStore({ store, disk });
   await p.warm(names); await settle();
-  assert.deepEqual(store.calls, ['small', 'small', 'small', 'images', 'images', 'images', 'images']);
+  assert.deepEqual(store.calls, ['small', 'small', 'small', 'small', 'small', 'images', 'images', 'images', 'images']);
   assert.deepEqual(disk.names().sort(), names.filter((n) => n !== '3.jpg').sort());
 });

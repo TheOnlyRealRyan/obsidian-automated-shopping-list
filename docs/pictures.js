@@ -2,7 +2,7 @@
 // have yet are fetched from Drive in the background: first a small copy of every photo, which takes a few seconds and is
 // enough for the cards, and then the sharp ones, starting with those in `first`: the cards that Swipe to match opens with.
 // Every request to the script takes over a second before it does anything, so it is asked for many photos at a time.
-const WEEK = 7 * 864e5, SMALL = 16, SHARP = 10, AT_ONCE = 3; // photos in one request, and requests for sharp ones at once
+const WEEK = 7 * 864e5, SMALL = 8, SHARP = 10, AT_ONCE = 3; // photos in one request, and requests for sharp ones at once
 const key = (name) => './photo/' + encodeURIComponent(name);
 
 // One place in the browser with photos: name -> address
