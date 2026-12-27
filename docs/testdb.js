@@ -5,7 +5,7 @@ import * as V from './vault.js';
 
 export const TEST = 'test';
 const KEY = 'testdb';
-const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen', people: 'Dinner People', weeks: 'Dinner Weeks', meals: 'Meals', goals: 'Macro Goals', 'plan-abby': 'Dinner Plan Abby', 'weeks-abby': 'Dinner Weeks Abby', 'shop-abby': 'Shopping List Abby', 'kitchen-abby': 'In the kitchen Abby', 'history-abby': 'Cooking History Abby', 'meals-abby': 'Meals Abby' }; // notes made when first needed
+const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen', people: 'Dinner People', weeks: 'Dinner Weeks', meals: 'Meals', foods: 'My Foods', goals: 'Macro Goals', 'plan-abby': 'Dinner Plan Abby', 'weeks-abby': 'Dinner Weeks Abby', 'shop-abby': 'Shopping List Abby', 'kitchen-abby': 'In the kitchen Abby', 'history-abby': 'Cooking History Abby', 'meals-abby': 'Meals Abby' }; // notes made when first needed
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = (db) => localStorage.setItem(KEY, JSON.stringify(db));
 const ver = (text) => { let a = 5381, b = 52711; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length; };

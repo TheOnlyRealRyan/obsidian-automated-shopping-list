@@ -10,7 +10,8 @@ import * as P from './people.js';
 import { shopOps } from './shop.js';
 import { setCook } from './cooks.js';
 import { WEEKS, applyWeeks, isDate } from './dates.js';
-import { MEAL_NOTE, setMeal, swapMeals } from './mealnote.js';
+import { MEAL_NOTE, setLine, setMeal, swapMeals } from './mealnote.js';
+import { FOOD_NOTE, setFood } from './foodnote.js';
 import { GOALS, setGoal } from './goalnote.js';
 
 const KEY = 'recipes';
@@ -23,10 +24,10 @@ const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history', 'meals'];
 const base = (doc) => (/^recipe\//.test(doc) ? doc : doc.split('-')[0]);
 const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tue |  |\n| Wed |  |\n| Thu |  |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n';
 const PORTIONS = 'portions of ';
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, goals: GOALS };
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, foods: FOOD_NOTE, goals: GOALS };
 const startOf = (doc) => STARTS[doc] ?? (doc.startsWith('recipe/') ? undefined : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'goals'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -44,6 +45,8 @@ function apply(op, text) {
     return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
   }
   if (op.do === 'meal') return { text: setMeal(text, op) };
+  if (op.do === 'line') return { text: setLine(text, op) };
+  if (op.do === 'food') return { text: setFood(text, op) };
   if (op.do === 'meal-swap') return { text: swapMeals(text, op) };
   if (op.doc === 'goals') return { text: setGoal(text, op) };
   if (op.do === 'like') return { text: P.setFavourite(text, op) };
@@ -103,9 +106,9 @@ export class Store {
 
   portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 1; } // for someone with a plan of their own
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, goals, macros }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', goals: '', macros: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '' };
     const shown = (kind) => (this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
     if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {

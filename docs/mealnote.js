@@ -2,20 +2,22 @@
 //
 //   | Date       | Meal      | What      | From    | Details             | Cost | kcal | Protein | Carbs | Fat |
 //   | 2026-12-27 | Dinner    | Takeaways | Nando's | 1/4 chicken, chips  | 240  | 780  | 52      | 60    | 34  |
-//   | 2026-12-28 | Breakfast | 2 eggs    |         |                     |      | ~140 | 13      | 1     | 10  |
+//   | 2026-12-28 | Breakfast | 2 eggs    |         | 100 g at 143 kcal per 100 g |  | ~143 | 12.6 | 0.7 | 9.5 |
 // "What" of a dinner is its name on the plan. Cost is for the whole table of people, in rand; the macros are for one person,
-// in grams. "~" before the kcal says that they are an estimate. There is one row for each date and meal.
+// in grams. "~" before the kcal says that they are an estimate. A dinner has one row; the other meals have a row for each food,
+// and a row with several foods in it, as they were kept until 27 December 2026, counts as one. "Details" of a food is how its figures came about.
 // "My dinner" is what Ryan had, where that is not the same as the dinner plan. It counts only in Ryan's macros.
 import { eolOf, lines, norm, rebuild, tableWith } from './vault.js';
 
-export const MEALS = ['breakfast', 'lunch', 'dinner'];
+export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 export const MY_DINNER = 'my dinner';
-const KINDS = [...MEALS, MY_DINNER];
+const KINDS = ['breakfast', 'lunch', 'dinner', MY_DINNER, 'snacks'];
+const kindOf = (c) => norm(c).replace(/^snack$/, 'snacks');
 export const MACROS = ['kcal', 'protein', 'carbs', 'fat'];
 const HEAD = ['Date', 'Meal', 'What', 'From', 'Details', 'Cost', 'kcal', 'Protein', 'Carbs', 'Fat'];
 export const MEAL_NOTE = `# Meals
 
-Dinners without a recipe, such as takeaways and leftovers, and Ryan's breakfasts and lunches. My dinner is what Ryan had where that differs from the dinner plan. The Dinners site keeps this note, and rows can be changed by hand. Cost is for everyone, in rand. Macros are for one person, and ~ marks an estimate.
+Dinners without a recipe, such as takeaways and leftovers, and Ryan's breakfasts, lunches and snacks, one food in each row. My dinner is what Ryan had where that differs from the dinner plan. The Dinners site keeps this note, and rows can be changed by hand. Cost is for everyone, in rand. Macros are for one person, and ~ marks an estimate.
 
 | ${HEAD.join(' | ')} |
 |${' --- |'.repeat(HEAD.length)}
@@ -38,24 +40,49 @@ function table(all) {
 
 export function readMeals(text) { // [{ date, meal, name, from, details, cost, kcal, protein, carbs, fat, est }], in the order of the note
   const t = table(lines(text));
-  return (t?.rows.slice(2) ?? []).map(({ cells }) => {
-    const get = (k) => cells[t.at[k]] ?? '';
-    return { date: get('date'), meal: norm(get('meal')), name: plain(get('what')), from: plain(get('from')), details: plain(get('details')), cost: numberOf(get('cost')), ...Object.fromEntries(MACROS.map((k) => [k, numberOf(get(k))])), est: /^\s*~/.test(get('kcal')) };
-  }).filter((m) => /^\d{4}-\d\d-\d\d$/.test(m.date) && KINDS.includes(m.meal) && m.name);
+  return (t?.rows.slice(2) ?? []).map((r) => mealIn(r, t.at)).filter(Boolean);
+}
+function mealIn({ cells }, at) { // null for a row that is not a meal
+  const get = (k) => cells[at[k]] ?? '', m = { date: get('date'), meal: kindOf(get('meal')), name: plain(get('what')), from: plain(get('from')), details: plain(get('details')), cost: numberOf(get('cost')), ...Object.fromEntries(MACROS.map((k) => [k, numberOf(get(k))])), est: /^\s*~/.test(get('kcal')) };
+  return /^\d{4}-\d\d-\d\d$/.test(m.date) && KINDS.includes(m.meal) && m.name ? m : null;
 }
 
-const order = (r, at) => r.cells[at.date] + KINDS.indexOf(norm(r.cells[at.meal]));
+const order = (r, at) => r.cells[at.date] + KINDS.indexOf(kindOf(r.cells[at.meal]));
 
-export function setMeal(text, { date, meal, to }) { // the row of one date and meal, or none when `to` is null. Columns of your own stay
+function rowFor(t, old, { date, meal, to }) {
+  const cells = [...(old?.cells ?? t.rows[0].cells.map(() => ''))], put = { ...to, date, meal: cap(meal), what: to.name, kcal: to.kcal === null || to.kcal === undefined ? '' : (to.est ? '~' : '') + to.kcal };
+  for (const [k, i] of Object.entries(t.at)) if (i >= 0) cells[i] = cell(put[k]);
+  return { cells };
+}
+
+const alike = (a, b) => norm(a.name) === norm(cell(b.name).replace(/\\\|/g, '|')) && (a.kcal ?? null) === (b.kcal ?? null) && (a.protein ?? null) === (b.protein ?? null);
+export const countLike = (list, line) => list.filter((m) => alike(m, line)).length;
+
+// One food of a meal: adds `to`, changes `was` into `to`, or takes `was` away. Notes have no ids, so `have` says how many rows like it
+// there were (like `was`, or like `to` for a new one). That keeps a change from being made twice when an answer from Drive got lost.
+export function setLine(text, { date, meal, was = null, to = null, have = 0, at = null }) {
   if (!table(lines(text))) { if (!to) return text; text = text.trimEnd() + '\n\n' + MEAL_NOTE.split('\n').slice(-3).join('\n'); }
-  const all = lines(text), t = table(all), first = t.rows[0].line, count = t.rows.length, is = (r) => r.cells[t.at.date] === date && norm(r.cells[t.at.meal]) === meal;
+  const all = lines(text), t = table(all), first = t.rows[0].line, count = t.rows.length;
+  const here = t.rows.map((r, i) => ({ r, i, m: i > 1 ? mealIn(r, t.at) : null })).filter((x) => x.m?.date === date && x.m.meal === meal), like = (line) => here.filter((x) => alike(x.m, line));
+  const found = was && like(was).length >= Math.max(have, 1) ? like(was)[0] : null;
+  if (found) t.rows.splice(found.i, 1, ...(to ? [rowFor(t, found.r, { date, meal, to })] : []));
+  else if (!to || like(to).length > (was ? 0 : have)) return text; // gone already, or there already
+  else {
+    const row = rowFor(t, null, { date, meal, to }), before = at === null ? null : here[at], next = t.rows.findIndex((r, i) => i > 1 && order(r, t.at) > order(row, t.at));
+    t.rows.splice(before ? before.i : next < 0 ? t.rows.length : next, 0, row);
+  }
+  all.splice(first, count, ...rebuild(t));
+  return all.join(eolOf(text));
+}
+
+export function setMeal(text, { date, meal, to }) { // one row for a date and meal in place of all it has, or none when `to` is null. Columns of your own stay
+  if (!table(lines(text))) { if (!to) return text; text = text.trimEnd() + '\n\n' + MEAL_NOTE.split('\n').slice(-3).join('\n'); }
+  const all = lines(text), t = table(all), first = t.rows[0].line, count = t.rows.length, is = (r) => r.cells[t.at.date] === date && kindOf(r.cells[t.at.meal]) === meal;
   const old = t.rows.slice(2).find(is);
   if (!to && !old) return text;
   t.rows = t.rows.filter((r, i) => i < 2 || !is(r));
   if (to) {
-    const cells = old?.cells ?? t.rows[0].cells.map(() => ''), put = { ...to, date, meal: cap(meal), what: to.name, kcal: to.kcal === null || to.kcal === undefined ? '' : (to.est ? '~' : '') + to.kcal };
-    for (const [k, i] of Object.entries(t.at)) if (i >= 0) cells[i] = cell(put[k]);
-    const row = { cells }, next = t.rows.findIndex((r, i) => i > 1 && order(r, t.at) > order(row, t.at));
+    const row = rowFor(t, old, { date, meal, to }), next = t.rows.findIndex((r, i) => i > 1 && order(r, t.at) > order(row, t.at));
     t.rows.splice(next < 0 ? t.rows.length : next, 0, row);
   }
   all.splice(first, count, ...rebuild(t));
