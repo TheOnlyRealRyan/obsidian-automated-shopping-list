@@ -20,7 +20,6 @@ export function world({ old = false } = {}) {
   const answer = (code, body, type = 'application/json') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)), getBlob: () => ({ getContentType: () => type, getBytes: () => Buffer.from(body) }) });
   const fetch = (url, o = {}) => {
     const u = new URL(url), id = u.pathname.split('/files/')[1];
-    if (u.hostname === 'oauth2.googleapis.com') { const t = JSON.parse(u.searchParams.get('id_token')); return t.bad ? answer(400, {}) : answer(200, t); }
     if (u.hostname === 'lh3.example') return answer(200, 'jpeg ' + url, 'image/jpeg');
     if (web[url]) { assert.equal(o.headers.Authorization, undefined); return web[url]; }
     assert.equal(o.headers.Authorization, 'Bearer token');
@@ -47,8 +46,7 @@ export function world({ old = false } = {}) {
   });
   const code = fs.readFileSync(new URL('../backend/Code.gs', import.meta.url), 'utf8')
     .replace("RECIPES: ''", "RECIPES: 'R'").replace("LISTS: ''", "LISTS: 'L'").replace("IMAGES: ''", "IMAGES: 'I'")
-    .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`)
-    .replace("GOOGLE_CLIENT_ID: ''", "GOOGLE_CLIENT_ID: 'client'").replace('GOOGLE_ACCOUNTS: []', "GOOGLE_ACCOUNTS: ['Ryan@example.com']");
+    .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`);
   if (old) assert.ok(code.includes(", history: 'Cooking History.md'") && code.includes(', kinds: Object.keys(LISTS_USED)'));
   const drop = (c) => c.replace(", history: 'Cooking History.md'", '').replace(', kinds: Object.keys(LISTS_USED)', ''); // the script from before the history
   const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);
@@ -80,16 +78,13 @@ export function world({ old = false } = {}) {
 const settle = async (s) => { while (s.busy) await s.busy.catch(() => {}); };
 const plan = (row, day, from, to) => ({ doc: 'plan', do: 'plan', row, day, from, to, link: true });
 
-test('sign in: password, lockout, Google accounts, key', async () => {
+test('sign in: password, lockout, key', async () => {
   const w = world(), login = (q) => w.post('', { action: 'login', ...q });
-  const g = (o) => login({ credential: JSON.stringify({ aud: 'client', email_verified: 'true', email: 'ryan@example.com', exp: Date.now() / 1000 + 60, ...o }) });
   assert.equal((await w.post('', { action: 'sync', key: '' })).error, 'key');
   assert.equal((await login({ password: 'x' })).error, 'password');
   assert.equal((await w.post('', { action: 'sync' })).error, 'key');
   const { key } = await login({ password: 'letmein-1' });
   assert.equal(key.length, 64);
-  assert.equal((await g({})).key, key);
-  for (const bad of [{ aud: 'other' }, { email: 'eve@example.com' }, { email_verified: 'false' }, { exp: 1 }, { bad: 1 }]) assert.equal((await g(bad)).error, 'account');
   assert.equal((await w.post('', { action: 'password', key, old: 'wrong', password: 'something else' })).error, 'password');
   const next = await w.post('', { action: 'password', key, old: 'letmein-1', password: 'something else' });
   assert.notEqual(next.key, key);

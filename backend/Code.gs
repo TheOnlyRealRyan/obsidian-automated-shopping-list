@@ -1,6 +1,6 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
- * Runs in the vault owner's own Google account and answers only to the site's password or an allowed Google account.
+ * Runs in the vault owner's own Google account and answers only to the site's password.
  * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks" and "Ingredient Macros", and nothing else in Drive.
  * It adds photos of recipes to Media/Images, and reads the web page of a recipe when the site asks for it.
  *
@@ -11,8 +11,6 @@ const CONFIG = {
   LISTS: '',   // Personal/Food/Lists
   IMAGES: '',  // Media/Images
   FIRST_PASSWORD: '',    // "salt:hash" of the password that works until one is chosen on the site
-  GOOGLE_CLIENT_ID: '',  // optional, for Sign in with Google
-  GOOGLE_ACCOUNTS: [],   // the addresses that may sign in with Google
 };
 const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md', kitchen: 'In the kitchen.md', people: 'Dinner People.md', weeks: 'Dinner Weeks.md', macros: 'Ingredient Macros.md' };
 const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked', kitchen: 'made when the first ingredient is added', people: 'made when the first person is added', weeks: 'made when the site is first opened' };
@@ -49,7 +47,7 @@ function test() {
 function login_(q) { // twenty wrong tries stop new sign-ins for ten minutes. Browsers already signed in carry on
   const cache = CacheService.getScriptCache(), tries = Number(cache.get('tries')) || 0;
   if (tries >= 20) return { error: 'wait' };
-  if (!(q.credential ? google_(q.credential) : right_(q.password))) { cache.put('tries', String(tries + 1), 600); return { error: q.credential ? 'account' : 'password' }; }
+  if (!right_(q.password)) { cache.put('tries', String(tries + 1), 600); return { error: 'password' }; }
   if (!props_().getProperty('KEY')) props_().setProperty('KEY', random_());
   return { key: props_().getProperty('KEY') };
 }
@@ -57,15 +55,6 @@ function login_(q) { // twenty wrong tries stop new sign-ins for ten minutes. Br
 function right_(password) {
   const [salt, hash] = String(props_().getProperty('PASSWORD') || CONFIG.FIRST_PASSWORD).split(':');
   return !!salt && !!hash && hash_(salt, String(password || '')) === hash;
-}
-
-function google_(credential) { // Google checks its own signature and expiry; the rest is checked here
-  if (!CONFIG.GOOGLE_CLIENT_ID) return false;
-  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential), { muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) return false;
-  const t = JSON.parse(r.getContentText());
-  return t.aud === CONFIG.GOOGLE_CLIENT_ID && String(t.email_verified) === 'true' && Number(t.exp) * 1000 > Date.now() &&
-    CONFIG.GOOGLE_ACCOUNTS.map(a => a.toLowerCase()).includes(String(t.email).toLowerCase());
 }
 
 function password_(q) { // a new password also makes a new key, so every other browser has to sign in again

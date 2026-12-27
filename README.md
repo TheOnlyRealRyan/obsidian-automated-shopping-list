@@ -58,10 +58,6 @@ This repository is public. Keep passwords, folder IDs and email addresses out of
 
 After changing the script, use Manage deployments and a new version, so the address stays the same. Until a version that knows the cooking history and the kitchen list is deployed, changes to those wait in the browser and everything else saves as usual.
 
-## Sign in with Google (optional)
-
-In [Google Cloud](https://console.cloud.google.com/apis/credentials) set up the consent screen and create an OAuth client ID of type Web application, with `https://theonlyrealryan.github.io` as an authorised JavaScript origin. Put the ID in `docs/config.js` and in the script's `CONFIG`, along with the Google accounts that may sign in. The password keeps working.
-
 ## When both sides change
 
 Each change is applied to the newest version of the note, so edits to different parts are both kept. If the same day was planned in both places, Obsidian's choice stays and the site says so. Changes made offline wait in the browser.

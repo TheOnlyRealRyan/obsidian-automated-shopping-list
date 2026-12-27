@@ -1,7 +1,7 @@
 import * as V from './vault.js';
 import { Store, post, recipeDoc } from './store.js';
 import { lib, filters, cooked, history as past } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
-import { DRIVE_URL, GOOGLE_CLIENT_ID } from './config.js';
+import { DRIVE_URL } from './config.js';
 import { offline } from './offline.js';
 import { sidebar, groupOf, isFavourite } from './sidebar.js';
 import { tags } from './tags.js';
@@ -554,20 +554,10 @@ function door(message = '') {
     <h1>What’s for dinner?</h1>${store.s.url ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
   if (!store.s.url) return;
   $('.door').insertAdjacentHTML('beforeend', `<p class="muted" style="margin-top:8px">Sign in to plan the week.</p>
-    ${GOOGLE_CLIENT_ID && store.s.url ? '<div id="google"></div>' : ''}
     <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Password</span><input class="field" type="password" name="password" autocomplete="current-password" required aria-describedby="problem"></label><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label><p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">Sign in</button></form>`);
-  if (GOOGLE_CLIENT_ID && store.s.url) {
-    const js = document.createElement('script');
-    js.src = 'https://accounts.google.com/gsi/client';
-    js.onload = () => {
-      google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => signIn({ credential: r.credential }) });
-      google.accounts.id.renderButton($('#google'), { theme: 'outline', size: 'large', width: 340 });
-    };
-    document.head.append(js);
-  }
 }
 
-const WHY = { password: 'That password is not right.', account: 'That Google account has no access here.', wait: 'Too many wrong tries. Wait ten minutes and try again.' };
+const WHY = { password: 'That password is not right.', wait: 'Too many wrong tries. Wait ten minutes and try again.' };
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 async function readCopy(password) { // what the test data starts from: a copy of the vault, encrypted with the password
