@@ -24,7 +24,7 @@ export function deckFor({ recipes, days, season, me, note, today }) {
 }
 
 // Stands in for a photo: a plate with a knife and a fork, in the colour of the recipe's type
-const DISH = '<svg viewBox="0 0 120 72" aria-hidden="true"><circle cx="60" cy="36" r="25"/><circle cx="60" cy="36" r="15"/><path d="M18 12v12a6 6 0 0 0 12 0V12M24 12v48M98 60V12c-7 4-9 14-9 24h9"/></svg>';
+export const DISH = '<svg viewBox="0 0 120 72" aria-hidden="true"><circle cx="60" cy="36" r="25"/><circle cx="60" cy="36" r="15"/><path d="M18 12v12a6 6 0 0 0 12 0V12M24 12v48M98 60V12c-7 4-9 14-9 24h9"/></svg>';
 
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 

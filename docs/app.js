@@ -8,6 +8,7 @@ import { tags } from './tags.js';
 import { ideas } from './ideas.js';
 import { suggest } from './suggest.js';
 import { roulette } from './roulette.js';
+import { peek } from './peek.js';
 import { check } from './check.js';
 import { switcher } from './switcher.js';
 import { week, sendWord } from './week.js';
@@ -287,18 +288,19 @@ function recipeHtml(name) {
 }
 
 const pictures = new Map();
+function picture(name) { // a promise of its address, '' when there is none or no way to get it now
+  if (pictures.has(name)) return pictures.get(name);
+  const saved = store.s.images?.[name];
+  if (!saved && !store.connected) return Promise.resolve('');
+  pictures.set(name, saved ? Promise.resolve(saved) : store.ask('image', { name }).then((r) => (r.data ? `data:${r.type};base64,${r.data}` : '')).then((d) => {
+    if (d && d.length < 600000 && Object.keys(store.s.images ?? {}).length < 6) store.change((s) => { (s.images ??= {})[name] = d; });
+    return d;
+  }).catch(() => { pictures.delete(name); return ''; }));
+  return pictures.get(name);
+}
 async function showImages() {
   for (const img of document.querySelectorAll('img[data-image]')) {
-    const name = img.dataset.image;
-    if (!pictures.has(name)) {
-      const saved = store.s.images?.[name];
-      pictures.set(name, saved ? Promise.resolve(saved) : store.connected ? store.ask('image', { name }).then((r) => (r.data ? `data:${r.type};base64,${r.data}` : '')).then((d) => {
-        if (d && d.length < 600000 && Object.keys(store.s.images ?? {}).length < 6) store.change((s) => { (s.images ??= {})[name] = d; });
-        return d;
-      }).catch(() => { pictures.delete(name); return ''; }) : Promise.resolve(''));
-      if (!saved && !store.connected) { pictures.delete(name); continue; }
-    }
-    const src = await pictures.get(name);
+    const src = await picture(img.dataset.image);
     if (!img.isConnected) continue;
     if (src) { img.src = src; img.hidden = false; }
     const box = img.closest('.photo'); if (box) box.hidden = !src; // its space is kept while the photo loads
@@ -715,7 +717,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 };
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 suggest({ ...app, redrawPlan, nearby }); week({ ...app, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
-roulette({ ...app, redrawPlan, nearby });
+roulette({ ...app, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, cost: price.short, macros: food.brief }) });
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 
 setTheme();

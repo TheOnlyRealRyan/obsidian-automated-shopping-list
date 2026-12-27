@@ -42,7 +42,7 @@ function flicks(beats, length) {
   return [...out, { transform: 'rotate(0deg)', offset: 1 }];
 }
 
-export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby }) {
+export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture, card }) {
   let g = null; // { row, list, spare, angle, hit, veto, spinning }
   const sound = player(), loud = () => keep.get('roulette sound', true);
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +54,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     return `<svg class="spin" viewBox="-108 -108 216 216" aria-hidden="true" style="transform:rotate(${g.angle}deg)">${g.list.map((r, i) => {
       const mid = (i + 0.5) * size, fill = `fill:color-mix(in srgb, var(--${r.types[0] ?? 'none'}) 34%, var(--page))`;
       const shape = n === 1 ? `<circle r="100" style="${fill}"/>` : `<path d="M0 0L${point(i * size, 100)}A100 100 0 ${size > 180 ? 1 : 0} 1 ${point((i + 1) * size, 100)}Z" style="${fill}"/>`;
-      return `<g class="slice">${shape}<text transform="rotate(${mid - 90})" x="95" text-anchor="end" dominant-baseline="central">${esc(short(r.name))}</text></g>`;
+      return `<g class="slice" data-peek="${esc(r.name)}">${shape}<text transform="rotate(${mid - 90})" x="95" text-anchor="end" dominant-baseline="central">${esc(short(r.name))}</text></g>`;
     }).join('')}${Array.from({ length: pegs(n) }, (_, i) => `<circle class="peg" r="1.7" transform="translate(${point(i * 360 / pegs(n), 97)})"/>`).join('')}<circle r="9" class="hub"/></svg><svg class="flap" viewBox="-12 -2 24 24" aria-hidden="true"><path class="pointer" d="M-8 0H8L0 18Z"/></svg>`;
   }
 
@@ -70,9 +70,16 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
   const draw = (all) => {
     const el = $('#sheet [data-roulette]');
     if (!el) return;
-    if (all) $('.wheel', el).innerHTML = wheel();
+    if (all) { $('.wheel', el).innerHTML = wheel(); photos(); }
+    $('.wheel', el).classList.toggle('turning', g.spinning);
     $('.outcome', el).innerHTML = says(); $('.turns', el).innerHTML = buttons();
   };
+
+  async function photos() { // fetched ahead, two at a time, so that a card has its photo when it is asked for
+    const mine = g, list = g.list, queue = list.filter((r) => r.image);
+    const next = async () => { while (queue.length && g === mine && g.list === list) await picture(queue.shift().image); };
+    next(); next();
+  }
 
   acts.roulette = () => {
     const days = plan(), pool = deal({ recipes: recipes(), names: [...days.map((d) => d.name), ...nearby()], season: DEFAULTS.season });
@@ -81,6 +88,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
     sheet(`${head}<div class="in roulette" data-roulette><div class="who"><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label><button type="button" class="chip" data-act="roulette-sound" aria-pressed="${loud()}">Sound</button></div>
       <div class="wheel">${wheel()}</div><div class="burst" aria-hidden="true"></div><div class="outcome" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) { g = null; sound.hush(); } });
+    photos();
     if (loud()) setTimeout(sound.wake, 50); // ready before the first spin
   };
   acts['roulette-deal'] = () => { // the next ten; the ones shown go to the back of the queue
@@ -91,7 +99,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
   acts['roulette-spin'] = async () => {
     const mine = g, i = Math.floor(Math.random() * g.list.length), el = $('#sheet .spin'), from = g.angle;
     g.angle = turnTo(g.angle, i, g.list.length, Math.random() - 0.5); g.spinning = true;
-    draw();
+    card.hide(); draw();
     let timer = 0, done = false;
     const stop = () => {
       clearTimeout(timer);
