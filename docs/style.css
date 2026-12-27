@@ -322,6 +322,7 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .stock .buy li { grid-template-columns: minmax(0, 1fr); } .stock .buy label { align-content: center; min-height: 44px; padding: 6px 4px; } .stock .buy .in b { color: var(--accent); }
 .stock .buy .amount { font-size: .875rem; color: var(--muted); }
 .fridge .count + .list { margin-top: 8px; }
+.stock .filters { margin: 0 0 18px; } .stock .filters:empty { display: none; }
 .hunt { position: sticky; top: var(--bar); z-index: 2; padding: 8px 0; background: var(--page); }
 .buy .have b, .buy .have .amount { text-decoration: line-through; color: var(--muted); font-weight: 400; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
@@ -481,7 +482,7 @@ body:has(.save) #toasts { bottom: 84px; }
   .week { padding: 20px 8px 32px; } .week > :not(ol) { margin-left: 8px; margin-right: 8px; }
   .panel { display: none; }
   .filters .line.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -24px; padding: 2px 24px; scrollbar-width: none; }
-  .pad .filters .line.scroll { margin: 0 -16px; padding: 2px 16px; }
+  .pad .filters .line.scroll, .stock .filters .line.scroll { margin: 0 -16px; padding: 2px 16px; }
   .btn, .field, .check, input[type=search], select.field { min-height: 44px; } .chip, .seg button { min-height: 42px; }
   .book thead, .book td:nth-child(n+3) { display: none; }
   .book, .book tbody, .book tr { display: block; } .book td { display: block; border: 0; height: auto; padding: 0; }
