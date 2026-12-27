@@ -15,7 +15,11 @@ function fakeDisk() { // as much of Cache Storage as the site uses
   };
 }
 const drive = (answer = (name) => ({ type: 'image/jpeg', data: 'of ' + name })) => {
-  const s = { asked: [], connected: true, s: {}, change(fn) { fn(this.s); }, ask: async (_, { name }) => { s.asked.push(name); return answer(name); } };
+  const s = { asked: [], connected: true, s: {}, change(fn) { fn(this.s); }, ask: async (action, q) => {
+    if (action === 'image') { s.asked.push(q.name); return answer(q.name); }
+    s.asked.push(...q.names);
+    return { images: Object.fromEntries(await Promise.all(q.names.map(async (n) => [n, await answer(n)]))) };
+  } };
   return s;
 };
 const settle = () => new Promise((done) => setTimeout(done, 20));
@@ -57,7 +61,7 @@ test('without a signal it stops and goes on after the next sync', async () => {
   let off = true;
   const store = drive((name) => { if (off) throw Object.assign(new Error('off'), { offline: true }); return { type: 'image/png', data: name }; }), disk = fakeDisk(), p = photoStore({ store, disk });
   await p.warm(['a', 'b', 'c', 'd']); await settle();
-  assert.ok(store.asked.length <= 2);
+  assert.equal(store.asked.length, 4); // one request, not repeated
   off = false; await p.warm(['a', 'b', 'c', 'd']); await settle();
   assert.deepEqual(disk.names().sort(), ['a', 'b', 'c', 'd']);
 });
@@ -65,7 +69,7 @@ test('without a signal it stops and goes on after the next sync', async () => {
 test('signing out removes the photos, also one that arrives after it', async () => {
   let arrive;
   const disk = fakeDisk(), store = drive((name) => (name === 'slow' ? new Promise((done) => { arrive = () => done({ type: 'image/png', data: 'x' }); }) : { type: 'image/png', data: 'x' })), p = photoStore({ store, disk });
-  await p.warm(['a', 'slow']); await settle();
+  await p.warm(['a']); await settle(); await p.warm(['a', 'slow']); await settle();
   assert.deepEqual(disk.names(), ['a']);
   await p.clear(); arrive(); await settle();
   assert.deepEqual(disk.names(), []);
@@ -76,4 +80,31 @@ test('it works without a place to keep photos', async () => {
   await p.warm(['a']); await settle();
   assert.equal(await p.get('a'), 'data:image/jpeg;base64,of a');
   p.put('b', 'data:mine'); assert.equal(await p.get('b'), 'data:mine');
+});
+
+test('several photos come in one request, and a script that cannot do that yet is asked one by one', async () => {
+  const names = Array.from({ length: 20 }, (_, i) => i + '.jpg'), log = [];
+  const make = (knows) => ({ connected: true, s: {}, change(fn) { fn(this.s); }, ask: async (action, q) => {
+    log.push(action);
+    if (action === 'image') return { type: 'image/png', data: q.name };
+    if (!knows) throw new Error('unknown request');
+    return { images: Object.fromEntries(q.names.filter((n) => n !== '3.jpg').map((n) => [n, { type: 'image/png', data: n }])) }; // one that Drive did not send
+  } });
+  let disk = fakeDisk(), p = photoStore({ store: make(true), disk });
+  await p.warm(names); await settle();
+  assert.deepEqual(log, ['images', 'images']);
+  assert.deepEqual(disk.names().sort(), names.filter((n) => n !== '3.jpg').sort());
+  log.length = 0; disk = fakeDisk(); p = photoStore({ store: make(false), disk });
+  await p.warm(names); await settle();
+  assert.equal(log.filter((a) => a === 'image').length, 20);
+  assert.deepEqual(disk.names().sort(), [...names].sort());
+});
+
+test('a card that opens while its photo is on its way waits for it', async () => {
+  let arrive; const log = [];
+  const p = photoStore({ disk: fakeDisk(), store: { connected: true, s: {}, change() {}, ask: (action) => { log.push(action); return new Promise((done) => { arrive = () => done({ images: { a: { type: 'image/png', data: 'x' } } }); }); } } });
+  await p.warm(['a']); await settle();
+  const seen = p.get('a'); await settle(); arrive();
+  assert.equal(await seen, 'data:image/png;base64,x');
+  assert.deepEqual(log, ['images']);
 });
