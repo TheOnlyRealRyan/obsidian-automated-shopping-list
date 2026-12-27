@@ -678,7 +678,7 @@ const acts = {
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
   'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); pictures.clear(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   settings: () => settings(), close: () => $('#sheet').close(),
-  theme: (b) => { keep.set('theme', b.dataset.v); setTheme(); settings(); },
+  theme: (b) => { keep.set('theme', b.dataset.v); setTheme(); for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); },
   sync: async () => { await store.sync().catch(() => {}); if ($('#sheet').open) settings(); },
   signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); pictures.clear(); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
 };
@@ -692,7 +692,11 @@ function filtered(where) {
   if (where === 'plan') { const { q, ...rest } = find.plan; keep.set('find', rest); }
   refresh();
 }
-const setTheme = () => { const t = keep.get('theme', ''); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+const setTheme = () => {
+  const t = keep.get('theme', '');
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = (t || (m.media.includes('dark') ? 'dark' : 'light')) === 'dark' ? '#262626' : '#f4f4f6'; // the bar of the browser around the page
+};
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');

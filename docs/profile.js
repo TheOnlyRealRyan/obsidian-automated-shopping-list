@@ -58,12 +58,14 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   document.body.append(menu);
   const shut = () => { if (menu.matches(':popover-open')) menu.hidePopover(); };
   let shutAt = -1000;
+  const dark = () => (keep.get('theme', '') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
   menu.addEventListener('toggle', (e) => { const open = e.newState === 'open'; if (!open) shutAt = performance.now(); $('[data-act=me]')?.setAttribute('aria-expanded', open); });
   menu.addEventListener('click', (e) => { if (e.target.closest('a')) shut(); });
   acts.me = (b) => {
     if (performance.now() - shutAt < 300) return; // the press on the icon has just closed it
     const at = b.getBoundingClientRect();
-    menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a>`}`;
+    menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a>`}
+      <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>`;
     menu.style.top = at.bottom + 4 + 'px'; menu.style.right = Math.max(8, document.documentElement.clientWidth - at.right) + 'px';
     menu.showPopover(); $('button', menu).focus({ preventScroll: true });
   };

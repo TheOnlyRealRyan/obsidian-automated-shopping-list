@@ -580,6 +580,7 @@ body.guest #nav { grid-template-columns: repeat(5, 1fr); }
 #tabs .icon.me { margin: 0 -4px 6px 0; } #tabs .icon.me[aria-expanded=true] { background: var(--raise); }
 #me { position: fixed; inset: 0 auto auto auto; margin: 0; padding: 6px; min-width: 200px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--text); box-shadow: 0 10px 34px rgb(0 0 0 / .22); }
 #me p { display: grid; padding: 6px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); } #me small { font-size: .8125rem; color: var(--muted); }
-#me button, #me a { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
-@media (hover: hover) { #me :is(button, a):hover { background: var(--raise); } }
+#me > button, #me a { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
+#me .theme { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 6px; padding: 10px 6px 4px 12px; border-top: 1px solid var(--line); }
+@media (hover: hover) { #me > :is(button, a):hover { background: var(--raise); } }
 @media (max-width: 860px) { #tabs .icon.me { margin: 0; } }
