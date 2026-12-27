@@ -2,6 +2,7 @@
 import { norm } from './vault.js';
 import { agreed, cleanPerson, dayOf, readPeople, recent } from './people.js';
 import { rank } from './suggest.js';
+import { gone, isDate } from './dates.js';
 
 function steady(seed) { // the same luck all day, so that the order does not change between two visits
   let n = 7;
@@ -14,7 +15,7 @@ export function deckFor({ recipes, days, season, me, note, today }) {
   const mine = new Set(recent(note.votes, today).filter((v) => norm(v.who) === norm(me)).map((v) => norm(v.name)));
   const done = new Set(recent(note.matches, today).map((m) => norm(m.name)));
   const liked = new Set(recent(note.votes, today).filter((v) => v.yes && norm(v.who) !== norm(me)).map((v) => norm(v.name)));
-  const names = days.map((d) => d.name), row = Math.max(0, names.indexOf(''));
+  const names = days.map((d) => d.name), row = Math.max(0, days.findIndex((d) => !d.name && !gone(d, today)));
   const list = days.length ? rank({ recipes, days, names, row, season, luck: steady(me + today) }) : [];
   const left = list.filter((r) => !mine.has(norm(r.name)) && !done.has(norm(r.name)));
   const first = left.filter((r) => liked.has(norm(r.name))), rest = left.filter((r) => !liked.has(norm(r.name))), out = [];
@@ -25,12 +26,13 @@ export function deckFor({ recipes, days, season, me, note, today }) {
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
 export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, refresh, route, DEFAULTS, mainOf }) {
-  let saved = {}, deck = null, last = null, gone = false;
+  let saved = {}, deck = null, last = null, leaving = false;
   const today = () => dayOf(new Date());
   const note = () => { const text = store.view().people; if (saved.text !== text) saved = { text, ...readPeople(text) }; return saved; };
   const all = () => note().people;
   const me = () => all().find((p) => norm(p) === norm(keep.get('person', ''))) ?? '';
   const others = () => all().filter((p) => p !== me());
+  const twoWeeks = () => [...plan(0), ...plan(1)]; // this week and the next
   const put = (op) => store.add({ doc: 'people', ...op });
   const head = (title) => `<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div>`;
 
@@ -63,9 +65,9 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
 
   function cards() { // kept while swiping, so that the card behind does not change
     const n = note(), voted = new Set(recent(n.votes, today()).filter((v) => norm(v.who) === norm(me())).map((v) => norm(v.name)));
-    const fresh = (r) => recipe(r.name) && !voted.has(norm(r.name)) && !recent(n.matches, today()).some((m) => norm(m.name) === norm(r.name)) && !plan().some((d) => norm(d.name) === norm(r.name));
+    const fresh = (r) => recipe(r.name) && !voted.has(norm(r.name)) && !recent(n.matches, today()).some((m) => norm(m.name) === norm(r.name)) && !twoWeeks().some((d) => norm(d.name) === norm(r.name));
     deck = deck?.filter(fresh);
-    if (!deck?.length) deck = deckFor({ recipes: recipes(), days: plan(), season: DEFAULTS.season, me: me(), note: n, today: today() });
+    if (!deck?.length) deck = deckFor({ recipes: recipes(), days: twoWeeks(), season: DEFAULTS.season, me: me(), note: n, today: today() });
     return deck;
   }
 
@@ -93,7 +95,7 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     const list = recent(note().matches, today()).reverse();
     if (!list.length) return '';
     return `<h2>Matches</h2><ul class="list">${list.map((m) => {
-      const r = recipe(m.name), d = plan().find((x) => norm(x.name) === norm(m.name));
+      const r = recipe(m.name), d = twoWeeks().find((x) => norm(x.name) === norm(m.name));
       return `<li class="offer">${node(r)}<div>${r ? `<a href="${esc(link(r.name))}"><b>${esc(r.name)}</b></a>` : `<b>${esc(m.name)}</b>`}<small>${d ? 'Planned for ' + esc(fullDay(d.day)) : 'Not on the plan'}</small></div>${d || !r ? '' : `<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan it</button>`}</li>`;
     }).join('')}</ul>`;
   }
@@ -106,18 +108,18 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   }
   function fly(yes) { // the card leaves to the side it was swiped to, then the vote counts
     const el = $('[data-swipe]');
-    if (!el || gone) return;
+    if (!el || leaving) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return vote(yes);
-    gone = true; el.classList.add('go'); el.dataset.to = yes ? 'yes' : 'no';
+    leaving = true; el.classList.add('go'); el.dataset.to = yes ? 'yes' : 'no';
     el.style.transform = `translateX(${(yes ? 1 : -1) * (innerWidth / 2 + el.offsetWidth)}px) rotate(${yes ? 14 : -14}deg)`;
-    setTimeout(() => { gone = false; if (route()[0] === 'match') vote(yes); }, 200);
+    setTimeout(() => { leaving = false; if (route()[0] === 'match') vote(yes); }, 200);
   }
   acts.swipe = (b) => fly(!!b.dataset.yes);
   acts['swipe-undo'] = () => { const r = last; last = null; if (!r) return; put({ do: 'vote', who: me(), name: r.name, yes: null, at: today() }); deck = [r, ...(deck ?? []).filter((x) => x.name !== r.name)]; refresh(); };
   acts['swipe-again'] = () => { deck = last = null; put({ do: 'unvote', who: me() }); };
 
   let from = null;
-  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-swipe]'); if (el && e.isPrimary && !e.button && !gone) from = { el, id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, by: 0, on: false }; });
+  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-swipe]'); if (el && e.isPrimary && !e.button && !leaving) from = { el, id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, by: 0, on: false }; });
   document.addEventListener('pointermove', (e) => {
     if (e.pointerId !== from?.id) return;
     const x = e.clientX - from.x;
@@ -157,15 +159,20 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     const file = store.file('people');
     if (file && !store.s.ops.some((op) => op.doc === 'people')) {
       const names = agreed(file.text, today()).filter((n) => recipe(n));
-      if (names.length) return store.add(...names.flatMap((name) => [{ doc: 'plan', do: 'free', name }, { doc: 'people', do: 'match', name, at: today() }]));
+      const days = twoWeeks(), free = days.filter((d) => !d.name && !gone(d));
+      const planned = (name) => { // this week is worked out against the newest note, a day of next week is named here
+        const d = days.some((x) => norm(x.name) === norm(name)) ? null : free.shift();
+        return !d ? [] : isDate(d.day) ? [{ doc: 'plan', do: 'plan', day: d.day, from: '', to: name, link: true }] : [{ doc: 'plan', do: 'free', name, start: plan(0)[0].date ?? '', today: today() }];
+      };
+      if (names.length) return store.add(...names.flatMap((name) => [...planned(name), { doc: 'people', do: 'match', name, at: today() }]));
     }
     const now = recent(note().matches, today()), key = (m) => norm(m.name) + ' ' + m.at, seen = keep.get('matches', null);
     const news = seen ? now.filter((m) => !seen.includes(key(m))) : [];
     if (!seen || news.length || seen.length !== now.length) keep.set('matches', now.map(key));
     for (const m of me() ? news : []) {
-      const row = plan().findIndex((d) => norm(d.name) === norm(m.name)), d = plan()[row];
+      const k = [0, 1].find((n) => plan(n).some((d) => norm(d.name) === norm(m.name))) ?? 0, row = plan(k).findIndex((d) => norm(d.name) === norm(m.name)), d = plan(k)[row];
       if (last && norm(last.name) === norm(m.name)) last = null;
-      toast(d ? `${m.name} is a match, planned for ${fullDay(d.day)}.` : `${m.name} is a match.`, d ? ['Undo', () => planDay(row, '')] : null, 9000);
+      toast(d ? `${m.name} is a match, planned for ${fullDay(d.day)}.` : `${m.name} is a match. No day is free, so it waits under Swipe to match.`, d ? ['Undo', () => planDay(row, '', true, d)] : null, 9000);
     }
   }
 

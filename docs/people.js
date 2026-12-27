@@ -4,6 +4,7 @@
 //   ## Votes      "[[Lasagna]]: Ryan yes 2026-12-27"
 //   ## Matches    "[[Lasagna]]: 2026-12-27", the dinners everyone said yes to
 import { norm, readPlan, setPlan } from './vault.js';
+import { gone, rowDates } from './dates.js';
 
 export const PEOPLE = '# Dinner people\n\n## People\n\n## Votes\n\n## Matches\n';
 export const LASTS = 14; // days a vote or a match counts, so that a no is a "not now"
@@ -90,11 +91,11 @@ export function setMatch(text, { name, at }) { // from a vote by everyone to a m
 
 export const recent = (matches, today) => matches.filter((m) => !lapsed(m.at, today));
 
-// Puts a dinner on the first free day of the newest plan. Two devices that do this at once plan it once.
-export function planFree(text, { name }) {
+// Puts a dinner on the first free day of the newest plan that is not over; `start` is the date of its first row. Two devices that do this at once plan it once.
+export function planFree(text, { name, start = '', today }) {
   const days = readPlan(text) ?? [];
   if (days.some((d) => norm(d.name) === norm(name))) return { text };
-  const row = days.findIndex((d) => !d.name);
-  return row < 0 ? { refused: `${name} is a match, but every day has a dinner. It waits under Swipe to match.` }
+  const dates = rowDates(days, start, today), row = days.findIndex((d, i) => !d.name && !gone({ date: dates[i] }, today));
+  return row < 0 ? { refused: `${name} is a match, but no day is free. It waits under Swipe to match.` }
     : setPlan(text, { row, day: days[row].day, from: '', to: name, link: true });
 }
