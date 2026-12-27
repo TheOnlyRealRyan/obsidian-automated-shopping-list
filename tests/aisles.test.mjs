@@ -16,7 +16,8 @@ test('an item goes where the shop keeps it, not where its name points', () => {
     Pantry: ['Coconut milk', 'Tomato paste', 'Fish sauce', 'Chicken stock', 'Flour', 'Tinned chickpeas', 'Red wine vinegar', 'Dried brown lentils', 'Peanut butter'],
     Spices: ['Garlic powder', 'Black pepper', 'Ground coriander', 'Dried thyme', 'Chilli flakes', 'Salt'],
     Frozen: ['Frozen peas', 'Frozen seafood mix'],
-    Other: ['Kitchen foil'],
+    Household: ['Kitchen foil', 'Dishwashing liquid', 'Washing powder', 'Toilet paper', '2 sponges'],
+    Other: ['Birthday candles'],
   };
   for (const [a, names] of Object.entries(want)) for (const n of names) assert.equal(aisle(n), a, n);
 });
@@ -37,5 +38,5 @@ test('the real recipes leave next to nothing in Other', { skip: !process.env.VAU
   }
   const other = [...names].filter((n) => aisle(n) === 'Other');
   assert.ok(names.size > 100 && other.length <= names.size * 0.03, `${other.length} of ${names.size}: ${other.join(', ')}`);
-  assert.equal(new Set([...names].map(aisle)).size, AISLES.length - (other.length ? 0 : 1));
+  assert.ok(new Set([...names].map(aisle)).size >= AISLES.length - 2); // recipes need nothing from Household or Other
 });

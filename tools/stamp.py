@@ -6,7 +6,7 @@ import base64, hashlib, json, pathlib, re
 docs = pathlib.Path(__file__).parent.parent / 'docs'
 page = docs / 'index.html'
 version = lambda f: hashlib.sha256((docs / f).read_bytes()).hexdigest()[:10]
-mods = sorted(p.name for p in docs.glob('*.js'))
+mods = sorted(p.name for p in docs.glob('*.js') if p.name != 'sw.js')  # the service worker is not part of the page
 names = json.dumps({'imports': {f'./{m}': f'./{m}?v={version(m)}' for m in mods}}, separators=(',', ':'))
 digest = base64.b64encode(hashlib.sha256(names.encode()).digest()).decode()
 

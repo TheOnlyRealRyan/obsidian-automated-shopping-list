@@ -15,17 +15,23 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Scores, minutes and what to change next time | the columns "Rating" (`Ryan 4, Sam 5`), "Minutes" and "Next time" in that same table, made with the first value |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | What is in the kitchen (What can I make) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
+| The people, their swipes and their matches | `Personal/Food/Lists/Dinner People.md`, made with the first name |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
+| Extra shopping items, and items moved to another shop section | the "Extra shopping items" and "Shop sections" callouts in the same note. Items in the kitchen note count as ticked on the site; one unticked there goes under "Needed anyway" until the next reset |
 
 ## Parts
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
-- `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; add a word to its lists when something lands in the wrong section.
-- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the five notes above from the Lists folder, nothing else in Drive.
+- `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; an item can be moved on the site, which is remembered in the vault. `docs/shop.js` adds the extra items, the moved ones and the kitchen to the list.
+- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the six notes above from the Lists folder, nothing else in Drive.
+- `docs/suggest.js` picks dinners for the empty days, `docs/roulette.js` is the wheel, and `docs/check.js` lists recipes with no season, time, servings or ingredients. Recipes tagged `drink`, `dessert`, `side` or `spice` are never offered as a dinner.
+- `docs/costs.js` estimates what a recipe costs, per dinner and per week, from the prices in `docs/prices.js`. Change a price there and every estimate follows. A `cost` in a recipe such as `R180` wins over the estimate; one starting with `~` is an estimate kept for Obsidian.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
+- `docs/match.js` is Swipe to match. Everyone signs in with the same password and picks their name once on each device. A dinner that all of them say yes to goes on the first free day. A swipe counts for two weeks. `docs/people.js` reads and writes the note.
 - `docs/journal.js` asks for a score after cooking, runs the cooking clock, shows On this day, and adds the Monthly report and Badges sections to Analytics. `docs/cooks.js` does the counting for it and `docs/story.js` draws the report as pictures. Badges and stamps are worked out from the history each time, so nothing else is stored.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for the password.
+- `docs/sw.js` keeps a copy of the site's files in the browser, so it opens without a signal. With a signal the newest version always comes first. It follows the stamps in `index.html`, so a release needs no change to it.
 - `docs/testdb.js` stands in for Drive when `DRIVE_URL` is empty. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
 - `Food/` and `Media/` are an old copy of the vault. The site does not use them.
 

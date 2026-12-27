@@ -6,15 +6,17 @@
 // version of the note, so an edit made in Obsidian in the meantime is kept.
 import * as V from './vault.js';
 import { history } from './vault-scripts.js';
+import * as P from './people.js';
+import { shopOps } from './shop.js';
 import { setCook } from './cooks.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
 const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN }; // notes the vault may not have yet, and what they start as
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE }; // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => ['history', 'kitchen'].includes(op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => ['history', 'kitchen', 'people'].includes(op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -28,13 +30,17 @@ function apply(op, text) {
     const r = V.swapPlan(text, op);
     return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
   }
+  if (op.do === 'free') return P.planFree(text, op);
+  if (op.do === 'person') return { text: P.setPerson(text, op) };
+  if (op.do === 'vote') return { text: P.setVote(text, op) };
+  if (op.do === 'unvote') return { text: P.clearVotes(text, op) };
+  if (op.do === 'match') return { text: P.setMatch(text, op) };
+  if (op.doc === 'shop' && shopOps[op.do]) return { text: shopOps[op.do](text, op) };
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
   if (op.do === 'idea') return { text: V.setIdea(text, op) };
   if (op.do === 'kitchen') return { text: V.setKitchen(text, op) };
-  if (op.do === 'tick') return { text: V.writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))) };
   if (op.do === 'cook') return { text: op.on ? history.add(text, op) : history.remove(text, op) };
   if (op.do === 'rate') return { text: setCook(text, op) }; // the score, minutes and note of one cook
-  if (op.do === 'untick') return { text: V.writeTicks(text, (s) => s.clear()) };
   if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
   if (op.do === 'edit') {
     try { return { text: V.editRecipe(text, op.fields) }; } catch (e) { return { refused: 'Not saved: ' + e.message + '.' }; }
@@ -77,9 +83,9 @@ export class Store {
   get held() { return this.s.ops.filter((op) => held(this.s, op)).length; }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '' };
     for (const f of Object.values(this.s.files)) {
       if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
       else v[f.kind] = f.text;
