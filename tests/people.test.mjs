@@ -92,6 +92,24 @@ test('Abby has her own plan, list and history, and the recipes are shared', asyn
   assert.ok(ryan.view().recipes.has('curry'));
 });
 
+test('what Abby cooks and removes leaves the shared history and the date in the recipe alone, and the other way round', async () => {
+  const w = world(), ryan = await w.browser(), abby = await w.browser(), cook = (on, at) => ({ doc: 'history', do: 'cook', on, name: 'Lasagna', at }), made = (value) => ({ doc: 'recipe/lasagna', do: 'prop', key: 'last made', value });
+  abby.own = 'abby'; abby.change(() => {});
+  ryan.add(cook(true, '2026-12-20T18:00'), made('2026-12-20T18:00')); await settle(ryan); await abby.sync();
+  assert.doesNotMatch(abby.view().history, /Lasagna/);
+  const shared = () => ['Cooking History', 'Lasagna'].map(w.obsidian.text), before = shared();
+  abby.add(cook(true, '2026-12-27T18:00'), made('2026-12-27T18:00')); await settle(abby);
+  assert.deepEqual(shared(), before); assert.match(w.obsidian.text('Cooking History Abby'), /2026-12-27 18:00 \| \[\[Lasagna/);
+  assert.doesNotMatch(w.obsidian.text('Cooking History Abby'), /2026-12-20/);
+  await ryan.sync(); assert.doesNotMatch(ryan.view().history, /2026-12-27/);
+  const hers = w.obsidian.text('Cooking History Abby');
+  ryan.add(cook(false, '2026-12-20T18:00'), made(null)); await settle(ryan);
+  assert.equal(w.obsidian.text('Cooking History Abby'), hers);
+  const after = shared(); await abby.sync();
+  abby.add(cook(false, '2026-12-27T18:00'), made(null)); await settle(abby);
+  assert.deepEqual(shared(), after); assert.doesNotMatch(w.obsidian.text('Cooking History Abby'), /Lasagna/);
+});
+
 test('a guest has another password, reads everything, and the script refuses the rest', async () => {
   const w = world(), login = (user, password) => w.post('', { action: 'login', user, password });
   assert.equal((await login('Guest', 'letmein-1')).error, 'password');
