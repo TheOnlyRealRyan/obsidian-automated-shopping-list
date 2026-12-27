@@ -30,7 +30,7 @@ export function photos({ esc, store, recipe, recipeDoc, acts, sheet, toast, refr
       const data = await shrink(file), r = await store.ask('photo', { name, data: data.slice(data.indexOf(',') + 1) });
       const was = recipe(name)?.image;
       if (was === undefined) throw new Error('This recipe was removed in Obsidian, so the photo was not added.');
-      pictures.set(r.name, Promise.resolve(data)); // shown at once, without reading it back
+      pictures.put(r.name, data); // shown at once, without reading it back
       const link = (to) => store.add({ doc: recipeDoc(name), do: 'photo', file: to });
       saving.delete(name); link(r.name);
       toast(was ? 'Photo changed.' : 'Photo added.', ['Undo', () => link(was)], 8000);

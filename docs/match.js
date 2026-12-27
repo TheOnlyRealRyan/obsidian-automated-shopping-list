@@ -72,9 +72,11 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     const n = note(), voted = new Set(recent(n.votes, today()).filter((v) => norm(v.who) === norm(me())).map((v) => norm(v.name)));
     const fresh = (r) => recipe(r.name) && !voted.has(norm(r.name)) && !recent(n.matches, today()).some((m) => norm(m.name) === norm(r.name)) && !twoWeeks().some((d) => norm(d.name) === norm(r.name));
     deck = deck?.filter(fresh);
-    if (!deck?.length) deck = deckFor({ recipes: recipes(), days: twoWeeks(), season: DEFAULTS.season, me: me(), note: n, today: today() });
+    if (!deck?.length) deck = dealt();
     return deck;
   }
+  const dealt = () => deckFor({ recipes: recipes(), days: twoWeeks(), season: DEFAULTS.season, me: me(), note: note(), today: today() });
+  const soon = () => (deck?.length ? deck : dealt()).slice(0, AHEAD); // the first cards, so that their photos can be there before the page is opened
 
   const tint = (r) => (r.types[0] ? ` style="--c:var(--${r.types[0]})"` : '');
   const card = (r) => `<div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-photo="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><h2>${node(r)}${esc(r.name)}</h2>
@@ -239,5 +241,5 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     }
   }
 
-  return { me, all, pick, settings, check, paint };
+  return { me, all, pick, settings, check, paint, soon };
 }

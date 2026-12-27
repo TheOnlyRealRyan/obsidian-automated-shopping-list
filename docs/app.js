@@ -14,6 +14,7 @@ import { switcher } from './switcher.js';
 import { week, sendWord } from './week.js';
 import { have, mainOf, sharing } from './have.js';
 import { match } from './match.js';
+import { photoStore } from './pictures.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook, begun } from './cook.js';
 import { importing } from './import.js';
@@ -287,17 +288,7 @@ function recipeHtml(name) {
     ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
 }
 
-const pictures = new Map();
-function picture(name) { // a promise of its address, '' when there is none or no way to get it now
-  if (pictures.has(name)) return pictures.get(name);
-  const saved = store.s.images?.[name];
-  if (!saved && !store.connected) return Promise.resolve('');
-  pictures.set(name, saved ? Promise.resolve(saved) : store.ask('image', { name }).then((r) => (r.data ? `data:${r.type};base64,${r.data}` : '')).then((d) => {
-    if (d && d.length < 600000 && Object.keys(store.s.images ?? {}).length < 6) store.change((s) => { (s.images ??= {})[name] = d; });
-    return d;
-  }).catch(() => { pictures.delete(name); return ''; }));
-  return pictures.get(name);
-}
+const pictures = photoStore({ store }), picture = pictures.get; // a promise of a photo's address
 async function showImages() {
   for (const img of document.querySelectorAll('img[data-image]')) {
     const src = await picture(img.dataset.image);
@@ -556,7 +547,7 @@ async function signIn(how) {
     if (r.error) throw new Error(WHY[r.error] ?? r.error);
     store.change((s) => { s.key = r.key; });
     if (!store.s.synced) { button.textContent = 'Reading your recipes'; await store.sync(); }
-    start();
+    start(); warm();
   } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Sign in'; $('.door [name=password]')?.select(); }
 }
 
@@ -636,11 +627,11 @@ const acts = {
   'reset-ask': () => { sureReset = true; refresh(); }, 'reset-no': () => { sureReset = false; refresh(); },
   reset: () => { sureReset = false; fresh.clear(); store.add({ doc: 'shop', do: 'untick', extras: shopAll().items.filter((i) => i.have && i.extra).map((i) => i.extra) }); },
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
-  'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
+  'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); pictures.clear(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   settings: () => settings(), close: () => $('#sheet').close(),
   theme: (b) => { keep.set('theme', b.dataset.v); setTheme(); settings(); },
   sync: async () => { await store.sync().catch(() => {}); if ($('#sheet').open) settings(); },
-  signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
+  signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); pictures.clear(); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
 };
 function filtered(where) {
   for (const el of document.querySelectorAll(`[data-bar=${where}]`)) {
@@ -696,7 +687,8 @@ addEventListener('storage', (e) => { if (e.key === 'recipes' && !store.busy) { s
 wide.addEventListener('change', () => { if (signedIn() && route()[0] === 'plan') start(); });
 
 // Obsidian's changes: on opening, on coming back to the page, and every half minute while it is in view
-const pull = () => { if (store.connected && document.visibilityState === 'visible') store.sync().then(when.begin).catch(() => {}); };
+const pull = () => { if (store.connected && document.visibilityState === 'visible') store.sync().then(() => { warm(); return when.begin(); }).catch(() => {}); };
+const warm = () => pictures.warm(recipes().map((r) => r.image).filter(Boolean), person.soon().map((r) => r.image).filter(Boolean));
 document.addEventListener('visibilitychange', pull);
 addEventListener('online', pull);
 setInterval(pull, 30000);
@@ -718,7 +710,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 };
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 suggest({ ...app, redrawPlan, nearby, picture }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
-roulette({ ...app, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: (name) => pictures.has(name), cost: price.short, macros: food.brief }) });
+roulette({ ...app, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: food.brief }) });
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 
 setTheme();
