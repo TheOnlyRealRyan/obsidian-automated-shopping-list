@@ -15,7 +15,7 @@
   --edge: light-dark(#85858f, #74747c);
   --none: light-dark(#b4b4bc, #6c6c73);
   --chicken: light-dark(#dc9a28, #d08f1c); --beef: light-dark(#c9473c, #d1483c); --lamb: light-dark(#8a4b1f, #a8622b); --pork: light-dark(#e2849b, #d97491); --seafood: #3d8fd1;
-  --meatless: #4ea25a; --dessert: #b368cf; --side: #8b9b59; --spice: #db7230; --drink: #2aa198;
+  --vegetarian: #4ea25a; --dessert: #b368cf; --side: #8b9b59; --spice: #db7230; --drink: #2aa198;
   --bar: 44px;
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -64,7 +64,7 @@ main:focus { outline: none; }
 #tabs .icon.go { margin-left: auto; }
 .status { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: .875rem; white-space: nowrap; min-width: 6rem; }
 @media (hover: hover) { .status:hover { background: var(--raise); color: var(--text); } }
-.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--meatless); }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--vegetarian); }
 .status.wait-on i { background: var(--chicken); } .status.test i { background: var(--accent); } .status.bad i { background: var(--beef); }
 .crumb { display: none; }
 #nav { display: none; }

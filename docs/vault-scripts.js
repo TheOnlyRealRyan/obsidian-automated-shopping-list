@@ -554,7 +554,7 @@ const TYPES = [
   { tag: "lamb", label: "Lamb" },
   { tag: "pork", label: "Pork" },
   { tag: "seafood", label: "Seafood" },
-  { tag: "meatless", label: "Meatless" },
+  { tag: "vegetarian", label: "Vegetarian" },
   { tag: "dessert", label: "Dessert" },
 ];
 

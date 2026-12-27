@@ -36,7 +36,7 @@ test('recipes in groups', () => {
 const days = (...names) => ['Sat', 'Sun', 'Mon', 'Tue', 'Wed'].map((day, i) => ({ day, name: names[i] ?? '' }));
 const D = (name, types, minutes, o = {}) => R(name, { types, minutes, ingredients: '1 egg', season: ['summer'], ...o });
 const POOL = [
-  D('Roast', ['beef'], 240), D('Steak', ['beef'], 15), D('Wrap', ['chicken'], 30), D('Pie', ['chicken'], 90), D('Fish', ['seafood'], 25), D('Dhal', ['meatless'], 30), D('Ribs', ['pork'], 180),
+  D('Roast', ['beef'], 240), D('Steak', ['beef'], 15), D('Wrap', ['chicken'], 30), D('Pie', ['chicken'], 90), D('Fish', ['seafood'], 25), D('Dhal', ['vegetarian'], 30), D('Ribs', ['pork'], 180),
   D('Stew', ['lamb'], 30, { season: ['winter'] }), D('Fresh', ['pork'], 20, { madeAt: ago(2) }), D('Cake', ['dessert'], 20), D('Bare', ['pork'], 10, { ingredients: '' }),
 ];
 

@@ -120,6 +120,7 @@ const find = {
   plan: { ...DEFAULTS, ...keep.get('find', {}), q: '' },
   book: { season: '', type: '', time: '', fav: '', sort: 'name', q: '', group: '' },
 };
+if (find.plan.type === 'meatless') find.plan.type = 'vegetarian'; // the tag's name until 27 December 2026, may still be saved as a filter
 const PARTS = V.PARTS; // the planner lists these only when asked
 
 let common = {};
@@ -559,7 +560,7 @@ function door(message = '', who = person.user()) { // on a device that is signed
   $('#tabs').innerHTML = $('#nav').innerHTML = '';
   if ($('#sheet').open) $('#sheet').close();
   document.title = 'Dinners';
-  $('#main').innerHTML = `<div class="door"><svg viewBox="0 0 340 132" aria-hidden="true"><path d="M20 92 88 40l70 50 74-62 88 58" fill="none" stroke="var(--line)" stroke-width="2.5"/><g stroke="var(--page)" stroke-width="5"><circle cx="20" cy="92" r="11" fill="var(--meatless)"/><circle cx="88" cy="40" r="15" fill="var(--chicken)"/><circle cx="158" cy="90" r="19" fill="var(--accent)"/><circle cx="232" cy="28" r="13" fill="var(--seafood)"/><circle cx="320" cy="86" r="11" fill="var(--beef)"/></g></svg>
+  $('#main').innerHTML = `<div class="door"><svg viewBox="0 0 340 132" aria-hidden="true"><path d="M20 92 88 40l70 50 74-62 88 58" fill="none" stroke="var(--line)" stroke-width="2.5"/><g stroke="var(--page)" stroke-width="5"><circle cx="20" cy="92" r="11" fill="var(--vegetarian)"/><circle cx="88" cy="40" r="15" fill="var(--chicken)"/><circle cx="158" cy="90" r="19" fill="var(--accent)"/><circle cx="232" cy="28" r="13" fill="var(--seafood)"/><circle cx="320" cy="86" r="11" fill="var(--beef)"/></g></svg>
     <h1>What’s for dinner?</h1>${store.s.url ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
   if (!store.s.url) return;
   $('.door').insertAdjacentHTML('beforeend', `<p class="muted" style="margin-top:8px">${known ? 'Who is using this device?' : 'Sign in to plan the week.'}</p>

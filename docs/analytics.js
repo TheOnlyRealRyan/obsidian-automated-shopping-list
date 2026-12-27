@@ -19,7 +19,7 @@ const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const at = (x) => (x.day + ' ' + x.time).trim();
 
 // In this order neighbours in a circle or a bar stay apart for colour-blind eyes. A type keeps its colour everywhere
-const KINDS = [['chicken', 'Chicken'], ['beef', 'Beef'], ['seafood', 'Seafood'], ['pork', 'Pork'], ['lamb', 'Lamb'], ['meatless', 'Meatless'], ['dessert', 'Dessert'], ['', 'Other']];
+const KINDS = [['chicken', 'Chicken'], ['beef', 'Beef'], ['seafood', 'Seafood'], ['pork', 'Pork'], ['lamb', 'Lamb'], ['vegetarian', 'Vegetarian'], ['dessert', 'Dessert'], ['', 'Other']];
 const colour = (kind) => (kind ? `var(--${kind})` : 'var(--none)');
 // A part of a whole has to be in one place, so a recipe with two types counts under the one its note names first
 export const kindOf = (r) => (r?.tags ?? []).map(norm).find((t) => KINDS.some(([k]) => k && k === t)) ?? '';
