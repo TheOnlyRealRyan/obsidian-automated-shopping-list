@@ -158,14 +158,15 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     el.className = 'burst cheer'; el.ariaHidden = 'true'; el.innerHTML = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22"/><path d="M14 25l7 7 13-15"/></svg>';
     $('.cheer')?.remove(); $('[data-part=match-deck]').append(el);
     confetti(el, ['accent', ...(r?.types ?? [])], { bits: 14, reach: .8 });
-    cheered = performance.now(); setTimeout(() => el.remove(), 1800);
+    setTimeout(() => el.remove(), 1800);
   }
   function fly(yes) { // the card leaves to the side it was swiped to, then the vote counts
     const el = $('[data-swipe]');
     if (!el || leaving) return;
-    if (yes && settles(el.dataset.swipe) && loud()) setTimeout(sound.wake, 220); // sound needs a press, and the match shows a moment later
+    const wins = yes && settles(el.dataset.swipe);
+    if (wins && loud()) setTimeout(sound.wake, 220); // sound needs a press, and the match shows a moment later
     if (still()) return vote(yes);
-    if (yes) cheer(recipe(el.dataset.swipe));
+    if (yes && !wins) cheer(recipe(el.dataset.swipe)); // the match window takes its place
     leaving = true; el.pull?.stop(); el.classList.remove('held'); el.dataset.to = yes ? 'yes' : 'no';
     el.style.transform = `translateX(${(yes ? 1 : -1) * (innerWidth / 2 + el.offsetWidth)}px) rotate(${yes ? 14 : -14}deg)`;
     setTimeout(() => { leaving = false; if (route()[0] === 'match') vote(yes); }, 200);
@@ -215,12 +216,15 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   const drop = (e) => {
     if (e.pointerId !== from?.id) return;
     const { el, on, side } = from; from = null;
-    if (!on) return check();
+    if (!on) return;
     el.addEventListener('click', (c) => { c.preventDefault(); c.stopPropagation(); }, { capture: true, once: true }); // letting go over the link does not open it
     if (e.type === 'pointerup' && side && el.isConnected) return fly(side > 0);
-    el.dataset.to = ''; el.pull.pull(0); check(); // a match may have come in meanwhile
-    if (still()) { el.style.transform = ''; el.classList.remove('held'); }
+    letGo(el);
   };
+  function letGo(el) { // back to the middle
+    el.dataset.to = ''; el.pull.pull(0);
+    if (still()) { el.style.transform = ''; el.classList.remove('held'); }
+  }
   document.addEventListener('pointerup', drop);
   document.addEventListener('pointercancel', drop);
   document.addEventListener('keydown', (e) => {
@@ -238,13 +242,13 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   // ---------- matches ----------
 
   const sound = player(), loud = () => keep.get('roulette sound', true); // one switch for both celebrations
-  let cheered = -1000, showing = null; // when the last yes was celebrated, and the match in the window
+  let showing = null; // the match in the window
   const settles = (name) => others().length > 0 && others().every((p) => recent(note().votes, today()).some((v) => v.yes && norm(v.who) === norm(p) && norm(v.name) === norm(name)));
   const onPlan = (name) => twoWeeks().find((d) => norm(d.name) === norm(name));
   const freeDays = () => [0, 1].flatMap((week) => plan(week).map((d, row) => ({ d, week, row }))).filter(({ d }) => !d.name && !gone(d));
 
   // What everyone likes becomes a match. Whichever device sees it first notes it, and doing it twice changes nothing.
-  // Then each device celebrates it once, as soon as nobody is in the middle of something
+  // Then each device celebrates it once, at once: it goes before the next swipe, even one that has begun
   function check() {
     if (!store.s.synced) return;
     const names = agreed(note().text ?? '', today()).filter((n) => recipe(n));
@@ -253,13 +257,13 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     const now = recent(note().matches, today()), key = (m) => norm(m.name) + ' ' + m.at, seen = keep.get('matches', null);
     const news = seen && me() ? now.filter((m) => !seen.includes(key(m)) && recipe(m.name)) : [];
     if (!news.length) { if (seen?.length !== now.length) keep.set('matches', now.map(key)); return; }
-    if ($('dialog[open]') || leaving || from || ['edit', 'new'].includes(route()[0])) return;
-    const wait = cheered + 650 - performance.now();
-    if (wait > 0) return void setTimeout(check, wait);
+    if ($('dialog[open]') || leaving || ['edit', 'new'].includes(route()[0])) return;
     const m = news[0], d = onPlan(m.name);
     keep.set('matches', [...seen, key(m)]);
     if (last && norm(last.name) === norm(m.name)) { last = null; refresh(); }
     if (d) { toast(`${m.name} is a match, planned for ${fullDay(d.day)}.`, null, 9000); return check(); }
+    $('.cheer')?.remove();
+    if (from) { const { el, on } = from; from = null; if (on) letGo(el); }
     windowFor(m.name); celebrate(recipe(m.name));
   }
 
@@ -274,6 +278,8 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     photo($('#sheet'));
   }
   async function celebrate(r) {
+    const cover = $('#sheet .burst'); // for a moment it catches the taps of someone who is still swiping, so that they do not plan or close it
+    cover.style.pointerEvents = 'auto'; setTimeout(() => { cover.style.pointerEvents = ''; }, 500);
     if (!still()) {
       confetti($('#sheet .burst'), ['accent', ...r.types, 'chicken', 'seafood', 'beef'], { bits: 44 });
       $('#sheet .matched').classList.add('new');
