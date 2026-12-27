@@ -131,10 +131,10 @@ export function journal(app) {
   const sections = [{
     id: 'month', label: 'Monthly report',
     side: (all) => (all.length ? `<select class="field" data-month aria-label="Month">${monthsOf(all).map((m) => `<option value="${m}"${m === pickMonth(all) ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select>` : ''),
-    html(all) {
+    html(all, made) { // made: the example dates
       if (!all.length) return `<div class="cards">${card('Monthly report', '<p class="nothing">Mark a dinner as cooked and the first report starts here.</p>', { cls: 'full' })}</div>`;
       const r = report(all, recipes(), pickMonth(all), today(), { parts: PARTS, goalOf }), top = r.top[0];
-      if (r.over && all === rows()) keep.set('report seen', r.month);
+      if (r.over && !made) keep.set('report seen', r.month);
       story = slides(r);
       const tile = (label, value, more = '') => `<div class="tile"><dl><dt>${label}</dt><dd>${value}</dd>${more ? `<dd class="more">${more}</dd>` : ''}</dl></div>`;
       const strip = `<div class="story" tabindex="0" role="group" aria-label="Story, ${count(story.length, 'picture')}">${story.map((s, i) => `<canvas data-slide="${i}" role="img" aria-label="${esc([s.over, s.big, s.text, ...(s.rows ?? []).map((x) => x.join(' '))].filter(Boolean).join(', '))}" data-key="${esc(JSON.stringify(s))}"></canvas>`).join('')}</div>`;
@@ -144,6 +144,7 @@ export function journal(app) {
       <div class="cards">${top ? card('Top dishes', bars(r.top.slice(0, 6).map((x) => ({ label: x.label, n: x.n, href: recipe(x.label) && link(x.label) }))), { note: 'Times cooked' }) : ''}${r.cuisines.length ? card('Cuisines', bars(r.cuisines.slice(0, 6).map((x) => ({ ...x, href: groupLink('cuisine:' + norm(x.label)) }))), { note: 'Times cooked' }) : ''}
         ${r.wait.length ? card('Longest neglected', `<ul class="waits">${r.wait.slice(0, 5).map((x) => dish(x.name, howLong(x.days))).join('')}</ul>`, { note: `Time since it was last cooked, on ${date(r.end, false)}` }) : r.untried.length ? card('Still to try', `<ul class="chips">${r.untried.slice(0, 8).map((x) => `<li><a class="chip" href="${esc(link(x.name))}">${node(x)}${esc(x.name)}</a></li>`).join('')}</ul>`, { note: `${count(r.untried.length, 'recipe')} not cooked yet` }) : ''}
         ${r.wins.length ? card('Beat the clock', `<ul class="waits">${r.wins.slice(0, 5).map((x) => dish(x.name, `${x.minutes} min, ${x.by} faster`)).join('')}</ul>`, { note: 'Faster than the recipe says' }) : ''}
+        ${made ? '' : shared.monthMacros?.(r.month, card) ?? ''}
         ${r.badges.length ? card('Badges earned', `<ul class="medals">${r.badges.map((b) => medal(b)).join('')}</ul>`, { side: '<a href="#/analytics/badges">All badges</a>' }) : ''}
         ${r.notes.length ? card('To change next time', `<ul class="waits">${r.notes.map((x) => dish(x.name, esc(x.next).replace(/\n/g, '<br>'))).join('')}</ul>`) : ''}</div>`;
     },
@@ -176,7 +177,7 @@ export function journal(app) {
     } catch (e) { if (e.name !== 'AbortError') toast('The story could not be shared. Try again.'); } finally { b.disabled = false; }
   };
   let shownRows = [];
-  for (const s of sections) { const draw = s.html; s.html = (all) => { shownRows = all; return draw(all); }; }
+  for (const s of sections) { const draw = s.html; s.html = (all, made) => { shownRows = all; return draw(all, made); }; }
 
   function paint() { // canvases do not come with their picture, so they are drawn after the page is
     const tabs = $('.views:not([data-done])'), here = tabs && $('[aria-current]', tabs);

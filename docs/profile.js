@@ -1,7 +1,7 @@
 // Who uses this device. Ryan, Micaela and Abby sign in with the same password, so a name says who someone is and does not prove it.
 // Guest has a password of its own, and gets a key that the script lets read and not write.
 import { norm } from './vault.js';
-import { MATCHERS, MEMBERS, PLANNERS } from './people.js';
+import { MATCHERS, MEMBERS, OWNER, PLANNERS } from './people.js';
 import { groupLink } from './sidebar.js';
 
 export const GUEST = 'Guest';
@@ -11,8 +11,8 @@ export const USERS = [...MEMBERS, GUEST];
 const EDITS = ['text', 'other', 'clear', 'cooked', 'scale', 'planit', 'planon', 'reset', 'reset-ask', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
   'was-it', 'was-cooked', 'was-skipped', 'was-moved', 'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'extra-off',
-  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'move', 'move-to', 'tags', 'tag', 'favourite', 'clear-plan', 'meal', 'meal-off', 'meal-again'];
-const FORMS = ['other', 'date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal'];
+  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'move', 'move-to', 'tags', 'tag', 'favourite', 'clear-plan', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped'];
+const FORMS = ['other', 'date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'goals', 'weight'];
 const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
@@ -85,6 +85,7 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
     document.body.classList.toggle('guest', guest()); document.body.classList.toggle('unmatched', !swipes());
   }
   const edits = (act) => EDITS.includes(act);
+  store.private = user() === OWNER; // only Ryan's profile gets the note with the targets and the weight
   store.own = PLANNERS[user()] ?? '';
   store.mayChange = () => !guest() || (refuse(), false);
 

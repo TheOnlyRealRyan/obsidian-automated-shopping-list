@@ -14,6 +14,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Favourites and your own tags | `tags` in the recipe's properties. Ryan's favourites have the tag `favourite`, the others' are in `Dinner People` |
 | Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table |
 | Where leftovers, takeaways and meals out came from, what was ordered, their cost and macros, and Ryan's breakfasts and lunches | the table in `Personal/Food/Lists/Meals.md`, one row for each meal of a day, made when first needed. Macros are for one person, the cost is for everyone, and `~` before the kcal marks an estimate |
+| Ryan's daily targets and weight | the two tables in `Personal/Food/Lists/Macro Goals.md`, made with the first one. The script sends this note only to a browser on Ryan's profile, and never to a guest |
 | Scores, minutes and what to change next time | the columns "Rating" (`Ryan 4, Sam 5`), "Minutes" and "Next time" in that same table, made with the first value |
 | Photos | added on a recipe's page, saved in `Media/Images` and linked at the top of the note. A replaced photo stays in the folder |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
@@ -45,6 +46,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 - `docs/meals.js` is the details form of a dinner without a recipe, and the Macros tab with breakfast, lunch and dinner; `docs/mealnote.js` reads and writes the note. None of it counts as cooked. Only Ryan's profile shows that tab. Its dinner starts from the dinner plan, and a change there is a `My dinner` row that counts only in Ryan's macros. That hides them on the site, it does not protect them, as the profiles share a password.
 - `docs/pastlog.js` is the History section of Analytics: every dinner by date, with Remove, which also corrects `last made` in the recipe.
 - `docs/tracker.js` is the Macros section of Analytics, with its sums in `docs/tally.js`. Recipes count with the macros they have now.
+- `docs/goals.js` has Ryan's daily targets: the rings on the Macros tab, the protein streak, the weekly title, the weight, and the macros in the monthly report. `docs/goalnote.js` reads and writes the note, `docs/goalsums.js` does the sums. Averages count complete days only: breakfast, lunch and dinner all have macros, or were marked as skipped.
 - `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for a name and the password.
 - `docs/sw.js` keeps a copy of the site's files in the browser, so it opens without a signal. With a signal the newest version always comes first. It follows the stamps in `index.html`, so a release needs no change to it.

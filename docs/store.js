@@ -11,6 +11,7 @@ import { shopOps } from './shop.js';
 import { setCook } from './cooks.js';
 import { WEEKS, applyWeeks, isDate } from './dates.js';
 import { MEAL_NOTE, setMeal, swapMeals } from './mealnote.js';
+import { GOALS, setGoal } from './goalnote.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
@@ -22,10 +23,10 @@ const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history', 'meals'];
 const base = (doc) => (/^recipe\//.test(doc) ? doc : doc.split('-')[0]);
 const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tue |  |\n| Wed |  |\n| Thu |  |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n';
 const PORTIONS = 'portions of ';
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE };
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, goals: GOALS };
 const startOf = (doc) => STARTS[doc] ?? (doc.startsWith('recipe/') ? undefined : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'goals'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -44,6 +45,7 @@ function apply(op, text) {
   }
   if (op.do === 'meal') return { text: setMeal(text, op) };
   if (op.do === 'meal-swap') return { text: swapMeals(text, op) };
+  if (op.doc === 'goals') return { text: setGoal(text, op) };
   if (op.do === 'like') return { text: P.setFavourite(text, op) };
   if (op.do === 'vote') return { text: P.setVote(text, op) };
   if (op.do === 'unvote') return { text: P.clearSwipes(text, op) };
@@ -64,7 +66,7 @@ function apply(op, text) {
 
 export class Store {
   constructor({ storage, post, notice = () => {}, changed = () => {} }) {
-    Object.assign(this, { storage, post, notice, changed, busy: null, error: '', mayChange: () => true, own: '' });
+    Object.assign(this, { storage, post, notice, changed, busy: null, error: '', mayChange: () => true, own: '', private: false });
     this.read();
   }
 
@@ -101,9 +103,9 @@ export class Store {
 
   portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 1; } // for someone with a plan of their own
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, macros }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, goals, macros }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', macros: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', goals: '', macros: '' };
     const shown = (kind) => (this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
     if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {
@@ -164,7 +166,7 @@ export class Store {
 
   async pull() {
     const have = Object.fromEntries(Object.values(this.s.files).map((f) => [f.id, f.ver]));
-    const { files, kinds } = await this.ask('sync', { have }), before = this.held;
+    const { files, kinds } = await this.ask('sync', { have, ...(this.private ? { private: true } : {}) }), before = this.held;
     this.change((s) => {
       const old = s.files;
       s.files = Object.fromEntries(files.map((f) => [f.id, { ...f, text: f.text ?? old[f.id]?.text ?? '' }]));

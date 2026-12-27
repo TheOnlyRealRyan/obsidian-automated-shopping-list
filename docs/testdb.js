@@ -5,7 +5,7 @@ import * as V from './vault.js';
 
 export const TEST = 'test';
 const KEY = 'testdb';
-const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen', people: 'Dinner People', weeks: 'Dinner Weeks', meals: 'Meals', 'plan-abby': 'Dinner Plan Abby', 'weeks-abby': 'Dinner Weeks Abby', 'shop-abby': 'Shopping List Abby', 'kitchen-abby': 'In the kitchen Abby', 'history-abby': 'Cooking History Abby', 'meals-abby': 'Meals Abby' }; // notes made when first needed
+const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen', people: 'Dinner People', weeks: 'Dinner Weeks', meals: 'Meals', goals: 'Macro Goals', 'plan-abby': 'Dinner Plan Abby', 'weeks-abby': 'Dinner Weeks Abby', 'shop-abby': 'Shopping List Abby', 'kitchen-abby': 'In the kitchen Abby', 'history-abby': 'Cooking History Abby', 'meals-abby': 'Meals Abby' }; // notes made when first needed
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = (db) => localStorage.setItem(KEY, JSON.stringify(db));
 const ver = (text) => { let a = 5381, b = 52711; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length; };
@@ -20,7 +20,7 @@ export async function testPost(q) {
   if (!db) return { error: 'key' };
   const out = (n) => ({ id: n.id, name: n.name, kind: n.kind, ver: ver(n.text) });
   if (q.action === 'guest') return { key: TEST };
-  if (q.action === 'sync') return { kinds: ['plan', 'shop', ...Object.keys(NAMES)], files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
+  if (q.action === 'sync') return { kinds: ['plan', 'shop', ...Object.keys(NAMES)], files: db.notes.filter((n) => n.kind !== 'goals' || q.private).map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
   const picture = (name) => { const m = db.images?.[name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; };
   if (q.action === 'image') return picture(q.name);
   if (q.action === 'images') return { images: Object.fromEntries(q.names.map((n) => [n, picture(n)])) };
