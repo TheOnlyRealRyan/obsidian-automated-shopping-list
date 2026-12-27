@@ -205,15 +205,22 @@ function image_(q) {
   return r;
 }
 
-/** Up to ten pictures in one answer: { name: picture }. One that Drive would not send now is left out, so the others still arrive. */
+/** Up to ten pictures in one answer, or up to a hundred small ones with q.small: { name: picture }. One that Drive would not send now is left out, so the others still arrive. */
 function images_(q) {
-  const names = (Array.isArray(q.names) ? q.names : []).map(String).filter((n, i, all) => all.indexOf(n) === i).slice(0, 10), images = {}, ask = [];
+  const names = (Array.isArray(q.names) ? q.names : []).map(String).filter((n, i, all) => all.indexOf(n) === i).slice(0, q.small ? 100 : 10), images = {}, ask = [], size = q.small ? '=s480' : '=s1200';
   if (!names.length) return { images };
   const quoted = n => "name = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
-  const found = JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and (" + names.map(quoted).join(' or ') + ') and trashed = false', pageSize: 100, fields: 'files(id,name,size,mimeType,thumbnailLink)' })).getContentText()).files;
+  const pick = names.length > 10 ? '' : ' and (' + names.map(quoted).join(' or ') + ')'; // the address of a request has a limited length
+  const found = [];
+  let page = '';
+  do {
+    const o = { q: "'" + CONFIG.IMAGES + "' in parents" + pick + ' and trashed = false', pageSize: 1000, fields: 'nextPageToken,files(id,name,size,mimeType,thumbnailLink)' }; if (page) o.pageToken = page;
+    const r = JSON.parse(call_(API + query_(o)).getContentText());
+    found.push(...r.files); page = r.nextPageToken || '';
+  } while (page);
   names.forEach(name => {
     const f = found.find(x => x.name === name) || found.find(x => x.name.toLowerCase() === name.toLowerCase()); // Drive does not mind capitals
-    if (f && f.thumbnailLink) ask.push({ name, url: f.thumbnailLink.replace(/=s\d+$/, '=s1200-rj'), plain: f.thumbnailLink.replace(/=s\d+$/, '=s1200') }); // -rj: as a JPEG, because a photo scaled as PNG is up to ten times larger
+    if (f && f.thumbnailLink) ask.push({ name, url: f.thumbnailLink.replace(/=s\d+$/, size + '-rj'), plain: f.thumbnailLink.replace(/=s\d+$/, size) }); // -rj: as a JPEG, because a photo scaled as PNG is up to ten times larger
     else if (f && Number(f.size) < 3e6) ask.push({ name, url: API + '/' + f.id + '?alt=media', type: f.mimeType }); // a new photo, which Drive has not scaled down yet
     else images[name] = { missing: true };
   });

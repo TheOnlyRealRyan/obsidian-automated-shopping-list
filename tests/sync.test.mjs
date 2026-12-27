@@ -16,7 +16,7 @@ export function world({ old = false } = {}) {
   const drive = new Map(), props = {}, cache = {}, web = {};
   let n = 0;
   const add = (name, parent, text) => { const id = 'id' + ++n; drive.set(id, { id, name, parents: [parent], text, trashed: false, t: n }); return id; };
-  const meta = (f) => ({ id: f.id, name: f.name, parents: f.parents, trashed: f.trashed, md5Checksum: md5(f.text) });
+  const meta = (f) => ({ id: f.id, name: f.name, parents: f.parents, trashed: f.trashed, md5Checksum: md5(f.text), size: '9', mimeType: /\.jpg$/.test(f.name) ? 'image/jpeg' : 'text/markdown' });
   const answer = (code, body, type = 'application/json') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)), getBlob: () => ({ getContentType: () => type, getBytes: () => Buffer.from(body) }) });
   const fetch = (url, o = {}) => {
     const u = new URL(url), id = u.pathname.split('/files/')[1];
@@ -195,6 +195,10 @@ test('pictures', async () => {
   assert.match(Buffer.from((await s.ask('image', { name: 'png.png' })).data, 'base64').toString(), /=s1200$/); // Drive would not make a JPEG of it
   assert.equal(images["Mom's pie.jpg"].type, 'image/jpeg');
   assert.equal(images['b.png'].missing, true);
+  const many = await s.ask('images', { small: true, names: ["Mom's pie.jpg", ...Array.from({ length: 30 }, (_, i) => i + '.png')] }); // too many for the address of one search
+  assert.equal(many.images["Mom's pie.jpg"].type, 'image/jpeg');
+  assert.equal(Object.values(many.images).filter((x) => x.missing).length, 30);
+  assert.match(Buffer.from((await s.ask('images', { small: true, names: ['a.png'] })).images['a.png'].data, 'base64').toString(), /=s480-rj$/);
 });
 
 test('a photo: saved under a free name, linked in the note, and shown before Drive has scaled it', async () => {
