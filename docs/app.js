@@ -8,6 +8,8 @@ import { tags } from './tags.js';
 import { ideas } from './ideas.js';
 import { suggest } from './suggest.js';
 import { roulette } from './roulette.js';
+import { fits } from './fits.js';
+import { value } from './value.js';
 import { peek } from './peek.js';
 import { check } from './check.js';
 import { switcher } from './switcher.js';
@@ -764,7 +766,8 @@ const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 const price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food }), goal = goals({ ...app, meal });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check({ ...app, missed }), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
+fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const fromLink = importing(app), photo = photos({ ...app, pictures });
 
@@ -774,9 +777,10 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
+const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, meal, redrawPlan: () => redrawPlan() });
-suggest({ ...app, meal, redrawPlan, nearby, picture }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool }); shop({ ...app, items: () => shopAll().items, fresh });
-roulette({ ...app, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: food.brief }) });
+suggest({ ...app, meal, redrawPlan, nearby, edges, missed, food, price, picture, left: (date) => goal.left(date) }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool }); shop({ ...app, items: () => shopAll().items, fresh });
+roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: food.brief }) });
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 person.guard();
 

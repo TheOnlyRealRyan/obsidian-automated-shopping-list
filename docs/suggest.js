@@ -1,84 +1,56 @@
 // Suggests dinners for the empty days, and moves a dinner to another day.
-import { PARTS, norm, readKitchen } from './vault.js';
-import { dayName, gone } from './dates.js';
-import { isFavourite } from './sidebar.js';
-import { covers, mainOf } from './have.js';
+import { norm, readKitchen } from './vault.js';
 import { DISH } from './match.js';
+import { readCooks } from './cooks.js';
+import { MATCHERS, readPeople, recent } from './people.js';
+import { iso } from './dates.js';
+import { OPTIONS, fillDays, isWeekday, rank, scorer, shortlist, thrift } from './weights.js';
 
-const DAY = 86400000;
-export const isWeekday = (day) => /^(mon|tue|wed|thu|fri)/.test(dayName(day));
+export { fillDays, isWeekday, rank, thrift };
+const GOALS = [25, 30, 35, 40, 45, 50, 55, 60], GOAL = 40; // grams of protein a serving, on average over the week
 
-// What makes a dinner cheap to add to the week: ingredients in the kitchen that no other planned dinner uses yet, and
-// ingredients another planned dinner needs too. The rarer an ingredient is among the recipes, the more it counts, so
-// celery says something and onion hardly does. Returns r -> { mine: [items], shared: [{ item, name }], worth }
-export function thrift({ recipes, names, row, kitchen = [] }) {
-  const uses = new Map(), byName = new Map(recipes.map((r) => [norm(r.name), r]));
-  for (const r of recipes) for (const i of mainOf(r)) uses.set(i, (uses.get(i) ?? 0) + 1);
-  const weight = (i) => (recipes.length > 1 ? 1 - Math.log(uses.get(i) ?? 1) / Math.log(recipes.length) : 0);
-  const others = names.flatMap((n, i) => (n && i !== row && byName.get(norm(n))) || []), needed = new Map();
-  for (const o of others) for (const i of mainOf(o)) if (!needed.has(i)) needed.set(i, o.name);
-  const spare = kitchen.filter((h) => ![...needed.keys()].some((i) => covers(h, i)));
-  const sum = (items) => items.reduce((n, i) => n + weight(i), 0), rare = (a, b) => weight(b) - weight(a);
-  return (r) => {
-    const items = mainOf(r), mine = items.filter((i) => spare.some((h) => covers(h, i))).sort(rare);
-    const both = items.filter((i) => needed.has(i) && needed.get(i) !== r.name).sort(rare);
-    return { mine, shared: both.map((item) => ({ item, name: needed.get(item) })), worth: Math.min(sum(mine) * 6, 15) + Math.min(sum(both) * 4, 10) };
-  };
-}
+export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, edges, missed, left, food, price, picture, meal }) {
+  let picks = [], off = new Set(), more = false, dice = new Map(), O = null, S = null; // every time it opens, all options are on and folded away. O and S: what it goes by, and the scorer, as of the last pick
+  const today = () => iso(new Date()), goal = () => { const n = keep.get('protein goal', GOAL); return GOALS.includes(n) ? n : GOAL; };
+  const days = () => plan().map((d) => (d.name ? d : { ...d, name: missed.of(d)?.name ?? '' })); // the plan forgets what was cooked, and that counts for variety
+  const names = () => days().map((d, i) => d.name || picks.find((p) => p.row === i)?.name || '');
 
-// The dinners that could go on one day, best first. `names` is what every day holds, suggestions included.
-export function rank({ recipes, days, names, row, season, also = [], now = Date.now(), luck = () => 0, kitchen = [] }) {
-  const saves = thrift({ recipes, names, row, kitchen });
-  const taken = new Set([...names.filter((n, i) => n && i !== row), ...also].map(norm)), byName = new Map(recipes.map((r) => [norm(r.name), r]));
-  const beside = [row - 1, row + 1].flatMap((i) => byName.get(norm(names[i]))?.types ?? []);
-  const near = [row - 2, row + 2].flatMap((i) => byName.get(norm(names[i]))?.types ?? []);
-  const score = (r) => {
-    const since = r.madeAt ? (now - r.madeAt) / DAY : 120; // not made yet counts as a while ago
-    let n = Math.min(since, 180) / 18;
-    if (since < 21) n -= 40;
-    if (r.season.length && !r.season.includes(season)) n -= 60;
-    if (r.types.some((t) => beside.includes(t))) n -= 14;
-    if (r.types.some((t) => near.includes(t))) n -= 3;
-    if (isWeekday(days[row].day)) n -= r.minutes === null ? 4 : r.minutes <= 35 ? 0 : r.minutes <= 60 ? 5 : 25;
-    if (isFavourite(r)) n += 3;
-    return n + saves(r).worth + luck() * 4;
-  };
-  return recipes.filter((r) => !taken.has(norm(r.name)) && !r.types.some((t) => PARTS.includes(t)) && r.ingredients.trim())
-    .map((r) => [score(r), r]).sort((a, b) => b[0] - a[0]).map(([, r]) => r);
-}
-
-const shortlist = (list) => list.slice(0, 12).map((r) => r.name);
-
-export function fillDays(o) { // [{ row, day, name, seen, among }] for each empty day. among: the best ones for it, the pick first
-  const names = o.days.map((d) => d.name), out = [];
-  const empty = names.flatMap((n, row) => (n || gone(o.days[row]) ? [] : [row])); // weekdays first, so that the weekend does not use up the quick ones
-  for (const row of empty.sort((a, b) => isWeekday(o.days[b].day) - isWeekday(o.days[a].day) || a - b)) {
-    const d = o.days[row];
-    const list = rank({ ...o, names, row }), r = list[0];
-    if (r) names[row] = r.name;
-    out.push({ row, day: d.day, name: r?.name ?? '', seen: r ? [r.name] : [], among: shortlist(list) });
+  // What the options have to go by. One without anything to go by is not shown
+  function options() {
+    const all = recipes(), view = store.view(), kitchen = readKitchen(view.kitchen), scores = new Map(), now = today(), open = person.me() ? left(now) : null;
+    for (const c of readCooks(view.history)) if (c.score !== null) { const s = scores.get(norm(c.name)) ?? { sum: 0, of: 0 }; scores.set(norm(c.name), { sum: s.sum + c.score, of: s.of + 1 }); }
+    const people = person.swipes() ? readPeople(view.people) : null, votes = people ? recent(people.votes, now) : [], matches = new Set(people ? recent(people.matches, now).map((m) => norm(m.name)) : []);
+    const swiped = new Map();
+    for (const v of votes) { const s = swiped.get(norm(v.name)) ?? { yes: [], no: [] }; s[v.yes ? 'yes' : 'no'].push(v.who); swiped.set(norm(v.name), s); }
+    return { recipes: all, days: days(), also: nearby(), edges: edges(), season: DEFAULTS.season, luck: (r) => { if (!dice.has(r.name)) dice.set(r.name, Math.random()); return dice.get(r.name); }, kitchen, off: [...off], goal: goal(),
+      macros: food.serving, cost: (r) => price.each(r)?.n ?? null, tonight: open && days().some((d) => d.date === now) ? { date: now, left: open } : null,
+      score: (r) => { const s = scores.get(norm(r.name)); return s ? { n: s.sum / s.of, of: s.of } : null; },
+      swiped: (r) => { const s = swiped.get(norm(r.name)), match = matches.has(norm(r.name)); return s || match ? { yes: [], no: [], ...s, match } : null; },
+      known: { tonight: !!open && days().some((d) => d.date === now && !d.name), scores: scores.size, swipes: swiped.size + matches.size, kitchen: kitchen.length, favourites: all.some((r) => r.liked) } };
   }
-  return out.sort((a, b) => a.row - b.row);
-}
-
-export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture, meal }) {
-  let picks = [];
-  const options = () => ({ recipes: recipes(), days: plan(), also: nearby(), season: DEFAULTS.season, luck: Math.random, kitchen: readKitchen(store.view().kitchen) });
-  const names = () => plan().map((d, i) => d.name || picks.find((p) => p.row === i)?.name || '');
+  const shown = (o) => OPTIONS.filter(([k]) => o.known[k] === undefined || o.known[k]);
   const head = (title) => `<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div>`;
   const dinners = (n) => (n === 1 ? '1 dinner' : n + ' dinners');
 
   const and = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list[0]);
   function why(r, p) { // what counted most for this one
-    const { mine, shared } = thrift({ ...options(), names: names(), row: p.row })(r);
-    if (mine.length) return 'Uses your ' + and(mine.slice(0, 2));
+    const all = names(), n = S.parts(r, p.row, all), { mine, shared } = S.saves(all, p.row)(r), say = [];
+    const add = (points, text) => { if (points > 0) say.push([points, text]); };
+    if (mine.length) add(n.kitchen, 'Uses your ' + and(mine.slice(0, 2)));
     if (shared.length) { // the day says it shorter than the name of its dinner
-      const other = names().findIndex((n) => norm(n) === norm(shared[0].name));
-      return `Shares ${shared[0].item} with ${other < 0 ? shared[0].name : fullDay(plan()[other].day) + '’s dinner'}`;
+      const other = all.findIndex((x) => norm(x) === norm(shared[0].name));
+      add(n.shared * 1.5, `Shares ${shared[0].item} with ${other < 0 ? shared[0].name : fullDay(plan()[other].day).split(' ')[0] + '’s dinner'}`);
     }
-    if (isFavourite(r)) return 'One of your favourites';
-    if (isWeekday(p.day) && r.minutes !== null && r.minutes <= 35) return 'Quick for a weekday';
-    return made(r);
+    add(n.favourites, 'One of your favourites');
+    if (n.tonight > 10) add(n.tonight, 'Fits what is left of your macros today');
+    const s = O.swiped(r), score = O.score(r);
+    if (s) add(n.swipes, s.match || s.yes.length === MATCHERS.length ? 'You both swiped yes' : s.yes[0] === person.me() ? 'You swiped yes' : `${s.yes[0]} swiped yes`);
+    if (score) add(n.scores * 2, `Scored ${Math.round(score.n * 10) / 10} of 5`);
+    const v = food.serving(r);
+    if (v?.protein >= O.goal) add(n.protein, `High protein, ${v.own ? '' : '~'}${Math.round(v.protein)} g a serving`);
+    if (r.minutes !== null && r.minutes <= 35) add(n.quick, 'Quick for a weekday');
+    if (n.cost > 3.5) add(n.cost, 'Costs little');
+    return say.sort((a, b) => b[0] - a[0])[0]?.[1] ?? made(r);
   }
 
   const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4M4 4v4h4M4 13a8 8 0 0 0 14.3 4M20 20v-4h-4"/></svg>', DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -100,6 +72,8 @@ export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, t
   function drawFoot() {
     const b = $('#sheet [data-act=offer-take]'), n = picks.filter((p) => p.name).length;
     if (!b) return;
+    const mean = off.has('protein') ? null : S.average(names()), say = mean === null || spins.size ? '' : `About ${Math.round(mean)} g protein a dinner, goal ${goal()} g`, p = $('#sheet [data-mean]');
+    if (p.textContent !== say) p.textContent = say;
     b.disabled = !n || spins.size > 0;
     b.textContent = spins.size > 1 || (spins.size && picks.length === 1) ? 'Picking' : n ? 'Plan ' + dinners(n) : 'Nothing to plan';
   }
@@ -128,25 +102,52 @@ export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, t
     spins.set(i, end); turn.finished.then(end, () => {});
   }
 
+  // ---------- the options: all of them count, and any can be left out ----------
+
+  function drawOptions() {
+    const list = shown(O), n = list.filter(([k]) => off.has(k)).length, b = $('#sheet [data-act=offer-more]');
+    b.classList.toggle('on', more); b.setAttribute('aria-expanded', more);
+    $('span', b).textContent = n ? `Options, ${n} off` : 'Options';
+    $('#sheet [data-options]').innerHTML = !more ? '' : `<p class="muted">Everything that is on makes a dinner more likely. Tap one to leave it out.</p><div class="row" role="group" aria-label="What counts">${list.map(([k, label]) => `<button type="button" class="chip" data-act="offer-option" data-k="${k}" aria-pressed="${!off.has(k)}">${label}</button>`).join('')}</div>
+      ${off.has('protein') ? '' : `<label class="aim"><span>Protein a dinner, on average</span><select class="field" data-aim>${GOALS.map((g) => `<option value="${g}"${g === goal() ? ' selected' : ''}>${g} g</option>`).join('')}</select></label>`}`;
+  }
+  // Picks again for the days nobody touched. Without `fresh` luck stays the same, so what changes is due to the option
+  function pick(fresh) {
+    finish(); if (fresh) dice = new Map();
+    const hold = picks.filter((p) => p.held), before = new Map(picks.map((p) => [p.row, p.name]));
+    O = options(); S = scorer(O); picks = [...hold, ...fillDays({ ...O, keep: hold }, S)].sort((a, b) => a.row - b.row);
+    return picks.flatMap((p, i) => (p.held || (!fresh && before.get(p.row) === p.name) ? [] : [i]));
+  }
+  function again(fresh) {
+    const list = pick(fresh);
+    picks.forEach((_, i) => drawRow(i)); list.forEach((i, k) => run(i, 500 + k * 120)); drawFoot();
+  }
+  acts['offer-more'] = () => { more = !more; drawOptions(); };
+  acts['offer-option'] = (b) => { const { k } = b.dataset; if (!off.delete(k)) off.add(k); drawOptions(); $(`#sheet [data-k=${k}]`).focus({ preventScroll: true }); again(false); };
+  acts['offer-again'] = () => again(true);
+  document.addEventListener('change', (e) => { if (e.target.dataset.aim === undefined) return; keep.set('protein goal', Number(e.target.value)); again(false); });
+
   acts.offer = () => {
-    finish(); picks = fillDays(options());
+    finish(); picks = []; off = new Set(); more = false; pick(true);
     const none = plan().length ? 'Every day has a dinner already.' : 'There is no plan to fill.';
     if (!picks.length) return sheet(`${head('Auto suggest')}<div class="in"><p>${none}</p></div>`);
-    sheet(`${head('Auto suggest')}<div class="in auto"><ul class="list">${picks.map((_, i) => `<li data-pick="${i}"></li>`).join('')}</ul><div class="foot"><button class="btn main" data-act="offer-take"></button></div></div>`, '', finish);
+    sheet(`${head('Auto suggest')}<div class="in auto"><div class="row tune"><button type="button" class="btn" data-act="offer-more" aria-expanded="false"><span>Options</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></button><button type="button" class="btn" data-act="offer-again">Suggest again</button></div><div class="drawer" data-options></div>
+      <ul class="list">${picks.map((_, i) => `<li data-pick="${i}"></li>`).join('')}</ul><div class="foot"><p class="muted" data-mean role="status"></p><button class="btn main" data-act="offer-take"></button></div></div>`, '', finish);
+    drawOptions();
     picks.forEach((_, i) => drawRow(i));
     picks.forEach((_, i) => run(i, 750 + i * 260)); // one day after the other
     drawFoot();
-    $('#sheet .auto').addEventListener('click', (e) => { if (!e.target.closest('button')) finish(); }); // a tap skips it
+    $('#sheet .auto').addEventListener('click', (e) => { if (!e.target.closest('button, label, .drawer')) finish(); }); // a tap skips it
   };
   acts['offer-swap'] = (b) => {
-    const i = Number(b.dataset.i), p = picks[i], list = rank({ ...options(), names: names(), row: p.row });
+    const i = Number(b.dataset.i), p = picks[i], list = rank({ ...O, names: names(), row: p.row }, S);
     let next = list.find((r) => !p.seen.includes(r.name));
     if (!next) { p.seen = [p.name]; next = list.find((r) => r.name !== p.name); } // been through them all, so start again
-    if (next) { p.name = next.name; p.seen.push(next.name); p.among = shortlist(list); }
+    if (next) { p.held = true; p.name = next.name; p.seen.push(next.name); p.among = shortlist(list); }
     spins.get(i)?.(); drawRow(i); run(i, 600); drawFoot();
     $('[data-act=offer-swap]', rowOf(i))?.focus({ preventScroll: true });
   };
-  acts['offer-drop'] = (b) => { const i = Number(b.dataset.i); picks[i].name = ''; drawRow(i); $('[data-act=offer-swap]', rowOf(i))?.focus({ preventScroll: true }); };
+  acts['offer-drop'] = (b) => { const i = Number(b.dataset.i); picks[i].name = ''; picks[i].held = true; drawRow(i); $('[data-act=offer-swap]', rowOf(i))?.focus({ preventScroll: true }); };
   acts['offer-take'] = () => {
     const days = plan(), take = picks.filter((p) => p.name && days[p.row]?.day === p.day && !days[p.row].name);
     const op = (p, from, to) => ({ doc: 'plan', do: 'plan', row: p.row, day: p.day, from, to, link: true });

@@ -3,6 +3,7 @@ import { PARTS, norm } from './vault.js';
 import { player } from './sounds.js';
 import { confetti } from './confetti.js';
 import { gone } from './dates.js';
+import { mainOf } from './have.js';
 
 export const SLICES = 10;
 const SPEED = 0.56, RAMP = 350; // degrees a millisecond at its fastest, the same for every spin, and how long it takes to get there
@@ -11,8 +12,24 @@ const SPEED = 0.56, RAMP = 350; // degrees a millisecond at its fastest, the sam
 export function deal({ recipes, names, season, luck = Math.random }) {
   const taken = new Set(names.filter(Boolean).map(norm));
   const pool = recipes.filter((r) => r.season.includes(season) && !r.types.some((t) => PARTS.includes(t)) && r.ingredients.trim() && !taken.has(norm(r.name)));
+  return shuffle(pool, luck);
+}
+function shuffle(pool, luck = Math.random) {
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(luck() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   return pool;
+}
+
+// The wheels: the dinners that suit one best, in a random order. `value` says how much a dinner suits it, null when that is not known.
+// It takes the best two in five, and at least six, so a wheel can have fewer slices than the ordinary one
+const HEARTY = /stew|\bpies?\b|mash|curry|roast|pasta|spaghetti|lasagn|gnocchi|nachos|burger|\bsubs?\b|stroganoff|schnitzel|bourguignon|bolog|bolag|butter chicken|noodle soup|sunday|fried|mac\b/, RICH = /cream|cheese|cheddar|mozzarella|butter\b|bacon|potato|pasta|spaghetti|\bbuns?\b|gravy|chips/;
+export function comfort(r, v) { // your own tag "comfort" or "comfort-food" settles it
+  if (r.tags.some((t) => /^comfort/.test(norm(t)))) return 10;
+  return (HEARTY.test(norm(r.name)) ? 3 : 0) + Math.min(3, mainOf(r).filter((i) => RICH.test(i) && !/coconut|peanut/.test(i)).length) + (v ? Math.min(v.kcal, 1000) / 500 : 0);
+}
+export const MODES = { '': ['All', null], protein: ['High protein', (r, v) => v?.protein ?? null], light: ['Light', (r, v) => (v?.kcal && v.kcal <= 650 ? -v.kcal : null)], comfort: ['Comfort', comfort] };
+export function suits(pool, mode, macros, luck = Math.random) {
+  const value = MODES[mode][1], list = value ? pool.map((r) => [value(r, macros(r)), r]).filter(([n]) => n !== null).sort((a, b) => b[0] - a[0]).map(([, r]) => r) : pool;
+  return value ? shuffle(list.slice(0, Math.max(6, Math.ceil(list.length * .4))), luck) : list;
 }
 
 // How far the wheel has to stand turned, in degrees, for slice i of n to be under the pointer at the top.
@@ -43,8 +60,8 @@ function flicks(beats, length) {
   return [...out, { transform: 'rotate(0deg)', offset: 1 }];
 }
 
-export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture, card }) {
-  let g = null; // { row, list, spare, angle, hit, veto, spinning }
+export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture, card, food }) {
+  let g = null; // { mode, pool, row, list, spare, angle, hit, veto, spinning }
   const sound = player(), loud = () => keep.get('roulette sound', true);
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const point = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`; };
@@ -72,6 +89,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     const el = $('#sheet [data-roulette]');
     if (!el) return;
     if (all) { $('.wheel', el).innerHTML = wheel(); photos(); }
+    for (const b of el.querySelectorAll('[data-act=roulette-mode]')) { b.setAttribute('aria-pressed', b.dataset.v === g.mode); if (g.spinning) b.disabled = true; } // from the first spin on the wheel stays, or it would be a second veto
     $('.wheel', el).classList.toggle('turning', g.spinning);
     $('.outcome', el).innerHTML = says(); $('.turns', el).innerHTML = buttons();
   };
@@ -86,11 +104,17 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     const days = plan(), pool = deal({ recipes: recipes(), names: [...days.map((d) => d.name), ...nearby()], season: DEFAULTS.season });
     const head = '<div class="shut"><h2>Dinner roulette</h2><button class="btn" data-act="close">Close</button></div>';
     if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan. <a href="#/analytics/check">Check which recipes have no season</a></p></div>`);
-    const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
+    const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), mode: '', pool, list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
     sheet(`${head}<div class="in roulette" data-roulette><div class="who"><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label><button type="button" class="chip" data-act="roulette-sound" aria-pressed="${loud()}">Sound</button></div>
+      <div class="seg" role="group" aria-label="Kind of wheel">${Object.entries(MODES).map(([k, [label]]) => `<button type="button" data-act="roulette-mode" data-v="${k}" aria-pressed="${!k}"${suits(pool, k, food.serving).length ? '' : ' disabled'}>${label}</button>`).join('')}</div>
       <div class="wheel">${wheel()}</div><div class="burst" aria-hidden="true"></div><div class="outcome" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) { g = null; sound.hush(); } });
     photos();
     if (loud()) setTimeout(sound.wake, 50); // ready before the first spin
+  };
+  acts['roulette-mode'] = (b) => {
+    const list = suits(g.pool, b.dataset.v, food.serving);
+    Object.assign(g, { mode: b.dataset.v, list: list.slice(0, SLICES), spare: list.slice(SLICES), angle: 0 });
+    draw(true);
   };
   acts['roulette-deal'] = () => { // the next ten; the ones shown go to the back of the queue
     const queue = [...g.spare, ...g.list];

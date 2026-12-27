@@ -63,6 +63,7 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
     const own = ownCost(textOf(r)), n = own ?? guess(r).total;
     return n ? { n: (own ?? round(n)) * r.scale, own: own !== null } : null;
   }
+  const each = (r) => { const c = of(r), n = people(r.servings); return c && n ? { n: c.n / (n * r.scale), own: c.own } : null; }; // for one serving
   const say = (c) => (c.own ? '' : '~') + rand(c.n);
   const short = (r) => { const c = r && of(r); return c ? say(c) : ''; };
 
@@ -99,5 +100,5 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
 
   // A recipe added or changed here takes its estimate along to the note, unless a cost was typed there
   const keepNote = (name) => { const r = recipe(name), now = r && noteCost(r.ingredients); if (now && ownCost(textOf(r)) === null && getProp(textOf(r), 'cost') !== now) store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: now }); };
-  return { of, rand, line, short, keepNote };
+  return { of, each, rand, line, short, keepNote };
 }
