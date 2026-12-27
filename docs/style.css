@@ -202,13 +202,19 @@ dialog#drawer { width: min(320px, 88vw); height: 100dvh; max-height: none; margi
 .gap a { color: var(--text); font-weight: 600; text-decoration: none; } @media (hover: hover) { .gap a:hover { color: var(--accent); } }
 .gap small { display: block; font-size: .875rem; color: var(--muted); line-height: 1.35; }
 @media (max-width: 560px) { .gap .row { grid-column: 2 / -1; } }
-.roulette { display: grid; gap: 14px; justify-items: center; text-align: center; }
-.roulette label { display: grid; gap: 4px; justify-self: stretch; text-align: left; } .roulette select.field { width: 100%; }
-.wheel { width: min(400px, 100%, 52dvh); overflow: hidden; } .wheel svg { display: block; width: 100%; }
+.roulette { position: relative; display: grid; gap: 14px; justify-items: center; text-align: center; }
+.roulette label { display: grid; gap: 4px; text-align: left; } .roulette .who { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; justify-self: stretch; } .who .chip { min-height: 40px; } .roulette select.field { width: 100%; }
+.wheel { width: min(400px, 100%, 48dvh); overflow: hidden; } .wheel svg { display: block; width: 100%; }
 .wheel path, .wheel circle { stroke: var(--page); stroke-width: 1; } .wheel text { font-size: 8.4px; font-weight: 550; fill: var(--text); }
 .wheel .hub { fill: var(--page); } .wheel .pointer { fill: var(--accent); stroke-width: 2; }
-.roulette .says { min-height: 54px; align-content: center; } .roulette h3 { font-size: 1.2rem; } .roulette .turns { justify-content: center; min-height: 44px; }
-@media (prefers-reduced-motion: no-preference) { .spin { transition: transform 4.2s cubic-bezier(.12, .7, .1, 1); } }
+.roulette .says { min-height: 54px; align-content: center; margin: 0; padding: 0; } .roulette h3 { font-size: 1.2rem; } .roulette .turns { justify-content: center; min-height: 44px; }
+.wheel .peg { fill: var(--muted); stroke: none; } .pointer { transform-origin: 0 -110px; }
+.landed .slice:not(.won) { opacity: .38; } .slice.won path, .slice.won > circle { stroke: var(--accent); stroke-width: 2; } .slice.won text { font-weight: 700; }
+.burst { position: absolute; inset: 0; overflow: hidden; pointer-events: none; } .burst i { position: absolute; left: calc(50% - 4px); top: 100px; width: 8px; height: 8px; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .pointer { transition: transform .05s linear; } .slice { transition: opacity .35s; } .slice.won { animation: won .7s cubic-bezier(.2, .9, .3, 1) both; }
+  @keyframes won { 0% { transform: scale(1); } 35% { transform: scale(1.08); } 60% { transform: scale(1.02); } 80%, 100% { transform: scale(1.045); } }
+}
 dialog.jump { overflow: hidden; } dialog.jump[open] { display: flex; flex-direction: column; }
 .ask { flex: none; display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
 .jumps { flex: 1; overflow: auto; list-style: none; padding: 6px; }

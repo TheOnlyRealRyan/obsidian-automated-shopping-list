@@ -1,8 +1,10 @@
 // Dinner roulette: a wheel of dinners in season decides for one day. There is one veto, and then the wheel's word is final.
 import { PARTS, norm } from './vault.js';
+import { player } from './sounds.js';
 import { gone } from './dates.js';
 
 export const SLICES = 10;
+const SPIN = 5200; // how long it turns, in milliseconds
 
 // Dinners in season that are not on the plan yet, in a random order
 export function deal({ recipes, names, season, luck = Math.random }) {
@@ -19,19 +21,24 @@ export function turnTo(now, i, n, off = 0) {
   return from + ((((want - from) % 360) + 360) % 360);
 }
 
-export function roulette({ $, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby }) {
+// The pegs on the rim: one on every border between slices, and more in between on a wheel with few slices
+export const pegs = (n) => n * Math.ceil(9 / n);
+export const passed = (from, to, step) => Math.floor(to / step) > Math.floor(from / step); // did a peg go past the flap?
+
+export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby }) {
   let g = null; // { row, list, spare, angle, hit, veto, spinning }
+  const sound = player(), loud = () => keep.get('roulette sound', true);
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const point = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`; };
   const short = (s) => (s.length > 19 ? s.slice(0, 18).trimEnd() + '…' : s);
 
   function wheel() {
     const n = g.list.length, size = 360 / n;
-    return `<svg viewBox="-104 -112 208 216" aria-hidden="true"><g class="spin" style="transform:rotate(${g.angle}deg)">${g.list.map((r, i) => {
+    return `<svg viewBox="-108 -114 216 222" aria-hidden="true"><g class="spin" style="transform:rotate(${g.angle}deg)">${g.list.map((r, i) => {
       const mid = (i + 0.5) * size, fill = `fill:color-mix(in srgb, var(--${r.types[0] ?? 'none'}) 34%, var(--page))`;
       const shape = n === 1 ? `<circle r="100" style="${fill}"/>` : `<path d="M0 0L${point(i * size, 100)}A100 100 0 ${size > 180 ? 1 : 0} 1 ${point((i + 1) * size, 100)}Z" style="${fill}"/>`;
-      return `${shape}<text transform="rotate(${mid - 90})" x="95" text-anchor="end" dominant-baseline="central">${esc(short(r.name))}</text>`;
-    }).join('')}<circle r="9" class="hub"/></g><path class="pointer" d="M-8 -110H8L0 -92Z"/></svg>`;
+      return `<g class="slice">${shape}<text transform="rotate(${mid - 90})" x="95" text-anchor="end" dominant-baseline="central">${esc(short(r.name))}</text></g>`;
+    }).join('')}${Array.from({ length: pegs(n) }, (_, i) => `<circle class="peg" r="1.7" transform="translate(${point(i * 360 / pegs(n), 97)})"/>`).join('')}<circle r="9" class="hub"/></g><path class="pointer" d="M-8 -110H8L0 -92Z"/></svg>`;
   }
 
   function says() {
@@ -55,8 +62,8 @@ export function roulette({ $, esc, plan, planDay, recipes, recipe, time, made, f
     const head = '<div class="shut"><h2>Dinner roulette</h2><button class="btn" data-act="close">Close</button></div>';
     if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan. <a href="#/analytics/check">Check which recipes have no season</a></p></div>`);
     const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
-    sheet(`${head}<div class="in roulette" data-roulette><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label>
-      <div class="wheel">${wheel()}</div><div class="says" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) g = null; });
+    sheet(`${head}<div class="in roulette" data-roulette><div class="who"><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label><button type="button" class="chip" data-act="roulette-sound" aria-pressed="${loud()}">Sound</button></div>
+      <div class="wheel">${wheel()}</div><div class="burst" aria-hidden="true"></div><div class="says" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) g = null; });
   };
   acts['roulette-deal'] = () => { // the next ten; the ones shown go to the back of the queue
     const queue = [...g.spare, ...g.list];
@@ -64,7 +71,7 @@ export function roulette({ $, esc, plan, planDay, recipes, recipe, time, made, f
     draw(true); $('[data-act=roulette-deal]')?.focus();
   };
   acts['roulette-spin'] = () => {
-    const mine = g, i = Math.floor(Math.random() * g.list.length), el = $('#sheet .spin');
+    const mine = g, i = Math.floor(Math.random() * g.list.length), el = $('#sheet .spin'), from = g.angle;
     g.angle = turnTo(g.angle, i, g.list.length, Math.random() - 0.5); g.spinning = true;
     draw();
     let timer = 0, done = false;
@@ -72,13 +79,51 @@ export function roulette({ $, esc, plan, planDay, recipes, recipe, time, made, f
       clearTimeout(timer);
       if (done || g !== mine) return; // stopped already, or closed
       done = true;
+      el.style.transform = `rotate(${g.angle}deg)`;
       g.spinning = false; g.hit = g.list[i];
-      draw(); $('#sheet [data-act=roulette-take]')?.focus({ preventScroll: true });
+      draw(); land(el, i); $('#sheet [data-act=roulette-take]')?.focus({ preventScroll: true });
     };
-    el.style.transform = `rotate(${g.angle}deg)`;
+    if (loud()) sound.wake();
     if (still()) return stop();
-    el.addEventListener('transitionend', stop, { once: true });
-    timer = setTimeout(stop, 4600); // in case the browser skipped the turning, as in a tab in the background
+    const end = g.angle, peg = 360 / pegs(g.list.length), flap = $('#sheet .pointer');
+    let start = null, at = from, last = 0, bend = 0;
+    const turn = (now) => {
+      if (done || g !== mine) return;
+      start ??= now;
+      const t = Math.min(1, (now - start) / SPIN), next = from + (end - from) * (1 - (1 - t) ** 3.4), speed = (1 - t) ** 2.4;
+      if (passed(at, next, peg) && now - last > 30) { last = now; bend = 14 + 10 * (1 - speed); if (loud()) sound.click(speed); }
+      bend *= 0.86; at = next;
+      el.style.transform = `rotate(${at}deg)`; flap.style.transform = `rotate(${-bend}deg)`; // each peg pushes the flap aside
+      if (t < 1) requestAnimationFrame(turn); else { flap.style.transform = ''; stop(); }
+    };
+    requestAnimationFrame(turn);
+    timer = setTimeout(stop, SPIN + 1500); // in case the browser skips the turning, as in a tab in the background
+  };
+
+  // The slice that won lifts out of the wheel, its colours burst from the flap, and the name springs up
+  function land(el, i) {
+    if (loud()) sound.landing();
+    const slice = el.children[i];
+    el.append(slice); // drawn last, so it lies over its neighbours
+    el.classList.add('landed'); slice.classList.add('won');
+    if (still()) return;
+    $('#sheet .says').firstElementChild?.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .55 }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
+    const box = $('#sheet .burst'), wide = box.clientWidth, colours = ['accent', ...g.list.flatMap((r) => r.types)];
+    for (let n = 0; n < 34; n++) {
+      const bit = document.createElement('i'), way = (Math.random() - 0.5) * Math.PI * 1.25, far = wide * (0.18 + Math.random() * 0.34);
+      const x = Math.sin(way) * far, y = -Math.cos(way) * far * 0.45;
+      bit.style.background = `var(--${colours[n % colours.length]})`; if (n % 3) bit.style.borderRadius = '2px';
+      box.append(bit);
+      bit.animate([
+        { transform: 'translate(0, 0) scale(.4)', opacity: 1 },
+        { transform: `translate(${x * 0.8}px, ${y}px) rotate(${way * 200}deg)`, opacity: 1, offset: 0.35, easing: 'ease-in' },
+        { transform: `translate(${x}px, ${wide * (0.3 + Math.random() * 0.4)}px) rotate(${way * 600}deg)`, opacity: 0 },
+      ], { duration: 1100 + Math.random() * 700, easing: 'cubic-bezier(.1, .8, .3, 1)' }).onfinish = () => bit.remove();
+    }
+  }
+  acts['roulette-sound'] = (b) => {
+    keep.set('roulette sound', !loud()); b.setAttribute('aria-pressed', loud());
+    if (loud()) { sound.wake(); setTimeout(() => sound.click(0), 60); }
   };
   acts['roulette-veto'] = () => {
     g.list = g.list.filter((r) => r !== g.hit); g.hit = null; g.veto = false; g.angle = 0;

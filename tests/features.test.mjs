@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
 import { fillDays, isWeekday, rank, thrift } from '../docs/suggest.js';
-import { deal, turnTo } from '../docs/roulette.js';
+import { deal, passed, pegs, turnTo } from '../docs/roulette.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
 import { cookedDates, planText } from '../docs/week.js';
@@ -127,4 +127,10 @@ test('the recipe check names what is missing', () => {
   assert.deepEqual(gapsOf(R('B', { ...full, season: [], types: ['spice'] })), []);
   assert.deepEqual(gapsOf(R('C', { time: 'a while' })), ['season', 'time', 'servings', 'ingredients']);
   assert.deepEqual(unhealthy([R('Cake', { types: ['dessert'] }), R('A', full), R('One', { ...full, servings: '' }), R('Two', { ...full, servings: '', minutes: null })]).map((x) => x.r.name), ['Two', 'One', 'Cake']);
+});
+
+test('the wheel clicks once for each peg', () => {
+  assert.deepEqual([1, 2, 4, 9, 10].map(pegs), [9, 10, 12, 9, 10]);
+  let clicks = 0; for (let a = 0; a < 720; a += 0.5) clicks += passed(a, a + 0.5, 36);
+  assert.equal(clicks, 20);
 });
