@@ -86,9 +86,9 @@ export class Store {
   get held() { return this.s.ops.filter((op) => held(this.s, op)).length; }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, macros }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', macros: '' };
     for (const f of Object.values(this.s.files)) {
       if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
       else v[f.kind] = f.text;

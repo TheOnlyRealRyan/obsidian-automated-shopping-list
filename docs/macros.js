@@ -1,0 +1,89 @@
+// Shows a recipe's macros per serving, worked out from its ingredients and the vault's note "Ingredient Macros".
+// The sums are the vault's own (Dev/Scripts/recipe-lib/macros.js), so Obsidian and the site agree.
+// Figures typed in a recipe note, with "macros" set to anything but "estimated ...", win over the estimate.
+import { MACRO_LIST } from './macro-list.js';
+import { lib, macros as M } from './vault-scripts.js';
+import { getProp, norm } from './vault.js';
+
+const one = (text) => (key) => [getProp(text, key)].flat()[0];
+const linesOf = (ingredients) => ingredients.split('\n').filter((l) => l.trim() && !/^#/.test(l));
+
+export const listFrom = (note) => { const own = M.parseList(note); return own.size ? own : M.parseList(MACRO_LIST); };
+export const sumOf = (r, list) => M.calculate(linesOf(r.ingredients), list, lib);
+
+export function macrosOf(r, text, list) { // { sum, now: the estimate, own: typed figures, v: what counts, per } for one recipe
+  const sum = sumOf(r, list), now = M.estimate(sum, r.servings), note = M.stored(one(text));
+  const own = note?.own ? note : null, v = own ?? now;
+  return { sum, now, own, v, per: own ? own.per : now ? M.yieldOf(r.servings).per : null, stale: !!now && !own && !M.same(note, now) };
+}
+
+const FIELDS = [...M.KEYS, 'macros'];
+export const noteOps = (doc, values) => FIELDS.map((key) => ({ doc, do: 'prop', key, value: values ? String(values[key] ?? '') : null }));
+
+export function macros({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, acts, forms, sheet, toast }) {
+  let list = null, from = null, known = new Map();
+  const of = (r) => {
+    const note = store.view().macros ?? '';
+    if (!list || note !== from) { list = listFrom(note); from = note; known = new Map(); }
+    const text = store.view().recipes.get(norm(r.name))?.text ?? '';
+    if (known.size > 300) known.clear();
+    if (!known.has(text)) known.set(text, macrosOf(r, text, list));
+    return known.get(text);
+  };
+  const mark = (m) => (m.own ? '' : '~');
+
+  function line(r) { // on the recipe page
+    const m = of(r);
+    if (!m.v) return m.sum.items.length ? `<button class="link" data-act="macros" data-name="${esc(r.name)}">Add servings to see them</button>` : '';
+    return `<button class="link" data-act="macros" data-name="${esc(r.name)}">${mark(m)}${esc(M.text(m.v))}${m.per === 'piece' ? ' each' : ' a serving'}</button>`;
+  }
+  const short = (r) => { const m = r && of(r); return m?.v ? `${mark(m)}${Math.round(m.v.kcal)} kcal${m.per === 'piece' ? ' each' : ''}` : ''; };
+
+  const brief = (r) => { const m = of(r); return m.v ? `${mark(m)}${Math.round(m.v.kcal)} kcal, ${Math.round(m.v.protein ?? 0)} g protein${m.per === 'piece' ? ' each' : ''}` : ''; };
+
+  function week() { // under the plan
+    const all = plan().filter((d) => d.name).map((d) => recipe(d.name)).filter(Boolean).map(of).filter((m) => m.v && m.per === 'serving');
+    if (!all.length) return '';
+    const mean = (k) => all.reduce((n, m) => n + (m.v[k] ?? 0), 0) / all.length;
+    return `About <b>${Math.round(mean('kcal') / 10) * 10} kcal</b> and ${Math.round(mean('protein'))} g protein a serving on average`;
+  }
+
+  // For the order of a list: a figure per piece says nothing about a plate of food, so those come last
+  const value = (r, key) => { const m = of(r); return m.v && m.per === 'serving' ? m.v[key] ?? null : null; };
+  const order = (key, down) => (a, b) => { const x = value(a, key), y = value(b, key); return x === null || y === null ? (x === null) - (y === null) : down ? y - x : x - y; };
+  const sorts = { protein: order('protein', true), light: order('kcal', false) };
+
+  acts.macros = (b) => {
+    const r = recipe(b.dataset.name), m = of(r), y = M.yieldOf(r.servings), n = y?.n ?? 1;
+    const per = M.divide(m.sum.total, n), big = m.sum.items.filter((i) => i.kcal / n >= 5), small = m.sum.items.filter((i) => i.kcal / n < 5);
+    const row = (name, v, muted) => `<tr><td${muted ? ' class="muted"' : ''}>${esc(name)}</td>${M.KEYS.map((k) => `<td>${Math.round(v[k])}</td>`).join('')}</tr>`;
+    const add = (items) => Object.fromEntries(M.KEYS.map((k) => [k, items.reduce((s, i) => s + i[k], 0) / n]));
+    const what = y ? (y.per === 'piece' ? 'one piece' : 'one serving') : 'the whole recipe';
+    const old = stale();
+    sheet(`<div class="shut"><h2>Macros of ${esc(r.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in">
+      <p class="muted">${m.own ? `You set ${esc(M.text(m.own))}. The estimate for ${what} is below.` : `Estimated for ${what}${y ? ` of ${y.n}` : '. Fill in the servings to see them per serving'}.`} It counts every ingredient in full, also a marinade or fat that stays in the pan.</p>
+      <div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Ingredient</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${big.map((i) => row(cap(i.name), M.divide(i, n))).join('')}${small.length ? row(`${small.length} small ${small.length === 1 ? 'item' : 'items'}`, add(small), true) : ''}</tbody><tfoot><tr><th scope="row">Total</th>${M.KEYS.map((k) => `<td>${M.round(per)[k]}</td>`).join('')}</tr></tfoot></table></div>
+      ${m.sum.unknown.length ? `<p class="muted">Not counted: ${esc(m.sum.unknown.join(', '))}. Add a row for ${m.sum.unknown.length === 1 ? 'it' : 'each'} to the note Ingredient Macros in Obsidian.</p>` : ''}
+      <form data-form="macros" data-name="${esc(r.name)}" novalidate><p>Your own figures, for one serving</p><div class="four">${M.KEYS.map((k) => `<label><span>${k === 'kcal' ? k : cap(k) + ', g'}</span><input class="field" name="${k}" inputmode="decimal" autocomplete="off" value="${m.own?.[k] ?? ''}" placeholder="${m.now?.[k] ?? ''}"></label>`).join('')}</div><small class="muted">Used in place of the estimate. Empty them all to go back to the estimate.</small><p class="problem" role="alert"></p><div><button class="btn">Save</button></div></form>
+      ${old.length ? `<section class="fill"><p class="muted">${old.length === 1 ? '1 recipe note does' : old.length + ' recipe notes do'} not have the latest estimate, which is what the planner in Obsidian shows.</p><button class="btn" data-act="macro-notes">Add estimates to the notes</button></section>` : ''}</div>`);
+  };
+  forms.macros = (f, d, wrong) => {
+    const r = recipe(f.dataset.name), typed = Object.fromEntries(M.KEYS.map((k) => [k, String(d.get(k)).trim().replace(',', '.')]));
+    const any = Object.values(typed).some(Boolean);
+    if (any && (!typed.kcal || Object.values(typed).some((v) => v && !/^\d+(\.\d+)?$/.test(v)))) return wrong('Type numbers only, and at least the kcal.');
+    store.add(...noteOps(recipeDoc(r.name), any ? { ...typed, macros: 'own' } : of(r).now));
+    $('#sheet').close();
+    toast(any ? 'Macros saved.' : 'Back to the estimate.');
+  };
+
+  // Every note without the estimate it should hold now. Typed figures are never touched
+  const stale = () => recipes().map((r) => [r, of(r)]).filter(([, m]) => m.stale);
+  acts['macro-notes'] = () => {
+    const put = stale();
+    store.add(...put.flatMap(([r, m]) => noteOps(recipeDoc(r.name), m.now)));
+    $('#sheet').close();
+    toast(`Estimates added to ${put.length === 1 ? '1 note' : put.length + ' notes'}. Saving takes a minute or two.`, null, 8000);
+  };
+  const keepNote = (name) => { const r = recipe(name), m = r && of(r); if (m?.stale) store.add(...noteOps(recipeDoc(r.name), m.now)); }; // a recipe added or changed here
+  return { line, short, brief, week, sorts, keepNote };
+}

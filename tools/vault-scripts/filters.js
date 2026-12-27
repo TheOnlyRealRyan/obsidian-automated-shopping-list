@@ -37,6 +37,8 @@ const TIMES = [
 const ALL = "all";
 const A_TO_Z = "name";
 const OLDEST = "oldest";
+const PROTEIN = "protein";
+const LIGHT = "light";
 
 const byTag = (list) => list.map((x) => ({ value: cleanTag(x.tag), label: x.label }));
 
@@ -52,7 +54,7 @@ const FIELDS = [
   {
     key: "sort",
     name: "Sort",
-    choices: [{ value: A_TO_Z, label: "A to Z" }, { value: OLDEST, label: "Not had lately" }],
+    choices: [{ value: A_TO_Z, label: "A to Z" }, { value: OLDEST, label: "Not had lately" }, { value: PROTEIN, label: "Most protein" }, { value: LIGHT, label: "Fewest kcal" }],
   },
 ];
 
@@ -117,6 +119,21 @@ function facets(app, file) {
   return { tags: new Set(words.map(cleanTag).filter(Boolean)), minutes: minutes(fm?.["cook time"]) };
 }
 
+// The macros in a recipe's frontmatter (written by the recipe page and the Dinners site): { kcal, protein, each }
+// or null. each is true when they are for one piece, as for "Makes 20 balls", and not for a plate.
+function macrosOf(app, file) {
+  const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+  const value = (k) => (fm?.[k] === null || fm?.[k] === undefined || fm[k] === "" || !Number.isFinite(Number(fm[k])) ? null : Number(fm[k]));
+  const kcal = value("kcal");
+  return kcal === null ? null : { kcal, protein: value("protein"), each: /\bpiece\b/i.test(String(fm.macros ?? "")) };
+}
+
+function macrosText(app, file) {
+  const m = macrosOf(app, file);
+  if (!m) return "";
+  return Math.round(m.kcal) + " kcal" + (m.protein === null ? "" : ", " + Math.round(m.protein) + " g protein") + (m.each ? " each" : "");
+}
+
 // ---------- remembering the choices ----------
 
 const STORE = "dp-filters";
@@ -171,6 +188,15 @@ function apply(recipes, state, { app, getLastMade }) {
     if (s.time !== ALL && (f.minutes === null || f.minutes > Number(s.time))) return false;
     return true;
   });
+  if (s.sort === PROTEIN || s.sort === LIGHT) {
+    // Recipes without figures, or with figures for one piece, go last.
+    const key = new Map(matches.map((r) => {
+      const m = macrosOf(app, r.file);
+      const v = !m || m.each ? null : s.sort === PROTEIN ? m.protein : m.kcal;
+      return [r, v === null ? Infinity : s.sort === PROTEIN ? -v : v];
+    }));
+    return matches.sort((a, b) => (key.get(a) === key.get(b) ? byName(a, b) : key.get(a) - key.get(b)));
+  }
   if (s.sort !== OLDEST) return matches.sort(byName);
 
   const made = new Map(matches.map((r) => [r, getLastMade(app, r.file)?.getTime() ?? -Infinity]));
@@ -179,7 +205,9 @@ function apply(recipes, state, { app, getLastMade }) {
 
 // Text of a recipe in the dropdowns: the plain name, or with when it was last made if sorted by that.
 function label(recipe, state, { app, getLastMade, ago }) {
-  if (clean(state).sort !== OLDEST) return recipe.name;
+  const sort = clean(state).sort;
+  if (sort === PROTEIN || sort === LIGHT) return recipe.name + " (" + (macrosText(app, recipe.file) || "no macros") + ")";
+  if (sort !== OLDEST) return recipe.name;
   return recipe.name + " (" + ago(getLastMade(app, recipe.file)) + ")";
 }
 
@@ -228,4 +256,4 @@ function renderBar(parent, state, { shown, total, onChange }) {
   }
 }
 
-return { minutes, facets, load, save, apply, label, renderBar };
+return { minutes, facets, macrosText, load, save, apply, label, renderBar };

@@ -98,6 +98,9 @@ main:focus { outline: none; }
 .spend { margin: 10px 12px 0; color: var(--muted); } .spend b { color: var(--text); } .spend:empty { display: none; }
 .fill { display: grid; gap: 10px; justify-items: start; margin-top: 26px; }
 .costs { width: 100%; margin: 14px 0; border-collapse: collapse; } .costs :is(td, th) { padding: 7px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; } .costs td:last-child { text-align: right; font-variant-numeric: tabular-nums; } .costs tfoot :is(td, th) { font-weight: 650; }
+.link[data-act=macros] { text-align: left; }
+.macros :is(td, th):not(:first-child) { padding-left: 12px; text-align: right; font-variant-numeric: tabular-nums; } .macros thead th { border-top: 0; color: var(--muted); font-size: .85em; }
+.four { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
 .panel { background: var(--rail); border-left: 1px solid var(--line); padding: 32px 28px 48px; min-width: 0; }
 .panel .inner { max-width: 720px; }
 .now { margin: 14px 0 26px; padding-bottom: 22px; border-bottom: 1px solid var(--line); display: grid; gap: 12px; }
