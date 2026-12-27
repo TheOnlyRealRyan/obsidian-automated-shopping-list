@@ -6,6 +6,7 @@
 // version of the note, so an edit made in Obsidian in the meantime is kept.
 import * as V from './vault.js';
 import { history } from './vault-scripts.js';
+import { setCook } from './cooks.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
@@ -32,6 +33,7 @@ function apply(op, text) {
   if (op.do === 'kitchen') return { text: V.setKitchen(text, op) };
   if (op.do === 'tick') return { text: V.writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))) };
   if (op.do === 'cook') return { text: op.on ? history.add(text, op) : history.remove(text, op) };
+  if (op.do === 'rate') return { text: setCook(text, op) }; // the score, minutes and note of one cook
   if (op.do === 'untick') return { text: V.writeTicks(text, (s) => s.clear()) };
   if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
   if (op.do === 'edit') {
@@ -173,7 +175,7 @@ export class Store {
       s.files[r.id] = { id: r.id, name: r.name, kind: 'recipe', ver: r.ver, text: op.text };
       if (renamed) for (const o of s.ops) {
         if (o.doc === op.doc) o.doc = recipeDoc(r.name);
-        if (o.do === 'cook' && V.norm(o.name) === V.norm(op.name)) o.name = r.name;
+        if ((o.do === 'cook' || o.do === 'rate') && V.norm(o.name) === V.norm(op.name)) o.name = r.name;
         if (o.do === 'plan' || o.do === 'swap') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
       }
     });

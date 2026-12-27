@@ -3,6 +3,7 @@
 import { history } from './vault-scripts.js';
 import { norm } from './vault.js';
 import { groupLink, groupsBy } from './sidebar.js';
+import { readCooks } from './cooks.js';
 import { bars, columns, dial, donut, legend, line, tooltips } from './charts.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -53,11 +54,13 @@ export const missing = (recipes) => recipes.map((r) => ({ r, gaps: DETAILS.filte
 // Two years of made-up dinners from the real recipes, to see the charts before there is much history
 export function example(recipes, today) {
   const list = recipes.filter((r) => !r.types.some((t) => ['side', 'spice'].includes(t))), out = [];
+  const extras = (r, n) => ({ score: n % 3 ? 3 + (n % 5) / 2 : null, minutes: r.minutes && n % 4 === 0 ? Math.round(r.minutes * (.85 + (n % 7) / 20)) : null, next: n % 9 ? '' : 'A little less salt' });
   if (!list.length) return out;
   let seed = 11; const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const d = dateOf(`${Number(today.slice(0, 4)) - 1}-01-03`);
   while (dayOf(d) <= today) {
-    out.push({ name: list[Math.floor(luck() ** 1.7 * list.length)].name, day: dayOf(d), time: '18:30' });
+    const r = list[Math.floor(luck() ** 1.7 * list.length)];
+    out.push({ name: r.name, day: dayOf(d), time: '18:30', ratings: [], ...extras(r, out.length) });
     d.setDate(d.getDate() + 1 + Math.floor(luck() * (d.getMonth() > 4 && d.getMonth() < 8 ? 3 : 5)));
   }
   return out;
@@ -65,10 +68,10 @@ export function example(recipes, today) {
 
 const SECTIONS = [['', 'Overview'], ['time', 'Over time'], ['dishes', 'Dishes'], ['book', 'Recipe book']];
 
-export function analytics({ esc, keep, store, recipes, recipe, recipeDoc, node, link, pages, acts, forms, sheet, toast, refresh, $ }) {
+export function analytics({ journal, esc, keep, store, recipes, recipe, recipeDoc, node, link, pages, acts, forms, sheet, toast, refresh, $ }) {
   const today = () => dayOf(new Date()), thisYear = () => today().slice(0, 4);
   let range = null, saved = {}, made = null, sort = 'most', more = false; // made: the example dates while they are shown
-  const own = () => { const text = store.view().history; if (saved.text !== text) saved = { text, rows: history.read(text) }; return saved.rows; };
+  const own = () => { const text = store.view().history; if (saved.text !== text) saved = { text, rows: readCooks(text) }; return saved.rows; };
   const datesOf = (name) => own().filter((x) => norm(x.name) === norm(name));
 
   // ---------- what every section works with ----------
@@ -179,14 +182,15 @@ export function analytics({ esc, keep, store, recipes, recipe, recipeDoc, node, 
   // ---------- the page ----------
 
   function html(section = '') {
-    if (!draw[section]) section = '';
+    const extra = journal.sections.find((s) => s.id === section); // the sections of journal.js, which pick their own period
+    if (!draw[section] && !extra) section = '';
     const f = facts(), waits = store.held, few = own().length < 10;
-    return `<div class="stats-top"><nav class="views" aria-label="Analytics">${SECTIONS.map(([id, label]) => `<a href="#/analytics${id ? '/' + id : ''}"${section === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-      <div class="row"><select class="field" data-range aria-label="Period">${f.years.map((y) => `<option value="${y}"${y === range ? ' selected' : ''}>${y}</option>`).join('')}<option value=""${range === '' ? ' selected' : ''}>All years</option></select>${made ? '' : '<button class="btn" data-act="dates">Add a past date</button>'}</div></div>
+    return `<div class="stats-top"><nav class="views" aria-label="Analytics">${[...SECTIONS, ...journal.sections.map((s) => [s.id, s.label])].map(([id, label]) => `<a href="#/analytics${id ? '/' + id : ''}"${section === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+      <div class="row">${extra ? extra.side?.(f.all) ?? '' : `<select class="field" data-range aria-label="Period">${f.years.map((y) => `<option value="${y}"${y === range ? ' selected' : ''}>${y}</option>`).join('')}<option value=""${range === '' ? ' selected' : ''}>All years</option></select>`}${made ? '' : '<button class="btn" data-act="dates">Add a past date</button>'}</div></div>
       ${made ? '<div class="banner"><p><b>These dates are made up.</b> They show what the charts look like with two years of dinners, and nothing is saved.</p><button class="btn" data-act="example">Back to my dates</button></div>'
     : few ? `<div class="banner"><p><b>${own().length ? `${count(own().length, 'date')} recorded so far.` : 'No dates recorded yet.'}</b> Every dinner you mark as cooked fills in these charts.</p><button class="btn" data-act="example">Show example dates</button></div>` : ''}
       ${waits ? `<div class="banner"><p><b>${count(waits, 'change')} to the history waiting.</b> They are kept in this browser until the new version of the Google script is deployed.</p></div>` : ''}
-      ${draw[section](f)}`;
+      ${extra ? extra.html(f.all) : draw[section](f)}`;
   }
 
   pages.analytics = {
@@ -214,7 +218,7 @@ export function analytics({ esc, keep, store, recipes, recipe, recipeDoc, node, 
     const list = name ? [...datesOf(name)].reverse() : [];
     sheet(`<div class="shut"><h2>${name ? 'Dates for ' + esc(name) : 'Add a past date'}</h2><button class="btn" data-act="close">Close</button></div><div class="in">
       <form data-form="date" data-name="${esc(name ?? '')}">${name ? '' : `<label><span>Recipe</span><select class="field" name="name" style="width:100%">${recipes().map((r) => `<option>${esc(r.name)}</option>`).join('')}</select></label>`}<label><span>Cooked on</span><input class="field" type="date" name="day" max="${today()}" required></label><p class="problem" role="alert"></p><div><button class="btn main">Add date</button></div></form>
-      ${list.length ? `<ul class="list dates">${list.map((x) => `<li><span>${esc(long(x))}</span><button class="btn" data-act="date-off" data-name="${esc(name)}" data-at="${esc(at(x))}" aria-label="Remove ${esc(long(x))}">Remove</button></li>`).join('')}</ul>` : ''}</div>`);
+      ${list.length ? `<ul class="list dates">${list.map((x) => `<li><span>${esc(long(x))}</span>${journal.scoreButton(x)}<button class="btn" data-act="date-off" data-name="${esc(name)}" data-at="${esc(at(x))}" aria-label="Remove ${esc(long(x))}">Remove</button></li>`).join('')}</ul>` : ''}</div>`);
   }
   acts.dates = (b) => dates(b.dataset.name);
 
@@ -235,7 +239,7 @@ export function analytics({ esc, keep, store, recipes, recipe, recipeDoc, node, 
     const moves = r && last && last.day === gone.day && (!gone.time || last.time === gone.time); // it was the date in the note, so the one before takes its place
     store.add(log(name, at(gone), false), ...(moves ? [prop(r, left ? stamp(left) : '')] : []));
     dates(name);
-    toast(`${short(gone.day)} removed.`, ['Undo', () => { store.add(log(name, at(gone), true), ...(moves ? [prop(r, old)] : [])); if ($('#sheet [data-form=date]')) dates(name); }], 10000);
+    toast(`${short(gone.day)} removed.`, ['Undo', () => { store.add(log(name, at(gone), true), { doc: 'history', do: 'rate', name, at: at(gone), ratings: gone.ratings, minutes: gone.minutes, next: gone.next }, ...(moves ? [prop(r, old)] : [])); if ($('#sheet [data-form=date]')) dates(name); }], 10000);
   };
 
   return {
