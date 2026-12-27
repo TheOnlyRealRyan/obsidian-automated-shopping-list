@@ -47,20 +47,12 @@ test('two devices swipe at once: both votes are kept, and the match is planned o
   await a.sync(); await b.sync();
   for (const s of [a, b]) {
     assert.deepEqual(P.agreed(s.file('people').text, at), ['Curry']);
-    s.add({ doc: 'plan', do: 'free', name: 'Curry', today: '2026-12-25' }, { doc: 'people', do: 'match', name: 'Curry', at });
+    s.add({ doc: 'people', do: 'match', name: 'Curry', at });
   }
   await settle(a); await settle(b);
-  assert.deepEqual(V.readPlan(w.obsidian.text('Dinner Plan')).map((d) => d.name), ['Lasagna', 'Curry']);
+  assert.deepEqual(V.readPlan(w.obsidian.text('Dinner Plan')).map((d) => d.name), ['Lasagna', '']); // the day is theirs to choose
   assert.equal(P.readPeople(w.obsidian.text('Dinner People')).matches.length, 1);
   assert.deepEqual([a.notes, b.notes], [[], []]);
-  a.add({ doc: 'plan', do: 'free', name: 'Soup', today: '2026-12-25' }); await settle(a);
-  assert.match(a.notes[0], /no day is free/);
-});
-
-test('a match skips the days that are over', () => {
-  const text = '| Day | Dinner |\n| --- | --- |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n', put = (today) => P.planFree(text, { name: 'Curry', start: '2026-12-25', today });
-  assert.deepEqual(V.readPlan(put('2026-12-26').text).map((d) => d.name), ['', 'Curry', '']);
-  assert.match(put('2026-12-28').refused, /no day is free/);
 });
 
 test('the deck leaves out what is voted on, planned or matched', () => {
@@ -69,4 +61,15 @@ test('the deck leaves out what is voted on, planned or matched', () => {
   const note = { people: ['Ryan', 'Sam'], votes: [vote('Ryan', 'B', false), vote('Sam', 'E')], matches: [{ name: 'C', at }] };
   assert.deepEqual(deck(note), ['E', 'D']);
   assert.ok(deck({ ...note, votes: [vote('Ryan', 'B', false, '2026-12-01')] }).includes('B'));
+});
+
+test('clearing swipes: one person’s or everyone’s, and matches stay', () => {
+  let text = P.PEOPLE;
+  for (const who of ['Ryan', 'Sam']) text = P.setPerson(text, { who, on: true });
+  for (const who of ['Ryan', 'Sam']) text = P.setVote(text, { who, name: 'Curry', yes: true, at });
+  text = P.setMatch(text, { name: 'Curry', at });
+  for (const who of ['Ryan', 'Sam']) text = P.setVote(text, { who, name: 'Soup', yes: false, at });
+  assert.deepEqual(P.readPeople(P.clearVotes(text, { who: 'Ryan' })).votes.map((v) => v.who), ['Sam']);
+  const none = P.readPeople(P.clearVotes(text, {}));
+  assert.deepEqual([none.votes.length, none.people.length, none.matches.length], [0, 2, 1]);
 });

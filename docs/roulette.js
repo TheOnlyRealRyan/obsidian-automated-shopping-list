@@ -1,6 +1,7 @@
 // Dinner roulette: a wheel of dinners in season decides for one day. There is one veto, and then the wheel's word is final.
 import { PARTS, norm } from './vault.js';
 import { player } from './sounds.js';
+import { confetti } from './confetti.js';
 import { gone } from './dates.js';
 
 export const SLICES = 10;
@@ -134,18 +135,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     el.classList.add('landed'); slice.classList.add('won');
     if (still()) return;
     $('#sheet .outcome').firstElementChild?.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .55 }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
-    const box = $('#sheet .burst'), wide = box.clientWidth, colours = ['accent', ...g.list.flatMap((r) => r.types)];
-    for (let n = 0; n < 34; n++) {
-      const bit = document.createElement('i'), way = (Math.random() - 0.5) * Math.PI * 1.25, far = wide * (0.18 + Math.random() * 0.34);
-      const x = Math.sin(way) * far, y = -Math.cos(way) * far * 0.45;
-      bit.style.background = `var(--${colours[n % colours.length]})`; if (n % 3) bit.style.borderRadius = '2px';
-      box.append(bit);
-      bit.animate([
-        { transform: 'translate(0, 0) scale(.4)', opacity: 1 },
-        { transform: `translate(${x * 0.8}px, ${y}px) rotate(${way * 200}deg)`, opacity: 1, offset: 0.35, easing: 'ease-in' },
-        { transform: `translate(${x}px, ${wide * (0.3 + Math.random() * 0.4)}px) rotate(${way * 600}deg)`, opacity: 0 },
-      ], { duration: 1100 + Math.random() * 700, easing: 'cubic-bezier(.1, .8, .3, 1)' }).onfinish = () => bit.remove();
-    }
+    confetti($('#sheet .burst'), ['accent', ...g.list.flatMap((r) => r.types)]);
   }
   acts['roulette-sound'] = (b) => {
     keep.set('roulette sound', !loud()); b.setAttribute('aria-pressed', loud());

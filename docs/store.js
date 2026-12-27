@@ -32,7 +32,6 @@ function apply(op, text) {
     const r = V.swapPlan(text, op);
     return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
   }
-  if (op.do === 'free') return P.planFree(text, op);
   if (op.do === 'person') return { text: P.setPerson(text, op) };
   if (op.do === 'vote') return { text: P.setVote(text, op) };
   if (op.do === 'unvote') return { text: P.clearVotes(text, op) };
