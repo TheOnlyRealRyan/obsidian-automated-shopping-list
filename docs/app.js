@@ -27,6 +27,7 @@ import { macros } from './macros.js';
 import { journal } from './journal.js';
 import { meals } from './meals.js';
 import { tracker } from './tracker.js';
+import { pastlog } from './pastlog.js';
 import { byAisle, listText } from './aisles.js';
 import { shop, shopItems, moreButton } from './shop.js';
 import { svg, toolButton, filtersButton, offChip } from './lean.js';
@@ -762,7 +763,7 @@ const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 const price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, tracker: tracker({ ...app, price, food, meal }), check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal }), check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const fromLink = importing(app), photo = photos({ ...app, pictures });
 

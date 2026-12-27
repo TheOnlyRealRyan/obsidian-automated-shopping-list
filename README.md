@@ -43,6 +43,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js` and, from the note `Ingredient Macros.md` kept there, `docs/macro-list.js`.
 - `docs/dates.js` gives the plan its dates and reads the other weeks.
 - `docs/meals.js` is the details form of a dinner without a recipe, and the Macros tab with breakfast, lunch and dinner; `docs/mealnote.js` reads and writes the note. None of it counts as cooked. Only Ryan's profile shows that tab. Its dinner starts from the dinner plan, and a change there is a `My dinner` row that counts only in Ryan's macros. That hides them on the site, it does not protect them, as the profiles share a password.
+- `docs/pastlog.js` is the History section of Analytics: every dinner by date, with Remove, which also corrects `last made` in the recipe.
 - `docs/tracker.js` is the Macros section of Analytics, with its sums in `docs/tally.js`. Recipes count with the macros they have now.
 - `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for a name and the password.

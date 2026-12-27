@@ -232,15 +232,20 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
 
   // ---------- everything up to today, for the tracker ----------
 
-  let history = {};
+  let history = {}, plain = {};
+  const datesSoFar = () => [...new Set([...when.cooked().map((c) => c.day), ...when.weeks().days.keys(), ...when.days(0).map((d) => d.date), ...all().list.map((m) => m.date)].filter((d) => d && d <= today()))].sort();
+  function dinnersSoFar() { // as they are recorded for everyone, without Ryan's own changes
+    const v = store.view(), now = today();
+    if (plain.v !== v || plain.now !== now) plain = { v, now, list: datesSoFar().flatMap((date) => dinners(date).filter((d) => !d.planned)) };
+    return plain.list;
+  }
   function eaten() { // [{ date, meal, name, r, e, v, cost }], oldest first
     const v = store.view(), now = today();
     if (history.v === v && history.now === now) return history.list;
-    const dates = new Set([...when.cooked().map((c) => c.day), ...when.weeks().days.keys(), ...when.days(0).map((d) => d.date), ...all().list.map((m) => m.date)].filter((d) => d && d <= now));
-    const out = [...dates].sort().flatMap((date) => [...(mine() ? ['breakfast', 'lunch'] : []).map((meal) => get(date, meal)).filter(Boolean).map((e) => ({ date, meal: e.meal, name: e.name, r: recipe(e.name) ?? null, e, v: macrosOf(e), cost: null })), ...(mine() && had(date) ? had(date) : dinners(date).filter((d) => !d.planned))]);
+    const out = datesSoFar().flatMap((date) => [...(mine() ? ['breakfast', 'lunch'] : []).map((meal) => get(date, meal)).filter(Boolean).map((e) => ({ date, meal: e.meal, name: e.name, r: recipe(e.name) ?? null, e, v: macrosOf(e), cost: null })), ...(mine() && had(date) ? had(date) : dinners(date).filter((d) => !d.planned))]);
     history = { v, now, list: out };
     return out;
   }
 
-  return { about, cost, macros, short, button, follow, drop, open, entry, eaten, mine };
+  return { about, cost, macros, short, button, follow, drop, open, entry, eaten, dinnersSoFar, mine };
 }

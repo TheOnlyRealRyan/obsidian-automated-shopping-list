@@ -119,3 +119,11 @@ test('a dinner that Ryan sets to takeaways leaves out the soup that was cooked t
   assert.deepEqual(names('Pizza'), ['Takeaways']);
   assert.deepEqual(partsOf('Pizza', [day[0]]), []);
 });
+
+test('the history lists every dinner, the latest first, and finds one', async () => {
+  const { dinnerLog, matching } = await import('../docs/pastlog.js');
+  const list = dinnerLog([{ date: '2026-12-21', name: 'Big Mac Bowl', e: null }, { date: '2026-12-27', name: 'Takeaways', e: { from: 'Pedros', details: 'Chicken burger' } }], [{ day: '2026-12-21', time: '18:00', name: 'big mac bowl', score: 4 }]);
+  assert.deepEqual(list.map((x) => [x.name, x.cooks.length]), [['Takeaways', 0], ['Big Mac Bowl', 1]]);
+  const names = (q) => matching(list, q).map((x) => x.name);
+  assert.deepEqual([names(''), names('pedros'), names('21 december'), names('soup')], [['Takeaways', 'Big Mac Bowl'], ['Takeaways'], ['Big Mac Bowl'], []]);
+});
