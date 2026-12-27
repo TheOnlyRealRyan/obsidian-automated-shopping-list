@@ -2,7 +2,7 @@
 // Also sends the plan or the shopping list as text to another app.
 import { cooked } from './vault-scripts.js';
 import { norm } from './vault.js';
-import { iso, roll, shortDay } from './dates.js';
+import { isDate, iso, roll, shortDay } from './dates.js';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -61,6 +61,18 @@ export function week({ when, plan0, $, esc, store, plan, recipe, recipeDoc, full
     toast(`New week started.${made.size ? ` ${made.size === 1 ? '1 recipe' : made.size + ' recipes'} marked as cooked.` : ''}`, ['Undo', () => {
       const same = turn.filter((x) => norm(plan0()[x.i]?.name) === norm(x.to)); // a day planned again since then stays
       store.add(...rows.map((o) => ({ ...o, on: false })), ...[...made].map(([name, m]) => prop(name, m.old)), ...kept.map((o) => ({ ...o, to: '' })), ...starts(next.start, next.was), ...same.map((x) => op(x.i, x.day, x.to, x.name, !!recipe(x.name))));
+      redrawPlan();
+    }], 12000);
+  };
+
+  acts['clear-plan'] = () => { // the week in view. Nothing is marked as cooked
+    const full = plan().map((d, row) => ({ ...d, row })).filter((d) => d.name);
+    const now = (d) => (isDate(d.day) ? when.weeks().days.get(d.day)?.name : plan0()[d.row]?.name) ?? '';
+    store.add(...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))));
+    redrawPlan();
+    toast(`${full.length === 1 ? '1 dinner' : full.length + ' dinners'} cleared.`, ['Undo', () => { // a day planned again since then stays
+      const free = full.filter((d) => !now(d));
+      if (free.length) store.add(...free.map((d) => op(d.row, d.day, '', d.name, !!recipe(d.name))));
       redrawPlan();
     }], 12000);
   };
