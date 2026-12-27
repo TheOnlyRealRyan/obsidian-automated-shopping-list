@@ -2,6 +2,7 @@ import * as V from './vault.js';
 import { Store, post, recipeDoc } from './store.js';
 import { lib, filters, cooked } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL, GOOGLE_CLIENT_ID } from './config.js';
+import { offline } from './offline.js';
 import { sidebar, groupOf, isFavourite } from './sidebar.js';
 import { tags } from './tags.js';
 import { ideas } from './ideas.js';
@@ -688,3 +689,4 @@ setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, ingredi
 setTheme();
 start();
 pull();
+offline(app);
