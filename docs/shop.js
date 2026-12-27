@@ -90,7 +90,6 @@ export function shopItems(planned, shop, kitchenNote) {
 
 // ---------- on the page ----------
 
-export const extraForm = '<form data-form="extra" class="add" style="margin-bottom:14px"><input type="text" class="field" name="extra" aria-label="Something else to buy" placeholder="Add milk, 2 sponges..." maxlength="300" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>';
 export const moreButton = (i, esc) => `<button type="button" class="more" data-act="shop-item" data-item="${esc(i.key)}" aria-label="Change ${esc(i.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>`;
 
 export function shop({ $, esc, store, acts, forms, sheet, toast, items, fresh }) {

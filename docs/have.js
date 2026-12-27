@@ -5,6 +5,7 @@ import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle } from './aisles.js';
 import { atHome, readSections } from './shop.js';
+import { filtersButton, offChip } from './lean.js';
 
 // Assumed to be in every kitchen, so they neither count nor show as missing
 const STAPLE = /^(?:salt|(?:fine |coarse |sea |kosher )?salt|(?:ground |black |white )*pepper|water|ice|sugar|flour|cornflour|(?:olive|sunflower|vegetable|canola|avocado|cooking|coconut) oil|oil|(?:cooking )?spray|bay leaf|bay leaves|baking powder|bicarbonate of soda)$/;
@@ -74,7 +75,7 @@ export const OFTEN = 3;
 export const sift = (items, { section, planned, often, lacking }, { needed, kept = new Map() }) => items.filter((i) => (!section || i.aisle === section)
   && (!planned || needed.has(i.key)) && (!often || i.uses >= OFTEN) && (!lacking || !(i.stored || i.by) || kept.has(i.key)));
 
-export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, time, link, acts, forms, pages, refresh, wide, PARTS }) {
+export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, time, link, acts, forms, pages, refresh, wide, PARTS, tool }) {
   let was = null, mine = [], from = null, list = [], items = [], view = 'all', sure = false, only = {};
   const kept = new Map(); // ticked or unticked in a list that then leaves them out: these stay until the view or a filter changes, so a slip is easy to undo
   const load = () => { const t = store.view().kitchen; if (t !== was) { was = t; mine = readKitchen(t); } };
@@ -98,25 +99,30 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
   const typed = () => $('[data-have]')?.value.trim() ?? '';
   const shown = () => (view === 'makes' && wide.matches ? 'all' : view); // a wide screen has the recipes beside the list
 
-  function views() {
+  const MORE = { planned: 'For planned dinners', often: `In ${OFTEN} or more recipes`, lacking: 'Not in my fridge' };
+  const on = () => Object.entries(only).filter(([k, v]) => v && (k !== 'lacking' || shown() === 'all')); // the filters that are on
+  const tools = () => filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
+
+  function views() { // what to show, and the filters that are on, unless the text box is in use or the open filters show themselves
     load(); read();
     const seg = (v, label) => `<button type="button" data-act="have-view" data-v="${v}" aria-pressed="${shown() === v}">${label}</button>`;
-    return `<div class="seg" role="group" aria-label="Show">${seg('all', 'All')}${seg('mine', `In my fridge (${mine.length})`)}${wide.matches ? '' : seg('makes', `Recipes (${rankByHave(list, mine).length})`)}</div>`;
+    const chips = typed() || tool.fridge || shown() === 'makes' ? '' : on().map(([k, v]) => offChip(k === 'section' ? v : MORE[k], `data-act="have-only" data-k="${k}" data-v="${v}"`)).join('');
+    return `<div class="seg" role="group" aria-label="Show">${seg('all', 'All')}${seg('mine', `In my fridge (${mine.length})`)}${wide.matches ? '' : seg('makes', `Recipes (${rankByHave(list, mine).length})`)}</div>${chips}`;
   }
 
   function filters() { // typing looks through everything, so no filter shows as on meanwhile
-    if (shown() === 'makes') return '';
+    if (!tool.fridge || shown() === 'makes') return '';
     const q = typed(), there = new Set(inView().map((i) => i.aisle));
     const chip = (k, v, label) => `<button type="button" class="chip" data-act="have-only" data-k="${k}" data-v="${v}" aria-pressed="${!q && only[k] === v}">${label}</button>`;
-    return `<div class="line scroll" role="group" aria-label="Shop section">${AISLES.filter((a) => there.has(a) || only.section === a).map((a) => chip('section', a, a)).join('')}</div>
-      <div class="line scroll" role="group" aria-label="More filters">${chip('planned', 'yes', 'For planned dinners')}${chip('often', 'yes', `In ${OFTEN} or more recipes`)}${shown() === 'all' ? chip('lacking', 'yes', 'Not in my fridge') : ''}</div>`;
+    return `<div class="line" role="group" aria-label="Shop section">${AISLES.filter((a) => there.has(a) || only.section === a).map((a) => chip('section', a, a)).join('')}</div>
+      <div class="line" role="group" aria-label="More filters">${Object.entries(MORE).filter(([k]) => k !== 'lacking' || shown() === 'all').map(([k, label]) => chip(k, 'yes', label)).join('')}</div>`;
   }
 
   function rows() {
     const at = shown(), q = typed();
     if (at === 'makes') return makes();
     const pool = inView(), out = q ? matching(pool, q) : sift(pool, at === 'mine' ? { ...only, lacking: '' } : only, { needed: needed(), kept });
-    const row = (i) => `<li><label${i.stored ? ' class="in"' : ''}><input type="checkbox" data-act="have" data-key="${esc(i.key)}"${i.stored ? ' checked' : ''}><b>${esc(cap(i.name))}</b><span class="amount">${i.uses ? i.uses + (i.uses === 1 ? ' recipe' : ' recipes') : ''}</span>${i.by || !i.uses ? `<span class="sub">${i.by ? 'Covered by ' + esc(i.by) : 'Added by you'}</span>` : ''}</label></li>`;
+    const row = (i) => `<li><label${i.stored ? ' class="in"' : ''}><input type="checkbox" data-act="have" data-key="${esc(i.key)}"${i.stored ? ' checked' : ''}><b>${esc(cap(i.name))}</b><span class="sub">${[i.uses ? i.uses + (i.uses === 1 ? ' recipe' : ' recipes') : 'Added by you', i.by && 'covered by ' + esc(i.by)].filter(Boolean).join(', ')}</span></label></li>`;
     const add = q && !out.some((i) => i.key === itemKey(q)) ? `<div class="row" style="margin-bottom:18px"><button type="button" class="btn" data-act="have-add">Add “${esc(q)}”</button></div>` : '';
     if (!out.length) return q ? `<p class="muted" style="margin-bottom:12px">${at === 'mine' ? 'Not in your fridge' : 'No recipe uses'}: “${esc(q)}”.</p>${add}` : pool.length ? '<p class="muted" style="margin-bottom:12px">Nothing fits these filters.</p><button type="button" class="btn" data-act="have-clear">Clear filters</button>' : '<p class="muted">Nothing is ticked yet. Choose All and tick what you have.</p>';
     const clear = at === 'mine' && !q && mine.length > 1 ? `<div class="row">${sure ? '<button type="button" class="btn main" data-act="have-none">Untick everything</button><button type="button" class="btn" data-act="have-keep">Keep them</button>' : '<button type="button" class="btn" data-act="have-ask">Empty the fridge</button>'}</div>` : '';
@@ -140,12 +146,12 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
 
   pages.have = {
     title: 'In my fridge',
-    html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted" style="margin:6px 0 12px">Every ingredient in your recipes. What you tick also comes off the shopping list.</p>
-      <form data-form="have" class="hunt"><input type="search" data-have aria-label="Filter ingredients" placeholder="Filter ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"></form>
-      <div class="row" data-part="have-views" style="margin:4px 0 10px">${views()}</div><div class="filters" data-part="have-filters">${filters()}</div><div data-part="have-rows">${rows()}</div></section>
+    html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
+      <form data-form="have" class="hunt find"><input type="search" data-have aria-label="Search ingredients" placeholder="Search ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"><div class="row" data-part="have-tools">${tools()}</div></form>
+      <div class="drawer" data-part="have-filters">${filters()}</div><div class="tally" data-part="have-views">${views()}</div><div data-part="have-rows">${rows()}</div></section>
       <section class="panel" aria-label="What can I make"><div class="inner"><h2 style="margin-bottom:8px">What can I make</h2><div data-part="makes">${makes()}</div></div></section></div>`,
     after: () => { show(view); refresh(); },
-    parts: { 'have-views': views, 'have-filters': filters, 'have-rows': rows, makes },
+    parts: { 'have-tools': tools, 'have-views': views, 'have-filters': filters, 'have-rows': rows, makes },
   };
 
   // Enter ticks the ingredient that was typed, or the only one left; with several left it just keeps the filter
@@ -165,11 +171,10 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
   acts['have-add'] = () => { const q = typed(); $('[data-have]').value = ''; add(q); refresh(); };
   acts['have-view'] = (b) => { show(b.dataset.v); if (view === 'makes') $('[data-have]').value = ''; refresh(); };
   acts['have-only'] = (b) => {
-    const { k, v } = b.dataset, lines = () => [...document.querySelectorAll('[data-part=have-filters] .line')], at = lines().map((l) => l.scrollLeft);
+    const { k, v } = b.dataset;
     only = { ...only, [k]: !typed() && only[k] === v ? '' : v };
     $('[data-have]').value = '';
     show(view); refresh();
-    lines().forEach((l, i) => { l.scrollLeft = at[i]; }); // the row of a phone stays where it was swiped to
   };
   acts['have-clear'] = () => { only = {}; show(view); refresh(); };
   acts['have-ask'] = () => { sure = true; refresh(); };

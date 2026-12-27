@@ -318,7 +318,6 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .save { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; padding: 12px 0; background: var(--page); border-top: 1px solid var(--line); }
 
 /* Shopping */
-.shop-state { gap: 0 18px; margin: 10px 0 14px; min-height: 44px; }
 .buys { columns: 2 420px; column-gap: 56px; }
 .buy { list-style: none; }
 .buy li { break-inside: avoid; }
@@ -336,9 +335,8 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .fridge { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); min-height: calc(100dvh - var(--bar)); }
 .stock { padding: 32px 28px 72px; min-width: 0; } .stock .buys { columns: 2 300px; column-gap: 40px; } .stock .aisle { break-inside: auto; } .stock .aisle h2 { break-after: avoid; }
 .stock .buy li { grid-template-columns: minmax(0, 1fr); } .stock .buy label { align-content: center; min-height: 44px; padding: 6px 4px; } .stock .buy .in b { color: var(--accent); }
-.stock .buy .amount { font-size: .875rem; color: var(--muted); }
 .fridge .count + .list { margin-top: 8px; }
-.stock .filters { margin: 0 0 18px; } .stock .filters:empty { display: none; }
+.stock .drawer:not(:empty) { margin-top: 2px; } .stock .tally { min-height: 56px; margin-bottom: 10px; gap: 8px; }
 .hunt { position: sticky; top: var(--bar); z-index: 2; padding: 8px 0; background: var(--page); }
 .buy .have b, .buy .have .amount { text-decoration: line-through; color: var(--muted); font-weight: 400; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
@@ -498,7 +496,7 @@ body:has(.save) #toasts { bottom: 84px; }
   .week { padding: 20px 8px 32px; } .week > :not(ol) { margin-left: 8px; margin-right: 8px; }
   .panel { display: none; }
   .filters .line.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -24px; padding: 2px 24px; scrollbar-width: none; }
-  .pad .filters .line.scroll, .stock .filters .line.scroll { margin: 0 -16px; padding: 2px 16px; }
+  .pad .filters .line.scroll { margin: 0 -16px; padding: 2px 16px; }
   .btn, .field, .check, input[type=search], select.field { min-height: 44px; } .chip, .seg button { min-height: 42px; }
   .find .row { flex: 1; } .find .row .btn { flex: 1; } .drawer.drawer .line.scroll { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; } .tally .chip { min-height: 36px; }
   html { scroll-padding: 64px 0 150px; }
