@@ -5,10 +5,13 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import * as D from '../docs/dates.js';
-import { missedOf, outcome } from '../docs/missed.js';
+import { isDish, missedOf, outcome } from '../docs/missed.js';
 import { swapsOf } from '../docs/reorder.js';
 import { readPlan, setWeek } from '../docs/vault.js';
 import { world } from './sync.test.mjs';
+import { history } from '../docs/vault-scripts.js';
+import { readCooks, setCook } from '../docs/cooks.js';
+import { tally } from '../docs/analytics.js';
 
 const NAMES = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const plan = (...names) => NAMES.map((day, i) => ({ day, name: names[i] ?? '' }));
@@ -166,4 +169,12 @@ test('the script and the site give the days the same dates', () => {
     const got = calendar({}, now).ctx.dinners_(note(p), D.WEEKS.replace('start:', 'start: ' + start), new Date(now.t));
     assert.deepEqual(JSON.parse(JSON.stringify(got)), D.daysOf(0, { plan: readPlan(note(p)), weeks: { start, days: new Map() }, today }).filter((d) => d.date >= today).map((d) => ({ date: d.date, name: d.name })));
   }
+});
+
+test('a dinner without a recipe counts as cooked, an evening without cooking does not', () => {
+  assert.deepEqual(['Braai at home', 'leftovers', 'Takeaways', 'Eating out', ''].map(isDish), [true, false, false, false, false]);
+  const cook = { name: 'Braai at home', at: '2026-12-28T18:30' }, text = history.add('', { ...cook, link: cook.name });
+  assert.match(text, /\| 2026-12-28 18:30 \| Braai at home \|/); // plain, so Obsidian shows no link to a note that is not there
+  assert.equal(tally(readCooks(setCook(text, { ...cook, who: 'Ryan', rating: 4 })), [], '2026').cooked[0].name, 'Braai at home');
+  assert.equal(readCooks(history.remove(text, cook)).length, 0);
 });

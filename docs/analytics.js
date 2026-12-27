@@ -85,7 +85,8 @@ export function analytics({ person, journal, check, esc, keep, store, recipes, r
 
   const card = (title, body, { cls = '', note = '', side = '' } = {}) => `<section class="card ${cls}"><header><div><h2>${title}</h2>${note ? `<p>${note}</p>` : ''}</div>${side}</header>${body}</section>`;
   const none = (text) => `<p class="nothing">${text}</p>`;
-  const kinds = (rows) => { const by = new Map(recipes().map((r) => [norm(r.name), kindOf(r)])); return KINDS.map(([k, label]) => ({ label, color: colour(k), n: rows.filter((x) => (by.get(norm(x.name)) ?? '') === k).length })); };
+  const loose = (rows) => ({ label: 'No recipe', color: 'color-mix(in srgb, var(--none) 45%, var(--page))', n: rows.filter((x) => !recipe(x.name)).length }); // dinners that were planned by name only
+  const kinds = (rows) => { const by = new Map(recipes().map((r) => [norm(r.name), kindOf(r)])); return [...KINDS.map(([k, label]) => ({ label, color: colour(k), n: rows.filter((x) => by.get(norm(x.name)) === k).length })), loose(rows)]; };
   const RAMP = ['var(--step1)', 'var(--step2)', 'var(--step3)'];
   const split = (list, by, of) => groupsBy(list, by).map((g, i) => ({ label: g.label, n: of(g.list), color: g.key ? RAMP[i % 3] : 'var(--none)', href: groupLink(g.id) }));
 
@@ -104,7 +105,7 @@ export function analytics({ person, journal, check, esc, keep, store, recipes, r
         ${tile('Most cooked', top ? esc(top.name) : 'None yet', top ? count(top.dates.length, 'time') : '')}
         ${tile('Last cooked', all.length ? esc(all.at(-1).name) : 'None yet', ago === null ? '' : `${ago < 1 ? 'today' : ago === 1 ? 'yesterday' : ago + ' days ago'}, ${short(all.at(-1).day)}`)}</div>
       <div class="cards">${enough ? card('What you cook', donut(kinds(t.rows), { unit: 'times' }), { note: 'Times cooked, by type' }) : card('What is in the book', donut(bookKinds(book), { unit: 'recipes' }), { note: 'Recipes, by type' })}
-        ${enough ? card('Time in the kitchen', donut(split(book, 'time', sum), { unit: 'times', total: t.total }), { note: 'Times cooked, by total time of the recipe' }) : card('Time in the kitchen', donut(split(book, 'time', (l) => l.length), { unit: 'recipes' }), { note: 'Recipes, by total time' })}
+        ${enough ? card('Time in the kitchen', donut([...split(book, 'time', sum), loose(t.rows)], { unit: 'times', total: t.total }), { note: 'Times cooked, by total time of the recipe' }) : card('Time in the kitchen', donut(split(book, 'time', (l) => l.length), { unit: 'recipes' }), { note: 'Recipes, by total time' })}
         ${t.total ? card('Top dishes', bars(t.cooked.slice(0, 6).map((x) => ({ label: x.name, n: x.dates.length, href: x.r && link(x.name) }))), { note: 'Times cooked ' + f.when, side: '<a href="#/analytics/dishes">All dishes</a>' }) + card('Top cuisines', cuisines.length ? bars(cuisines) : none('The cooked recipes have no cuisine filled in.'), { note: 'Times cooked ' + f.when }) : ''}
         ${enough ? card('Through the year', growth(f), { cls: 'full', note: 'Running total of times cooked', side: '<a href="#/analytics/time">More over time</a>' }) : ''}</div>`;
     },
@@ -139,7 +140,7 @@ export function analytics({ person, journal, check, esc, keep, store, recipes, r
       const lastOf = (x) => at(x.dates.at(-1)), sorted = { most: (a) => a, last: (a) => a.sort((p, q) => lastOf(q).localeCompare(lastOf(p))), name: (a) => a.sort((p, q) => p.name.localeCompare(q.name)) }[sort]([...t.cooked]), list = more ? sorted : sorted.slice(0, 12);
       const lines = range ? MONTHS.map((m, i) => [(number(`${range}-${two(i + 1)}-01`) - number(f.first)) / whole, m]) : [[0, f.date(f.first)], [1, f.date(f.last)]];
       const wait = tally(all, book).cooked.filter((x) => x.r && !x.r.types.some((k) => ANY_SEASON.includes(k))).map((x) => ({ x, days: number(today()) - number(x.dates.at(-1).day) })).filter((w) => w.days >= 30).sort((a, b) => b.days - a.days).slice(0, 6);
-      const row = (x) => `<li><div class="who">${x.r ? `<a href="${esc(link(x.name))}">${node(x.r)}<span>${esc(x.name)}</span></a>` : `<span class="gone">${esc(x.name)}</span>`}<p>${x.dates.map((d) => `<span>${f.date(d.day)}</span>`).join(', ')}</p></div>
+      const row = (x) => `<li><div class="who">${x.r ? `<a href="${esc(link(x.name))}">${node(x.r)}<span>${esc(x.name)}</span></a>` : `<span class="gone">${esc(x.name)}</span>`}<p>${x.r ? '' : '<span>No recipe</span>: '}${x.dates.map((d) => `<span>${f.date(d.day)}</span>`).join(', ')}</p></div>
         <div class="strip" aria-hidden="true">${lines.map(([p]) => `<i style="left:${p * 100}%"></i>`).join('')}${x.dates.map((d) => `<b style="left:${((number(d.day) - number(f.first)) / Math.max(1, whole - 1)) * 100}%" data-tip="${esc(f.date(d.day) + '\n' + x.name)}"></b>`).join('')}</div>
         <strong aria-label="${count(x.dates.length, 'time')}">${x.dates.length}</strong>${made ? '' : `<button class="link" data-act="dates" data-name="${esc(x.name)}" aria-label="Change the dates of ${esc(x.name)}">Change</button>`}</li>`;
       const seg = `<div class="seg" role="group" aria-label="Order">${[['most', 'Most cooked'], ['last', 'Latest'], ['name', 'A to Z']].map(([v, l]) => `<button data-act="dish-sort" data-v="${v}" aria-pressed="${sort === v}">${l}</button>`).join('')}</div>`;
@@ -211,7 +212,7 @@ export function analytics({ person, journal, check, esc, keep, store, recipes, r
 
   // ---------- the dates of one recipe ----------
 
-  const log = (name, when, on, was) => ({ doc: 'history', do: 'cook', on, name, at: when, was });
+  const log = (name, when, on, was) => ({ doc: 'history', do: 'cook', on, name, at: when, was, ...(recipe(name) ? {} : { link: name }) });
   const prop = (r, value) => ({ doc: recipeDoc(r.name), do: 'prop', key: 'last made', value });
   const stamp = (x) => x.day + 'T' + (x.time || '00:00') + ':00';
 

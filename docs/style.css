@@ -149,7 +149,7 @@ select.field { border-color: var(--line); width: auto; min-height: 40px; padding
 .count { font-size: .875rem; color: var(--muted); }
 .filters.lean { margin-bottom: 0; gap: 0; } .find { display: flex; flex-wrap: wrap; gap: 8px; } .find input { flex: 1 1 150px; min-width: 0; width: auto; text-overflow: ellipsis; } .find .row { flex-wrap: nowrap; } .find .btn { min-height: 42px; gap: 7px; padding: 0 12px; }
 .find .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .find .btn.on { border-color: var(--accent); background: var(--tint); color: var(--accent); } .find .btn b { min-width: 20px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: .8125rem; line-height: 20px; }
-.drawer:not(:empty) { display: grid; gap: 10px; margin-top: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); } .drawer .muted { font-size: .875rem; }
+.drawer:not(:empty) { display: grid; gap: 10px; margin-top: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); } .drawer .btn.on { border-color: var(--accent); background: var(--tint); color: var(--accent); } .drawer .add .problem { grid-column: 1 / -1; margin: 0; } .drawer .muted { font-size: .875rem; }
 .tally { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 4px 0; } .tally .count { margin-right: 6px; } .tally .chip { min-height: 30px; padding: 0 10px; font-size: .875rem; color: var(--muted); } .tally .chip span { font-size: 1rem; }
 
 .list { list-style: none; }
