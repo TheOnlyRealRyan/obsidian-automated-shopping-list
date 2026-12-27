@@ -23,6 +23,9 @@ export function deckFor({ recipes, days, season, me, note, today }) {
   return out;
 }
 
+// Stands in for a photo: a plate with a knife and a fork, in the colour of the recipe's type
+const DISH = '<svg viewBox="0 0 120 72" aria-hidden="true"><circle cx="60" cy="36" r="25"/><circle cx="60" cy="36" r="15"/><path d="M18 12v12a6 6 0 0 0 12 0V12M24 12v48M98 60V12c-7 4-9 14-9 24h9"/></svg>';
+
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
 export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, refresh, route, DEFAULTS, mainOf }) {
@@ -71,8 +74,9 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     return deck;
   }
 
-  const card = (r, top) => `<article class="swipe-card"${top ? ` data-swipe="${esc(r.name)}"` : ' aria-hidden="true" inert'}>${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" draggable="false" hidden></div>` : ''}<div class="says"><h2>${node(r)}${esc(r.name)}</h2>
-    <p class="muted">${esc([time(r), r.cuisine, made(r)].filter(Boolean).join(', '))}</p><p>${esc(mainOf(r).slice(0, 8).join(', '))}</p>${top ? `<a href="${esc(link(r.name))}" draggable="false">Open recipe</a><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span>` : ''}</div></article>`;
+  const tint = (r) => (r.types[0] ? ` style="--c:var(--${r.types[0]})"` : '');
+  const card = (r, top) => `<article class="swipe-card"${top ? ` data-swipe="${esc(r.name)}"` : ' aria-hidden="true" inert'}><div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><h2>${node(r)}${esc(r.name)}</h2>
+    <p class="muted one">${esc([time(r), r.cuisine, made(r)].filter(Boolean).join(', '))}</p><p class="two">${esc(mainOf(r).slice(0, 8).join(', '))}</p>${top ? `<a href="${esc(link(r.name))}" draggable="false">Open recipe</a><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span>` : ''}</div></article>`;
 
   function deckHtml() {
     if (!me()) return whoHtml();
@@ -80,14 +84,19 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     if (!a) return `<p>That was every dinner for now. A “not now” comes back after two weeks.</p><div class="row" style="margin-top:14px"><button class="btn" data-act="swipe-again">Swipe again from the start</button></div>`;
     return `<div class="swipes">${b ? card(b, false) : ''}${card(a, true)}</div>
       <div class="swipe-do"><button class="btn" data-act="swipe" data-yes="">Not now</button><button class="btn main" data-act="swipe" data-yes="1">Yes</button></div>
-      ${last ? '<div class="swipe-back"><button class="link" data-act="swipe-undo">Undo last swipe</button></div>' : ''}`;
+      <div class="swipe-back"><button class="link" data-act="swipe-undo"${last ? '' : ' style="visibility:hidden"'}>Undo last swipe</button></div>${waiting()}`;
+  }
+
+  function waiting() { // under the card, because it changes while swiping
+    const n = (p) => recent(note().votes, today()).filter((v) => norm(v.who) === norm(p)).length;
+    return `<p class="muted waiting">${esc(others().filter(n).map((p) => `${p} has ${n(p)} ${n(p) === 1 ? 'swipe' : 'swipes'} waiting for you.`).join(' '))}</p>`;
   }
 
   function topHtml() {
     if (!me()) return '';
-    const with_ = others(), n = (p) => recent(note().votes, today()).filter((v) => norm(v.who) === norm(p)).length;
+    const with_ = others();
     return `<p class="muted">Swiping as ${esc(me())}. <button class="link" data-act="people">Change</button></p>${with_.length
-      ? `<p class="muted">A dinner that ${esc(listed(['you', ...with_]))} ${all().length > 2 ? 'all' : 'both'} like goes on the first free day.${esc(with_.filter(n).map((p) => ` ${p} has ${n(p)} ${n(p) === 1 ? 'swipe' : 'swipes'} waiting for you.`).join(''))}</p>`
+      ? `<p class="muted">A dinner that ${esc(listed(['you', ...with_]))} ${all().length > 2 ? 'all' : 'both'} like goes on the first free day.</p>`
       : '<p class="callout">You are the only one here so far. The other person opens this page on their phone and adds their name. You can swipe already.</p>'}`;
   }
 
