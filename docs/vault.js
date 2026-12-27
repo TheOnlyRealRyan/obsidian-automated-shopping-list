@@ -267,7 +267,8 @@ function parseRow(line) {
   return { prefix: line.slice(0, idx), cells: body.split(/(?<!\\)\|/).map((c) => c.trim()) };
 }
 
-export function planTable(all) {
+export const planTable = (all) => tableWith(all, 'dinner');
+export function tableWith(all, column) { // the first table that has this column: { rows: [{ line, prefix, cells }], col } or null
   let fence = false;
   for (let i = 0; i < all.length; i++) {
     if (/^[\s>]*(```|~~~)/.test(all[i])) { fence = !fence; continue; }
@@ -275,7 +276,7 @@ export function planTable(all) {
     const rows = [];
     let j = i;
     for (let r; j < all.length && (r = parseRow(all[j])); j++) rows.push({ line: j, ...r });
-    const col = rows[0].cells.findIndex((c) => norm(c) === 'dinner');
+    const col = rows[0].cells.findIndex((c) => norm(c) === column);
     if (col >= 0 && rows.length > 1 && rows[1].cells.every((c) => /^:?-{2,}:?$/.test(c))) return { rows, col };
     i = j - 1;
   }

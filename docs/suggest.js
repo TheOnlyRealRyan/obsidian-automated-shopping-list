@@ -61,7 +61,7 @@ export function fillDays(o) { // [{ row, day, name, seen, among }] for each empt
   return out.sort((a, b) => a.row - b.row);
 }
 
-export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture }) {
+export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture, meal }) {
   let picks = [];
   const options = () => ({ recipes: recipes(), days: plan(), also: nearby(), season: DEFAULTS.season, luck: Math.random, kitchen: readKitchen(store.view().kitchen) });
   const names = () => plan().map((d, i) => d.name || picks.find((p) => p.row === i)?.name || '');
@@ -166,8 +166,8 @@ export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, t
     sheet(`${head(`Move ${days[row].name}`)}<div class="in"><p class="muted">Now on ${esc(fullDay(days[row].day))}.</p><ul class="list">${days.map((d, i) => (i === row ? '' : `<li><button class="pick" data-act="move-to" data-row="${row}" data-to="${i}">${node(recipe(d.name), d.name ? '' : 'empty')}<b>${esc(fullDay(d.day))}</b><span class="sub">${esc(d.name ? `Swap with ${d.name}` : 'Nothing planned')}</span></button></li>`)).join('')}</ul></div>`, '', () => redrawPlan());
   };
   acts['move-to'] = (b) => {
-    const row = Number(b.dataset.row), row2 = Number(b.dataset.to), days = plan(), a = days[row], z = days[row2];
-    const swap = (from, to) => store.add({ doc: 'plan', do: 'swap', row, day: a.day, from, row2, day2: z.day, to, fromLink: !!recipe(from), toLink: !!recipe(to) });
+    const row = Number(b.dataset.row), row2 = Number(b.dataset.to), days = plan(), a = days[row], z = days[row2], along = meal.follow(a, z);
+    const swap = (from, to) => store.add({ doc: 'plan', do: 'swap', row, day: a.day, from, row2, day2: z.day, to, fromLink: !!recipe(from), toLink: !!recipe(to) }, ...along);
     swap(a.name, z.name);
     $('#sheet').close(); redrawPlan(row2);
     toast(z.name ? `${a.name} and ${z.name} swapped.` : `${a.name} moved to ${fullDay(z.day)}.`, ['Undo', () => { swap(z.name, a.name); redrawPlan(row); }], 8000);

@@ -10,6 +10,7 @@ import * as P from './people.js';
 import { shopOps } from './shop.js';
 import { setCook } from './cooks.js';
 import { WEEKS, applyWeeks, isDate } from './dates.js';
+import { MEAL_NOTE, setMeal, swapMeals } from './mealnote.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
@@ -17,14 +18,14 @@ const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind)
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
 // Someone with a plan of their own has their own copy of these notes, such as "Dinner Plan Abby" with the kind "plan-abby".
 // The rest of the site asks for "plan" and gets the right one. Recipes are everyone's
-const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history'];
+const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history', 'meals'];
 const base = (doc) => (/^recipe\//.test(doc) ? doc : doc.split('-')[0]);
 const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tue |  |\n| Wed |  |\n| Thu |  |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n';
 const PORTIONS = 'portions of ';
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS };
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE };
 const startOf = (doc) => STARTS[doc] ?? (doc.startsWith('recipe/') ? undefined : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => (['history', 'kitchen', 'people', 'weeks'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -41,6 +42,8 @@ function apply(op, text) {
     const r = V.swapPlan(text, op);
     return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
   }
+  if (op.do === 'meal') return { text: setMeal(text, op) };
+  if (op.do === 'meal-swap') return { text: swapMeals(text, op) };
   if (op.do === 'like') return { text: P.setFavourite(text, op) };
   if (op.do === 'vote') return { text: P.setVote(text, op) };
   if (op.do === 'unvote') return { text: P.clearSwipes(text, op) };
@@ -98,9 +101,9 @@ export class Store {
 
   portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 1; } // for someone with a plan of their own
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, macros }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, macros }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', macros: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', macros: '' };
     const shown = (kind) => (this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
     if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {

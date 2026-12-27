@@ -34,7 +34,7 @@ export function missedOf({ plan, weeks, cooked, isRecipe, today = iso(new Date()
 
 const HELP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.300 9.300a2.750 2.750 0 1 1 4.200 2.300c-.9.6-1.500 1.100-1.500 2.100M12 16.900v.1"/></svg>';
 
-export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, ask, chosen, plan, node, link, acts, sheet, toast, redrawPlan, markCooked }) {
+export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, ask, chosen, plan, node, link, acts, sheet, toast, redrawPlan, markCooked, meal }) {
   const known = () => ({ weeks: when.weeks(), cooked: when.cooked(), isRecipe: (name) => !!dish(name) });
   const of = (d) => outcome(d, known());
   const list = () => missedOf({ plan: when.days(0), ...known(), isRecipe: (name) => !!recipe(name) });
@@ -73,7 +73,8 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
     if (r) return markCooked(r, row, { day: date, date, name: r.name }, undo ?? undefined);
     const note = (to, said) => store.add({ doc: 'weeks', do: 'plan', day: date, to, link: false, said });
     note(name, 'yes'); redrawPlan();
-    toast(`${name} added to ${spoken(date)}.`, ['Undo', () => { note(was?.name ?? '', was?.said ?? ''); undo?.(); redrawPlan(); }], 8000);
+    const said = () => toast(`${name} added to ${spoken(date)}.`, ['Undo', () => { note(was?.name ?? '', was?.said ?? ''); undo?.(); redrawPlan(); }], 8000);
+    if (meal.entry(date, name)) said(); else meal.open({ date, meal: 'dinner', name }, said); // straight on to where it came from and its macros
   }
 
   const cooks = (date, name) => when.cooked().filter((c) => c.day === date && norm(c.name) === norm(name));
@@ -81,7 +82,7 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
     const end = of(d), r = end.name && recipe(end.name), on = data(d.date, end.name), made = end.name ? cooks(d.date, end.name)[0] : null;
     if (!end.name) return '';
     const state = !dish(end.name) ? '' : end.is === 'cooked' ? (end.on ? 'Cooked on ' + spoken(end.on) : 'Cooked') : end.is === 'skipped' ? 'Skipped' : 'Not marked as cooked yet', said = [state, !r && (state ? 'no recipe' : 'No recipe')].filter(Boolean).join(', ');
-    return chosen({ name: end.name, r, meta: said, buttons: `${['ask', 'skipped'].includes(end.is) ? `<button class="btn main" data-act="was-cooked" ${on}>${end.is === 'ask' ? 'Cooked' : 'Cooked after all'}</button>` : ''}${end.is === 'ask' ? `<button class="btn" data-act="was-skipped" ${on}>Skipped</button>` : ''}${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a>` : ''}${made ? `<button class="btn" data-act="score" data-name="${esc(made.name)}" data-at="${esc((made.day + ' ' + made.time).trim())}">Score</button>` : ''}<button class="btn" data-act="was-not" ${on}>Remove</button>` });
+    return chosen({ name: end.name, r, meta: (!r && meal.about(meal.entry(d.date, end.name))) || said, buttons: `${['ask', 'skipped'].includes(end.is) ? `<button class="btn main" data-act="was-cooked" ${on}>${end.is === 'ask' ? 'Cooked' : 'Cooked after all'}</button>` : ''}${end.is === 'ask' ? `<button class="btn" data-act="was-skipped" ${on}>Skipped</button>` : ''}${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a>` : meal.button(d.date, end.name, end.is !== 'ask')}${made ? `<button class="btn" data-act="score" data-name="${esc(made.name)}" data-at="${esc((made.day + ' ' + made.time).trim())}">Score</button>` : ''}<button class="btn" data-act="was-not" ${on}>Remove</button>` });
   }
   async function remove(date, name, title, yes) { // takes a dinner off a day that is over, and out of the history if it is there
     const made = cooks(date, name), r = recipe(name), { row, day } = find(date, name), note = when.weeks().days.get(date);
@@ -93,7 +94,7 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
     }
     if (row >= 0) ops.push({ doc: 'plan', do: 'plan', row, day: day.day, from: day.name, to: '', link: false });
     if (note && norm(note.name) === norm(name)) ops.push({ doc: 'weeks', do: 'plan', day: date, to: '', link: false });
-    store.add(...ops); redrawPlan();
+    store.add(...ops, ...meal.drop(date, name)); redrawPlan();
     return true;
   }
   acts['was-not'] = async (b) => { const { date, name } = b.dataset; if (await remove(date, name, `Remove ${name}?`, 'Remove')) toast(`${name} removed.`); };

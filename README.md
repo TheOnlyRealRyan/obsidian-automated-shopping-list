@@ -13,12 +13,13 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Portions, last made | `scale` and `last made` in the recipe's properties |
 | Favourites and your own tags | `tags` in the recipe's properties. Ryan's favourites have the tag `favourite`, the others' are in `Dinner People` |
 | Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table |
+| Where leftovers, takeaways and meals out came from, what was ordered, their cost and macros, and Ryan's breakfasts and lunches | the table in `Personal/Food/Lists/Meals.md`, one row for each meal of a day, made when first needed. Macros are for one person, the cost is for everyone, and `~` before the kcal marks an estimate |
 | Scores, minutes and what to change next time | the columns "Rating" (`Ryan 4, Sam 5`), "Minutes" and "Next time" in that same table, made with the first value |
 | Photos | added on a recipe's page, saved in `Media/Images` and linked at the top of the note. A replaced photo stays in the folder |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | What is in the kitchen (In my fridge) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
 | Swipes, matches and the favourites of Micaela and Abby | `Personal/Food/Lists/Dinner People.md`, made when first needed |
-| Abby's plan, shopping list, fridge and cooking history | Notes ending in `Abby` in `Personal/Food/Lists`, made when first needed |
+| Abby's plan, shopping list, fridge, cooking history and meals | Notes ending in `Abby` in `Personal/Food/Lists`, made when first needed |
 | The macros of each ingredient, read only | `Personal/Food/Lists/Ingredient Macros.md` |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
 | Extra shopping items, and items moved to another shop section | the "Extra shopping items" and "Shop sections" callouts in the same note. Items in the kitchen note count as ticked on the site; one unticked there goes under "Needed anyway" until the next reset |
@@ -36,11 +37,13 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 - `docs/peek.js` is the floating card with a recipe's photo and main facts. Anything with `data-peek="recipe name"` gets it; the roulette, Auto suggest and the recipes beside the plan use it.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
 - `docs/profile.js` is who uses the device: the names on the sign-in screen, the menu under the person icon, and what a guest may not do. Ryan, Micaela and Abby share one password, so their names are not proof of who someone is. Guest has another password and gets a key with which the script only answers requests that read.
-- Abby has their own plan: notes such as `Dinner Plan Abby` stand in for the shared ones (`OWN` in `docs/store.js`). That goes for the plan, the shopping list, the fridge, the cooking history and the portions. Recipes and ideas are shared.
+- Abby has their own plan: notes such as `Dinner Plan Abby` stand in for the shared ones (`OWN` in `docs/store.js`). That goes for the plan, the shopping list, the fridge, the cooking history, the meals and the portions. Recipes and ideas are shared.
 - `docs/match.js` is Swipe to match. Only Ryan and Micaela see it. A dinner that both say yes to is a match: a window celebrates it on each device and offers to plan it on a free day or later. A swipe counts for two weeks. `docs/people.js` reads and writes the note.
 - `docs/journal.js` asks for a score after cooking, runs the cooking clock, shows On this day, and adds the Monthly report and Badges sections to Analytics. `docs/cooks.js` does the counting for it and `docs/story.js` draws the report as pictures. Badges and stamps are worked out from the history each time, so nothing else is stored.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js` and, from the note `Ingredient Macros.md` kept there, `docs/macro-list.js`.
 - `docs/dates.js` gives the plan its dates and reads the other weeks.
+- `docs/meals.js` is the details form of a dinner without a recipe, and Breakfast and Lunch beside the dinner plan; `docs/mealnote.js` reads and writes the note. None of it counts as cooked. Only Ryan's profile shows breakfast and lunch. That hides them on the site, it does not protect them, as the profiles share a password.
+- `docs/tracker.js` is the Macros section of Analytics, with its sums in `docs/tally.js`. Recipes count with the macros they have now.
 - `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for a name and the password.
 - `docs/sw.js` keeps a copy of the site's files in the browser, so it opens without a signal. With a signal the newest version always comes first. It follows the stamps in `index.html`, so a release needs no change to it.

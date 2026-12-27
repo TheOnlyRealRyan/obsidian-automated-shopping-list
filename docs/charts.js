@@ -12,14 +12,14 @@ export function ticks(max) {
 }
 
 // parts: [{ label, n, color, href }]. A circle split into its parts, with the total in the middle and every number beside it
-export function donut(parts, { total, unit }) {
+export function donut(parts, { total, unit, shares = true }) { // shares: false when the parts are percents themselves
   const list = parts.filter((p) => p.n), all = list.reduce((n, p) => n + p.n, 0), R = 42, round = 2 * Math.PI * R, gap = list.length > 1 ? 1.6 : 0;
   let from = 0;
   const arcs = list.map((p) => {
     const len = (p.n / all) * round, at = from; from += len;
-    return `<circle cx="60" cy="60" r="${R}" stroke="${p.color}" stroke-dasharray="${Math.max(.8, len - gap)} ${round}" stroke-dashoffset="${-(at + gap / 2)}" data-tip="${esc(`${p.n} (${share(p.n, all)})\n${p.label}`)}"/>`;
+    return `<circle cx="60" cy="60" r="${R}" stroke="${p.color}" stroke-dasharray="${Math.max(.8, len - gap)} ${round}" stroke-dashoffset="${-(at + gap / 2)}" data-tip="${esc(`${shares ? `${p.n} (${share(p.n, all)})` : p.n + '%'}\n${p.label}`)}"/>`;
   }).join('');
-  const row = (p) => `<i class="key" style="background:${p.color}"></i><span>${esc(p.label)}</span><b>${p.n}</b><small>${share(p.n, all)}</small>`;
+  const row = (p) => `<i class="key" style="background:${p.color}"></i><span>${esc(p.label)}</span>${shares ? `<b>${p.n}</b><small>${share(p.n, all)}</small>` : `<b></b><small>${p.n}%</small>`}`;
   return `<div class="donut"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${arcs || `<circle cx="60" cy="60" r="${R}" stroke="var(--raise)"/>`}</g></svg><div class="mid"><b>${total ?? all}</b><span>${esc(unit)}</span></div></div>
     <ul class="legend">${list.map((p) => `<li>${p.href ? `<a href="${esc(p.href)}">${row(p)}</a>` : `<div>${row(p)}</div>`}</li>`).join('')}</ul></div>`;
 }
@@ -39,12 +39,12 @@ export function bars(rows) {
 const grid = (steps) => `<div class="grid" aria-hidden="true">${steps.map((t) => `<span style="bottom:${(t / steps.at(-1)) * 100}%"><em>${t}</em></span>`).join('')}</div>`;
 
 // cols: [{ label, parts: [{ label, n, color }], act }]. Standing bars, split into parts when there is more than one
-export function columns(cols, { name }) {
+export function columns(cols, { name, amount = (n) => `${n} ${n === 1 ? 'time' : 'times'}` }) {
   const sum = (c) => c.parts.reduce((n, p) => n + p.n, 0), steps = ticks(Math.max(...cols.map(sum))), top = steps.at(-1);
   return `<div class="plot">${grid(steps)}<div class="cols" role="group" aria-label="${esc(name)}">${cols.map((c) => {
-    const n = sum(c), some = c.parts.filter((p) => p.n), tip = `${n} ${n === 1 ? 'time' : 'times'}\n${c.title ?? c.label}${some.length > 1 || some[0]?.label ? '\n' + some.map((p) => `${p.label}: ${p.n}`).join('\n') : ''}`;
+    const n = sum(c), some = c.parts.filter((p) => p.n), tip = `${amount(n)}\n${c.title ?? c.label}${some.length > 1 || some[0]?.label ? '\n' + some.map((p) => `${p.label}: ${p.n}`).join('\n') : ''}`;
     const tag = c.act && n ? 'button' : 'div';
-    return `<${tag} class="col" ${n ? `data-tip="${esc(tip)}"` : ''} ${tag === 'button' ? c.act + ` aria-label="${esc(tip.replace(/\n/g, ', '))}"` : `role="img" aria-label="${esc((c.title ?? c.label) + ': ' + n)}"`}><span class="stack" style="height:${(n / top) * 100}%">${some.map((p) => `<i style="flex:${p.n};background:${p.color}"></i>`).reverse().join('')}</span></${tag}>`;
+    return `<${tag} class="col" ${n ? `data-tip="${esc(tip)}"` : ''} ${tag === 'button' ? c.act + ` aria-label="${esc(tip.replace(/\n/g, ', '))}"` : `role="img" aria-label="${esc((c.title ?? c.label) + ': ' + amount(n))}"`}><span class="stack" style="height:${(n / top) * 100}%">${some.map((p) => `<i style="flex:${p.n};background:${p.color}"></i>`).reverse().join('')}</span></${tag}>`;
   }).join('')}</div></div><div class="axis" aria-hidden="true">${cols.map((c) => `<span>${esc(c.label)}</span>`).join('')}</div>`;
 }
 

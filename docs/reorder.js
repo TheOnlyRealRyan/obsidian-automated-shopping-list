@@ -16,7 +16,7 @@ export function swapsOf(names, order) { // order[i] is the place that the dinner
 
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.500h14M5 12h14M5 16.500h14"/></svg>';
 
-export function reorder({ $, esc, store, plan, recipe, node, fullDay, acts, sheet, toast, redrawPlan }) {
+export function reorder({ $, esc, store, plan, recipe, node, fullDay, acts, sheet, toast, redrawPlan, meal }) {
   const open = () => plan().map((d, row) => ({ ...d, row })).filter((d) => !gone(d)); // a day that is over keeps its dinner
   const can = () => open().length > 1 && open().some((d) => d.name);
   let days = [];
@@ -49,8 +49,10 @@ export function reorder({ $, esc, store, plan, recipe, node, fullDay, acts, shee
       [now[i], now[j]] = [now[j], now[i]];
       return o;
     };
-    store.add(...swaps.map(op)); redrawPlan();
-    toast('Dinners reordered.', ['Undo', () => { store.add(...swaps.toReversed().map(op)); redrawPlan(); }], 8000);
+    // what is known about a dinner without a recipe moves along with it
+    const along = list.some((d) => meal.entry(d.date, d.name)) ? ([i, j]) => [{ doc: 'meals', do: 'meal-swap', date: list[i].date, date2: list[j].date }] : () => [], both = (s) => [op(s), ...along(s)];
+    store.add(...swaps.flatMap(both)); redrawPlan();
+    toast('Dinners reordered.', ['Undo', () => { store.add(...swaps.toReversed().flatMap(both)); redrawPlan(); }], 8000);
   };
 
   // ---------- dragging: by the stripes with a finger, so that the rest still scrolls, and by the whole row with a mouse ----------

@@ -68,7 +68,7 @@ export function example(recipes, today) {
 
 const SECTIONS = [['', 'Overview'], ['time', 'Over time'], ['dishes', 'Dishes'], ['book', 'Recipe book']];
 
-export function analytics({ person, journal, check, esc, keep, store, recipes, recipe, recipeDoc, node, link, pages, acts, forms, sheet, toast, refresh, $ }) {
+export function analytics({ person, journal, tracker, check, esc, keep, store, recipes, recipe, recipeDoc, node, link, pages, acts, forms, sheet, toast, refresh, $ }) {
   const today = () => dayOf(new Date()), thisYear = () => today().slice(0, 4);
   let range = null, saved = {}, made = null, sort = 'most', more = false; // made: the example dates while they are shown
   const own = () => { const text = store.view().history; if (saved.text !== text) saved = { text, rows: readCooks(text) }; return saved.rows; };
@@ -183,16 +183,16 @@ export function analytics({ person, journal, check, esc, keep, store, recipes, r
   // ---------- the page ----------
 
   function html(section = '') {
-    const extra = journal.sections.find((s) => s.id === section); // the sections of journal.js, which pick their own period
+    const extras = [tracker, ...journal.sections], extra = extras.find((s) => s.id === section); // the sections of tracker.js and journal.js, which pick their own period
     const health = section === check.id; // about the notes, so without a period or the cooking dates
     if (!draw[section] && !extra && !health) section = '';
     const f = facts(), waits = store.held, few = own().length < 10;
-    return `<div class="stats-top"><nav class="views" aria-label="Analytics">${[...SECTIONS, ...[...journal.sections, check].map((s) => [s.id, s.label])].map(([id, label]) => `<a href="#/analytics${id ? '/' + id : ''}"${section === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-      ${health ? `</div>${check.html()}` : `<div class="row">${extra ? extra.side?.(f.all) ?? '' : `<select class="field" data-range aria-label="Period">${f.years.map((y) => `<option value="${y}"${y === range ? ' selected' : ''}>${y}</option>`).join('')}<option value=""${range === '' ? ' selected' : ''}>All years</option></select>`}${made ? '' : '<button class="btn" data-act="dates">Add a past date</button>'}</div></div>
+    return `<div class="stats-top"><nav class="views" aria-label="Analytics">${[...SECTIONS, ...[...extras, check].map((s) => [s.id, s.label])].map(([id, label]) => `<a href="#/analytics${id ? '/' + id : ''}"${section === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+      ${health ? `</div>${check.html()}` : `<div class="row">${extra ? extra.side?.(f.all) ?? '' : `<select class="field" data-range aria-label="Period">${f.years.map((y) => `<option value="${y}"${y === range ? ' selected' : ''}>${y}</option>`).join('')}<option value=""${range === '' ? ' selected' : ''}>All years</option></select>`}${made || extra?.quiet ? '' : '<button class="btn" data-act="dates">Add a past date</button>'}</div></div>
       ${made ? '<div class="banner"><p><b>These dates are made up.</b> They show what the charts look like with two years of dinners, and nothing is saved.</p><button class="btn" data-act="example">Back to my dates</button></div>'
     : few ? `<div class="banner"><p><b>${own().length ? `${count(own().length, 'date')} recorded so far.` : 'No dates recorded yet.'}</b> Every dinner you mark as cooked fills in these charts.</p><button class="btn" data-act="example">Show example dates</button></div>` : ''}
       ${waits ? `<div class="banner"><p><b>${count(waits, 'change')} to the history waiting.</b> They are kept in this browser until the new version of the Google script is deployed.</p></div>` : ''}
-      ${extra ? extra.html(f.all) : draw[section](f)}`}`;
+      ${extra ? extra.html(f.all, !!made) : draw[section](f)}`}`;
   }
 
   pages.analytics = {

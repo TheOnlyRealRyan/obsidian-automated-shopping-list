@@ -11,8 +11,8 @@ export const USERS = [...MEMBERS, GUEST];
 const EDITS = ['text', 'other', 'clear', 'cooked', 'scale', 'planit', 'planon', 'reset', 'reset-ask', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
   'was-it', 'was-cooked', 'was-skipped', 'was-moved', 'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'extra-off',
-  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'move', 'move-to', 'tags', 'tag', 'favourite', 'clear-plan'];
-const FORMS = ['other', 'date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password'];
+  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'move', 'move-to', 'tags', 'tag', 'favourite', 'clear-plan', 'meal', 'meal-off', 'meal-again'];
+const FORMS = ['other', 'date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal'];
 const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
