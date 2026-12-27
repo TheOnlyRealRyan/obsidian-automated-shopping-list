@@ -25,7 +25,7 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const run = { sync: sync_, write: write_, create: create_, image: image_, photo: photo_, page: page_, password: password_ }[q.action];
+    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, page: page_, password: password_ }[q.action];
     if (q.action === 'login') out = login_(q);
     else if (!props_().getProperty('KEY') || q.key !== props_().getProperty('KEY')) out = { error: 'key' };
     else out = run ? run(q) : { error: 'unknown request' };
@@ -112,8 +112,8 @@ const text_ = id => call_(API + '/' + id + '?alt=media').getContentText('UTF-8')
 /** Everything the site shows. The text is sent only for notes that differ from what the browser has: q.have is { id: version }. */
 function sync_(q) {
   const have = q.have || {}, files = list_(), need = files.filter(f => have[f.id] !== f.ver);
-  for (let i = 0; i < need.length; i += 40) {
-    const part = need.slice(i, i + 40);
+  for (let i = 0; i < need.length; i += 100) {
+    const part = need.slice(i, i + 100);
     UrlFetchApp.fetchAll(part.map(f => request_(API + '/' + f.id + '?alt=media')))
       .forEach((r, n) => { part[n].text = check_(r).getContentText('UTF-8'); });
   }
@@ -180,14 +180,29 @@ function create_(q) {
 
 /** A picture from Media/Images, scaled down by Drive because the originals are up to 10 MB. */
 function image_(q) {
-  const name = String(q.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const found = JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and name = '" + name + "' and trashed = false", fields: 'files(id,size,mimeType,thumbnailLink)' })).getContentText()).files[0];
-  if (found && !found.thumbnailLink && Number(found.size) < 3e6) { // a new photo, which Drive has not scaled down yet
-    return { type: found.mimeType, data: Utilities.base64Encode(call_(API + '/' + found.id + '?alt=media').getBlob().getBytes()) };
-  }
-  if (!found || !found.thumbnailLink) return { missing: true };
-  const r = call_(found.thumbnailLink.replace(/=s\d+$/, '=s1200')), blob = r.getBlob();
-  return { type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+  const name = String(q.name || ''), r = images_({ names: [name] }).images[name];
+  if (!r) throw Error('Google Drive did not send this picture.');
+  return r;
+}
+
+/** Up to ten pictures in one answer: { name: picture }. One that Drive would not send now is left out, so the others still arrive. */
+function images_(q) {
+  const names = (Array.isArray(q.names) ? q.names : []).map(String).filter((n, i, all) => all.indexOf(n) === i).slice(0, 10), images = {}, ask = [];
+  if (!names.length) return { images };
+  const quoted = n => "name = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  const found = JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and (" + names.map(quoted).join(' or ') + ') and trashed = false', pageSize: 100, fields: 'files(id,name,size,mimeType,thumbnailLink)' })).getContentText()).files;
+  names.forEach(name => {
+    const f = found.find(x => x.name === name) || found.find(x => x.name.toLowerCase() === name.toLowerCase()); // Drive does not mind capitals
+    if (f && f.thumbnailLink) ask.push({ name, url: f.thumbnailLink.replace(/=s\d+$/, '=s1200') });
+    else if (f && Number(f.size) < 3e6) ask.push({ name, url: API + '/' + f.id + '?alt=media', type: f.mimeType }); // a new photo, which Drive has not scaled down yet
+    else images[name] = { missing: true };
+  });
+  if (ask.length) UrlFetchApp.fetchAll(ask.map(a => request_(a.url))).forEach((r, i) => {
+    if (r.getResponseCode() >= 300) return;
+    const blob = r.getBlob();
+    images[ask[i].name] = { type: ask[i].type || blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+  });
+  return { images };
 }
 
 /** Saves a photo of a recipe in Media/Images, under a name that no picture there has yet. The site links it in the note. */

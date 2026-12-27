@@ -20,6 +20,7 @@ export function world({ old = false } = {}) {
   const answer = (code, body, type = 'application/json') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)), getBlob: () => ({ getContentType: () => type, getBytes: () => Buffer.from(body) }) });
   const fetch = (url, o = {}) => {
     const u = new URL(url), id = u.pathname.split('/files/')[1];
+    if (u.pathname.startsWith('/broken')) return answer(500, {});
     if (u.hostname === 'lh3.example') return answer(200, 'jpeg ' + url, 'image/jpeg');
     if (web[url]) { assert.equal(o.headers.Authorization, undefined); return web[url]; }
     assert.equal(o.headers.Authorization, 'Bearer token');
@@ -29,8 +30,11 @@ export function world({ old = false } = {}) {
     }
     if (u.pathname.startsWith('/upload/')) { const f = drive.get(id); f.text = Buffer.from(o.payload).toString('utf8'); f.t = ++n; return answer(200, meta(f)); }
     if (id) { const f = drive.get(id); if (!f) return answer(404, {}); return answer(200, u.searchParams.get('alt') === 'media' ? f.text : meta(f)); }
-    const q = u.searchParams.get('q'), img = q.match(/name = '(.*?)' and/);
-    if (img) { const f = [...drive.values()].find((x) => x.name === img[1].replace(/\\'/g, "'") && x.parents[0] === 'I'); return answer(200, { files: img[1] === 'a.png' ? [{ thumbnailLink: 'https://lh3.example/x=s220' }] : f ? [{ id: f.id, size: '9', mimeType: 'image/jpeg' }] : [] }); }
+    const q = u.searchParams.get('q'), img = /name = '/.test(q);
+    if (img) return answer(200, { files: [...q.matchAll(/name = '((?:\\.|[^'\\])*)'/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).flatMap((name) => {
+      const f = [...drive.values()].find((x) => x.name === name && x.parents[0] === 'I');
+      return name === 'a.png' ? [{ name, thumbnailLink: 'https://lh3.example/x=s220' }] : name === 'broken.png' ? [{ name, thumbnailLink: 'https://lh3.example/broken=s220' }] : f ? [{ id: f.id, name, size: '9', mimeType: 'image/jpeg' }] : [];
+    }) });
     const parents = [...q.matchAll(/'(\w+)' in parents/g)].map((m) => m[1]);
     return answer(200, { files: [...drive.values()].filter((f) => !f.trashed && parents.includes(f.parents[0])).sort((a, b) => b.t - a.t).map(meta) });
   };
@@ -182,6 +186,13 @@ test('pictures', async () => {
   const w = world(), s = await w.browser();
   assert.match(Buffer.from((await s.ask('image', { name: 'a.png' })).data, 'base64').toString(), /=s1200$/);
   assert.equal((await s.ask('image', { name: 'b.png' })).missing, true);
+  await assert.rejects(s.ask('image', { name: 'broken.png' }), /did not send/);
+  await s.ask('photo', { name: "Mom's pie", data: '/9j/4AA=' });
+  const { images } = await s.ask('images', { names: ['a.png', "Mom's pie.jpg", 'b.png', 'broken.png'] });
+  assert.deepEqual(Object.keys(images).sort(), ["Mom's pie.jpg", 'a.png', 'b.png']); // the one that failed is left out
+  assert.match(Buffer.from(images['a.png'].data, 'base64').toString(), /=s1200$/);
+  assert.equal(images["Mom's pie.jpg"].type, 'image/jpeg');
+  assert.equal(images['b.png'].missing, true);
 });
 
 test('a photo: saved under a free name, linked in the note, and shown before Drive has scaled it', async () => {
