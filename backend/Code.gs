@@ -193,15 +193,19 @@ function images_(q) {
   const found = JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and (" + names.map(quoted).join(' or ') + ') and trashed = false', pageSize: 100, fields: 'files(id,name,size,mimeType,thumbnailLink)' })).getContentText()).files;
   names.forEach(name => {
     const f = found.find(x => x.name === name) || found.find(x => x.name.toLowerCase() === name.toLowerCase()); // Drive does not mind capitals
-    if (f && f.thumbnailLink) ask.push({ name, url: f.thumbnailLink.replace(/=s\d+$/, '=s1200') });
+    if (f && f.thumbnailLink) ask.push({ name, url: f.thumbnailLink.replace(/=s\d+$/, '=s1200-rj'), plain: f.thumbnailLink.replace(/=s\d+$/, '=s1200') }); // -rj: as a JPEG, because a photo scaled as PNG is up to ten times larger
     else if (f && Number(f.size) < 3e6) ask.push({ name, url: API + '/' + f.id + '?alt=media', type: f.mimeType }); // a new photo, which Drive has not scaled down yet
     else images[name] = { missing: true };
   });
-  if (ask.length) UrlFetchApp.fetchAll(ask.map(a => request_(a.url))).forEach((r, i) => {
-    if (r.getResponseCode() >= 300) return;
-    const blob = r.getBlob();
-    images[ask[i].name] = { type: ask[i].type || blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
-  });
+  const get = list => { // returns the ones that did not come
+    if (!list.length) return [];
+    return UrlFetchApp.fetchAll(list.map(a => request_(a.url))).map((r, i) => {
+      if (r.getResponseCode() >= 300) return list[i];
+      const blob = r.getBlob();
+      images[list[i].name] = { type: list[i].type || blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+    }).filter(Boolean);
+  };
+  get(get(ask).filter(a => a.plain).map(a => ({ name: a.name, url: a.plain })));
   return { images };
 }
 

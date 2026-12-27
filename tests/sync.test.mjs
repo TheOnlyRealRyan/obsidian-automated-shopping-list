@@ -20,7 +20,7 @@ export function world({ old = false } = {}) {
   const answer = (code, body, type = 'application/json') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)), getBlob: () => ({ getContentType: () => type, getBytes: () => Buffer.from(body) }) });
   const fetch = (url, o = {}) => {
     const u = new URL(url), id = u.pathname.split('/files/')[1];
-    if (u.pathname.startsWith('/broken')) return answer(500, {});
+    if (u.pathname.startsWith('/broken') || /^\/pngonly.*-rj$/.test(u.pathname)) return answer(500, {});
     if (u.hostname === 'lh3.example') return answer(200, 'jpeg ' + url, 'image/jpeg');
     if (web[url]) { assert.equal(o.headers.Authorization, undefined); return web[url]; }
     assert.equal(o.headers.Authorization, 'Bearer token');
@@ -33,7 +33,7 @@ export function world({ old = false } = {}) {
     const q = u.searchParams.get('q'), img = /name = '/.test(q);
     if (img) return answer(200, { files: [...q.matchAll(/name = '((?:\\.|[^'\\])*)'/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).flatMap((name) => {
       const f = [...drive.values()].find((x) => x.name === name && x.parents[0] === 'I');
-      return name === 'a.png' ? [{ name, thumbnailLink: 'https://lh3.example/x=s220' }] : name === 'broken.png' ? [{ name, thumbnailLink: 'https://lh3.example/broken=s220' }] : f ? [{ id: f.id, name, size: '9', mimeType: 'image/jpeg' }] : [];
+      return name === 'a.png' ? [{ name, thumbnailLink: 'https://lh3.example/x=s220' }] : name === 'png.png' ? [{ name, thumbnailLink: 'https://lh3.example/pngonly=s220' }] : name === 'broken.png' ? [{ name, thumbnailLink: 'https://lh3.example/broken=s220' }] : f ? [{ id: f.id, name, size: '9', mimeType: 'image/jpeg' }] : [];
     }) });
     const parents = [...q.matchAll(/'(\w+)' in parents/g)].map((m) => m[1]);
     return answer(200, { files: [...drive.values()].filter((f) => !f.trashed && parents.includes(f.parents[0])).sort((a, b) => b.t - a.t).map(meta) });
@@ -184,13 +184,14 @@ test('a recipe removed in Obsidian drops its waiting edit with a message', async
 
 test('pictures', async () => {
   const w = world(), s = await w.browser();
-  assert.match(Buffer.from((await s.ask('image', { name: 'a.png' })).data, 'base64').toString(), /=s1200$/);
+  assert.match(Buffer.from((await s.ask('image', { name: 'a.png' })).data, 'base64').toString(), /=s1200-rj$/);
   assert.equal((await s.ask('image', { name: 'b.png' })).missing, true);
   await assert.rejects(s.ask('image', { name: 'broken.png' }), /did not send/);
   await s.ask('photo', { name: "Mom's pie", data: '/9j/4AA=' });
   const { images } = await s.ask('images', { names: ['a.png', "Mom's pie.jpg", 'b.png', 'broken.png'] });
   assert.deepEqual(Object.keys(images).sort(), ["Mom's pie.jpg", 'a.png', 'b.png']); // the one that failed is left out
-  assert.match(Buffer.from(images['a.png'].data, 'base64').toString(), /=s1200$/);
+  assert.match(Buffer.from(images['a.png'].data, 'base64').toString(), /=s1200-rj$/);
+  assert.match(Buffer.from((await s.ask('image', { name: 'png.png' })).data, 'base64').toString(), /=s1200$/); // Drive would not make a JPEG of it
   assert.equal(images["Mom's pie.jpg"].type, 'image/jpeg');
   assert.equal(images['b.png'].missing, true);
 });
