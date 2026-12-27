@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
 import { fillDays, isWeekday, rank, thrift } from '../docs/suggest.js';
 import { deal, passed, pegs, turnTo } from '../docs/roulette.js';
+import { thump } from '../docs/sounds.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
 import { cookedDates, planText } from '../docs/week.js';
@@ -133,4 +134,11 @@ test('the wheel clicks once for each peg', () => {
   assert.deepEqual([1, 2, 4, 9, 10].map(pegs), [9, 10, 12, 9, 10]);
   let clicks = 0; for (let a = 0; a < 720; a += 0.5) clicks += passed(a, a + 0.5, 36);
   assert.equal(clicks, 20);
+});
+
+test('the roulette has one bass thump, without clipping or hard edges', () => {
+  const d = thump(48000), power = (f) => { let a = 0, b = 0; d.forEach((v, i) => { const w = 2 * Math.PI * f * i / 48000; a += v * Math.cos(w); b += v * Math.sin(w); }); return a * a + b * b; };
+  assert.deepEqual(d, thump(48000));
+  assert.ok(Math.max(...d.map(Math.abs)) <= 0.9 && Math.abs(d[0]) < 0.01 && Math.abs(d.at(-1)) < 0.01);
+  for (const high of [400, 1000, 2500]) assert.ok(power(70) > 20 * power(high), `${high} Hz`);
 });
