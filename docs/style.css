@@ -161,25 +161,14 @@ select.field { border-color: var(--line); width: auto; min-height: 40px; padding
 .pick .end { grid-column: 3; grid-row: 1 / span 2; font-size: .875rem; color: var(--muted); white-space: nowrap; }
 .pick .node { grid-row: 1 / span 2; }
 
-table.book { width: 100%; border-collapse: collapse; font-size: .9375rem; }
-.book th { padding: 8px 12px; text-align: left; font-weight: 550; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
-.book td { padding: 0 12px; height: 46px; border-bottom: 1px solid var(--line); color: var(--muted); }
-@media (hover: hover) { .book tr:hover td { background: var(--rail); } }
-.book td:first-child, .book th:first-child { padding-left: 4px; }
-.book a { display: flex; align-items: center; gap: 12px; min-height: 45px; color: var(--text); font-weight: 600; text-decoration: none; }
-@media (hover: hover) { .book a:hover { color: var(--accent); } }
+.book { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 0 32px; list-style: none; } .book li { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--line); } .book .pick { flex: 1; min-width: 0; padding-left: 4px; }
 
-.book tr td.fav, .book th.fav { width: 44px; padding: 0; }
 .star { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
 .star svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .star[aria-pressed=true] { color: var(--accent); } .star[aria-pressed=true] svg { fill: currentColor; }
 @media (hover: hover) { .star:hover { color: var(--accent); } }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .stack { display: grid; gap: 14px; align-content: start; }
-@media (max-width: 860px) {
-  .book tr { position: relative; padding-right: 48px; }
-  .book tr td.fav { display: block; position: absolute; right: -6px; top: 6px; width: auto; }
-}
 
 /* The sidebar, like the file pane in Obsidian. A drawer below 1150px */
 #side { position: fixed; z-index: 5; inset: 0 auto 0 0; width: 264px; display: flex; flex-direction: column; background: var(--rail); border-right: 1px solid var(--line); }
@@ -512,10 +501,6 @@ body:has(.save) #toasts { bottom: 84px; }
   .pad .filters .line.scroll, .stock .filters .line.scroll { margin: 0 -16px; padding: 2px 16px; }
   .btn, .field, .check, input[type=search], select.field { min-height: 44px; } .chip, .seg button { min-height: 42px; }
   .find .row { flex: 1; } .find .row .btn { flex: 1; } .drawer.drawer .line.scroll { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; } .tally .chip { min-height: 36px; }
-  .book thead, .book td:nth-child(n+3) { display: none; }
-  .book, .book tbody, .book tr { display: block; } .book td { display: block; border: 0; height: auto; padding: 0; }
-  .book tr { border-bottom: 1px solid var(--line); padding: 8px 0; } #main .book tr:hover td { background: none; }
-  .book a { min-height: 28px; } .book td:first-child { padding: 0; } .book td.sub { padding-left: 24px; font-size: .875rem; }
   html { scroll-padding: 64px 0 150px; }
   .save { bottom: calc(60px + env(safe-area-inset-bottom)); }
   .timer { flex-wrap: wrap; } .timer span { flex: 1 0 60%; } .timer b { min-width: 0; } .timer .btn { flex: 1; }
@@ -532,7 +517,6 @@ body:has(.save) #toasts { bottom: 84px; }
 @media (min-width: 861px) {
   .panel { position: sticky; top: var(--bar); height: calc(100dvh - var(--bar)); overflow: auto; }
   @media (min-height: 640px) and (min-width: 1100px) { .panel { overflow: hidden; padding-bottom: 0; } .panel .inner { display: flex; flex-direction: column; height: 100%; } .panel .pickers { flex: 1; min-height: 0; overflow: auto; margin: 0 -28px; padding: 2px 28px 40px; } }
-  .book td.sub { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .day .node { transition: background-color .25s; }
