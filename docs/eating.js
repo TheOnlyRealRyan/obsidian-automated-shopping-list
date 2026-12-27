@@ -10,6 +10,7 @@ import { iso, plus, shortDay, spoken } from './dates.js';
 import { norm } from './vault.js';
 import { total } from './tally.js';
 import { macrosOf, say, settle } from './meals.js';
+import { SCAN, barcodes } from './barcode.js';
 
 const SUB = ['breakfast', 'lunch', 'dinner', 'snacks'], REPEAT = ['breakfast', 'lunch', 'snacks'];
 const NONE = { from: '', details: '', cost: null, kcal: null, protein: null, carbs: null, fat: null, est: false };
@@ -105,7 +106,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     return `<h3>The whole day</h3><div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${list.map((x) => `<tr><td>${x.label}<small>${esc(x.l.map((l) => l.name + (l.planned ? ', planned' : '')).join(', ') || 'Nothing yet')}</small></td>${cells(x.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((x) => x.v)))}</tr></tfoot>` : ''}</table></div>${list.some((x) => x.gap) ? '<p class="muted small">Foods without macros are not in the total yet.</p>' : ''}${open.length > 1 ? `<button class="btn" data-act="eat-copy" data-date="${d}" data-meals="${open.join()}">Repeat ${open.length === REPEAT.length ? 'all of ' : and(open) + ' of '}${esc(dayName(d, date))}</button>` : ''}`;
   }
   Object.assign(shared, { 'eat-lines': linesHtml, 'eat-see': seeHtml, 'eat-chips': chipsHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
-  const bodyHtml = () => `<div data-part="eat-lines"></div><form data-form="eat" novalidate><label><span>Add what you had</span><input class="field" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="2 eggs, 75 g chocolate"></label><div data-part="eat-see" role="status"></div><div data-part="eat-chips"></div><p class="problem" role="alert"></p><div class="row add-tools"><button class="btn main">Add</button><button type="button" class="btn" data-act="my-foods">My foods</button></div></form><div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
+  const bodyHtml = () => `<div data-part="eat-lines"></div><form data-form="eat" novalidate><label><span>Add what you had</span><input class="field" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="2 eggs, 75 g chocolate"></label><div data-part="eat-see" role="status"></div><div data-part="eat-chips"></div><p class="problem" role="alert"></p><div class="row add-tools"><button class="btn main">Add</button><button type="button" class="btn" data-act="my-foods">My foods</button>${SCAN}</div></form><div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
 
   document.addEventListener('input', (e) => {
     const f = e.target.closest?.('form');
@@ -263,6 +264,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     store.add({ doc: 'foods', do: 'food', was: was.name, to: null }); $('#sheet').close();
     toast(`${was.name} removed from My foods. What you logged stays.`, ['Undo', () => { store.add({ doc: 'foods', do: 'food', was: null, to: was }); }], 8000);
   };
+  barcodes({ $, acts, forms, sheet, toast }, { foods: saved, editFood, at, shut });
   function back() { foodsSheet(); }
   function foodsSheet() {
     const list = saved();
