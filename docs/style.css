@@ -210,7 +210,7 @@ dialog#drawer { width: min(320px, 88vw); height: 100dvh; max-height: none; margi
 .wheel { width: min(400px, 100%, 48dvh); overflow: hidden; } .wheel svg { display: block; width: 100%; }
 .wheel path, .wheel circle { stroke: var(--page); stroke-width: 1; } .wheel text { font-size: 8.4px; font-weight: 550; fill: var(--text); }
 .wheel .hub { fill: var(--page); } .wheel .pointer { fill: var(--accent); stroke-width: 2; }
-.roulette .says { min-height: 54px; align-content: center; margin: 0; padding: 0; } .roulette h3 { font-size: 1.2rem; } .roulette .turns { justify-content: center; min-height: 44px; }
+.roulette .outcome { min-height: 54px; align-content: center; margin: 0; padding: 0; } .roulette h3 { font-size: 1.2rem; } .roulette .turns { justify-content: center; min-height: 44px; }
 .wheel .peg { fill: var(--muted); stroke: none; } .pointer { transform-origin: 0 -110px; }
 .landed .slice:not(.won) { opacity: .38; } .slice.won path, .slice.won > circle { stroke: var(--accent); stroke-width: 2; } .slice.won text { font-weight: 700; }
 .burst { position: absolute; inset: 0; overflow: hidden; pointer-events: none; } .burst i { position: absolute; left: calc(50% - 4px); top: 100px; width: 8px; height: 8px; border-radius: 50%; }

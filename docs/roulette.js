@@ -54,7 +54,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     const el = $('#sheet [data-roulette]');
     if (!el) return;
     if (all) $('.wheel', el).innerHTML = wheel();
-    $('.says', el).innerHTML = says(); $('.turns', el).innerHTML = buttons();
+    $('.outcome', el).innerHTML = says(); $('.turns', el).innerHTML = buttons();
   };
 
   acts.roulette = () => {
@@ -63,7 +63,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan. <a href="#/analytics/check">Check which recipes have no season</a></p></div>`);
     const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
     sheet(`${head}<div class="in roulette" data-roulette><div class="who"><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label><button type="button" class="chip" data-act="roulette-sound" aria-pressed="${loud()}">Sound</button></div>
-      <div class="wheel">${wheel()}</div><div class="burst" aria-hidden="true"></div><div class="says" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) g = null; });
+      <div class="wheel">${wheel()}</div><div class="burst" aria-hidden="true"></div><div class="outcome" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) g = null; });
   };
   acts['roulette-deal'] = () => { // the next ten; the ones shown go to the back of the queue
     const queue = [...g.spare, ...g.list];
@@ -90,8 +90,8 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     const turn = (now) => {
       if (done || g !== mine) return;
       start ??= now;
-      const t = Math.min(1, (now - start) / SPIN), next = from + (end - from) * (1 - (1 - t) ** 3.4), speed = (1 - t) ** 2.4;
-      if (passed(at, next, peg) && now - last > 30) { last = now; bend = 14 + 10 * (1 - speed); if (loud()) sound.click(speed); }
+      const t = Math.min(1, (now - start) / SPIN), next = from + (end - from) * (1 - (1 - t) ** 2.8), speed = (1 - t) ** 2.4;
+      if (passed(at, next, peg) && now - last > 55) { last = now; bend = 14 + 10 * (1 - speed); if (loud()) sound.thump(); }
       bend *= 0.86; at = next;
       el.style.transform = `rotate(${at}deg)`; flap.style.transform = `rotate(${-bend}deg)`; // each peg pushes the flap aside
       if (t < 1) requestAnimationFrame(turn); else { flap.style.transform = ''; stop(); }
@@ -102,12 +102,12 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
 
   // The slice that won lifts out of the wheel, its colours burst from the flap, and the name springs up
   function land(el, i) {
-    if (loud()) sound.landing();
+    if (loud()) sound.thump();
     const slice = el.children[i];
     el.append(slice); // drawn last, so it lies over its neighbours
     el.classList.add('landed'); slice.classList.add('won');
     if (still()) return;
-    $('#sheet .says').firstElementChild?.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .55 }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
+    $('#sheet .outcome').firstElementChild?.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .55 }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
     const box = $('#sheet .burst'), wide = box.clientWidth, colours = ['accent', ...g.list.flatMap((r) => r.types)];
     for (let n = 0; n < 34; n++) {
       const bit = document.createElement('i'), way = (Math.random() - 0.5) * Math.PI * 1.25, far = wide * (0.18 + Math.random() * 0.34);
@@ -123,7 +123,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
   }
   acts['roulette-sound'] = (b) => {
     keep.set('roulette sound', !loud()); b.setAttribute('aria-pressed', loud());
-    if (loud()) { sound.wake(); setTimeout(() => sound.click(0), 60); }
+    if (loud()) { sound.wake(); setTimeout(() => sound.thump(), 60); }
   };
   acts['roulette-veto'] = () => {
     g.list = g.list.filter((r) => r !== g.hit); g.hit = null; g.veto = false; g.angle = 0;
