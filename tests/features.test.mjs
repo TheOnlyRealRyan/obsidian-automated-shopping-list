@@ -10,7 +10,7 @@ import { readRecipe } from '../docs/vault.js';
 import { factsOf } from '../docs/facts.js';
 import { planText } from '../docs/week.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
-import { score } from '../docs/switcher.js';
+import { lookup, score, uses } from '../docs/switcher.js';
 import { allItems, covers, fridgeItems, mainItems, matching, rankByHave, sharing, sift } from '../docs/have.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
@@ -52,6 +52,28 @@ test('empty days get different, in-season dinners, quick ones on weekdays', () =
   }
   assert.deepEqual(fillDays({ recipes: [], days: days('a', 'b', 'c', 'd'), season: 'summer' }), [{ row: 4, day: 'Wed', name: '', seen: [], among: [] }]);
   assert.equal(rank({ recipes: POOL, days: days('Steak'), names: days('Steak').map((d) => d.name), row: 1, season: 'summer', now: NOW }).length, 8);
+});
+
+test('the switcher finds recipes by ingredient', () => {
+  const as = (r) => ({ name: r.name, r });
+  const list = [{ name: 'Shopping', sub: 'Page' }, ...[
+    R('Soup', { ingredients: '### Base\n- 500 ml chicken stock\n- 2 carrots' }),
+    R('Curry', { ingredients: '- 500 g chicken breast\n- 400 ml coconut milk\n- 2 lemons' }),
+    R('Chicken Pie', { ingredients: '- 1 roll puff pastry\n- 2 tbsp soy sauce' }),
+    R('Pasta', { ingredients: '- 200 g feta\n- 1 lemon\n- 1 tin tomatoes' }),
+  ].map(as)];
+  const names = (q) => lookup(list, q).map((x) => x.name);
+  assert.deepEqual(names('chicken'), ['Chicken Pie', 'Curry', 'Soup']); // the name, the ingredient, then what is made of it
+  assert.deepEqual(names('lemon'), ['Curry', 'Pasta']);
+  assert.deepEqual(names('Lemons'), ['Curry', 'Pasta']);
+  assert.deepEqual(names('feta, tomatoes'), ['Pasta']);
+  assert.deepEqual(names('coconut chicken'), ['Curry']);
+  assert.deepEqual(names('chicken and feta'), []);
+  assert.deepEqual(names('soy sauce'), ['Chicken Pie']);
+  assert.deepEqual(names('base'), []); // a heading is not an ingredient
+  assert.deepEqual(names('shop'), ['Shopping']);
+  assert.match(lookup(list, 'feta')[0].sub, /feta/);
+  assert.equal(uses(list[1].r, 'c'), null);
 });
 
 test('the switcher finds names by start, words and letters', () => {
