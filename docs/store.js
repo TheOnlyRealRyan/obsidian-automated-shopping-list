@@ -6,18 +6,20 @@
 // version of the note, so an edit made in Obsidian in the meantime is kept.
 import * as V from './vault.js';
 import { history } from './vault-scripts.js';
+import { WEEKS, applyWeeks, isDate } from './dates.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
 const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN }; // notes the vault may not have yet, and what they start as
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, weeks: WEEKS }; // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => ['history', 'kitchen'].includes(op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => ['history', 'kitchen', 'weeks'].includes(op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
 function apply(op, text) {
+  if (op.doc === 'weeks') return applyWeeks(op, text);
   if (op.do === 'plan') {
     const r = V.setPlan(text, op);
     if (r.text !== undefined) return r;
@@ -75,9 +77,9 @@ export class Store {
   get held() { return this.s.ops.filter((op) => held(this.s, op)).length; }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, weeks }
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', weeks: '' };
     for (const f of Object.values(this.s.files)) {
       if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
       else v[f.kind] = f.text;
@@ -93,6 +95,7 @@ export class Store {
   }
 
   add(...ops) {
+    ops = ops.map((op) => (op.doc === 'plan' && isDate(op.day) ? { ...op, doc: 'weeks' } : op)); // a day of another week
     this.change((s) => s.ops.push(...ops.map((op) => ({ id: newId(), ...op }))));
     if (this.connected) this.sync({ pull: false }).catch(() => {});
   }

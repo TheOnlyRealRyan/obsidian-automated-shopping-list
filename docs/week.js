@@ -2,6 +2,7 @@
 // Also sends the plan or the shopping list as text to another app.
 import { cooked } from './vault-scripts.js';
 import { norm } from './vault.js';
+import { iso, roll, shortDay } from './dates.js';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -22,12 +23,15 @@ export function cookedDates(days, today) { // day names in plan order -> a Date 
 const shares = typeof navigator !== 'undefined' && !!navigator.share && globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const sendWord = shares ? 'Send' : 'Copy';
 
-export function week({ $, esc, store, plan, recipe, recipeDoc, fullDay, node, acts, forms, sheet, toast, redrawPlan, listText }) {
+export function week({ when, plan0, $, esc, store, plan, recipe, recipeDoc, fullDay, node, acts, forms, sheet, toast, redrawPlan, listText }) {
   const op = (row, day, from, to, link) => ({ doc: 'plan', do: 'plan', row, day, from, to, link });
+
+  // A day that has a date was cooked on it, or today if it is still to come
+  const datesOf = (days) => { const now = new Date(); return days.every((d) => d.date) ? days.map((d) => new Date(Math.min(new Date(d.date + 'T18:00'), now))) : cookedDates(days.map((d) => d.day), now); };
 
   // The date each ticked dinner will get, so that a wrong guess can be seen before saving
   function showDates(f) {
-    const days = plan(), rows = new FormData(f).getAll('row').map(Number), dates = cookedDates(rows.map((i) => days[i].day), new Date());
+    const days = plan(0), rows = new FormData(f).getAll('row').map(Number), dates = datesOf(rows.map((i) => days[i]));
     for (const el of f.querySelectorAll('[data-when]')) {
       const i = Number(el.dataset.when), n = rows.indexOf(i);
       if (recipe(days[i].name)) el.textContent = n < 0 ? fullDay(days[i].day) + ', not cooked' : dates[n].toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -35,25 +39,28 @@ export function week({ $, esc, store, plan, recipe, recipeDoc, fullDay, node, ac
   }
   document.addEventListener('change', (e) => { if (e.target.name === 'row') showDates(e.target.form); });
 
-  acts['new-week'] = () => { sheet(`<div class="shut"><h2>Start a new week</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted">Tick what you cooked. It is marked as made on that day, and the plan is cleared.</p>
-    <form data-form="new-week"><ul class="list">${plan().map((d, i) => (d.name ? `<li><label class="check done"><input type="checkbox" name="row" value="${i}"${recipe(d.name) ? ' checked' : ' disabled'}>${node(recipe(d.name))}<span><b>${esc(d.name)}</b><small data-when="${i}">${esc(fullDay(d.day) + (recipe(d.name) ? '' : ', no recipe to mark'))}</small></span></label></li>` : '')).join('')}</ul>
+  acts['new-week'] = () => { sheet(`<div class="shut"><h2>Start a new week</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted">Tick what you cooked. It is marked as made on that day, the plan is cleared, and what you planned for next week moves in.</p>
+    <form data-form="new-week"><ul class="list">${plan(0).map((d, i) => (d.name ? `<li><label class="check done"><input type="checkbox" name="row" value="${i}"${!recipe(d.name) ? ' disabled' : d.date > iso(new Date()) ? '' : ' checked'}>${node(recipe(d.name))}<span><b>${esc(d.name)}</b><small data-when="${i}">${esc(fullDay(d.day) + (recipe(d.name) ? '' : ', no recipe to mark'))}</small></span></label></li>` : '')).join('')}</ul>
     <label class="check"><input type="checkbox" name="keep"><span>Leave the ones I did not tick on the plan</span></label><p class="problem" role="alert"></p><div class="foot"><button class="btn main">Start new week</button></div></form></div>`); showDates($('#sheet form')); };
 
   forms['new-week'] = (f, d) => {
-    const days = plan(), ticked = d.getAll('row').map(Number).filter((i) => recipe(days[i]?.name)), stay = d.get('keep');
-    const dates = cookedDates(ticked.map((i) => days[i].day), new Date()), made = new Map();
+    const days = plan(0), ticked = d.getAll('row').map(Number).filter((i) => recipe(days[i]?.name)), stay = d.get('keep');
+    const dates = datesOf(ticked.map((i) => days[i])), made = new Map();
     ticked.forEach((i, n) => { // the latest date counts for a dinner that was on two days
       const r = recipe(days[i].name), before = made.get(r.name)?.date ?? r.madeAt;
       if (!before || dates[n] > before) made.set(r.name, { date: dates[n], old: r.made });
     });
-    const clear = days.map((x, i) => ({ ...x, i, link: !!recipe(x.name) })).filter((x) => x.name && (ticked.includes(x.i) || !stay));
+    const next = days[0]?.date ? roll({ plan: plan0(), weeks: when.weeks(), ticked, stay }) : { names: days.map((x, i) => (stay && !ticked.includes(i) ? x.name : '')), old: [] };
+    const turn = days.map((x, i) => ({ ...x, i, to: next.names[i] })).filter((x) => norm(x.name) !== norm(x.to));
+    const kept = next.old.filter((x) => x.name || when.weeks().days.has(x.date)).map((x) => ({ doc: 'weeks', do: 'plan', day: x.date, to: x.name, link: !!recipe(x.name), cooked: x.cooked }));
+    const starts = (from, date) => (date ? [{ doc: 'weeks', do: 'start', from, date }] : []), was = when.weeks().start;
     const prop = (name, value) => ({ doc: recipeDoc(name), do: 'prop', key: 'last made', value });
     const rows = ticked.map((i, n) => ({ doc: 'history', do: 'cook', on: true, name: recipe(days[i].name).name, at: cooked.stamp(dates[n]), was: recipe(days[i].name).made }));
-    store.add(...rows, ...[...made].map(([name, m]) => prop(name, cooked.stamp(m.date))), ...clear.map((x) => op(x.i, x.day, x.name, '', x.link)));
+    store.add(...rows, ...[...made].map(([name, m]) => prop(name, cooked.stamp(m.date))), ...kept, ...starts(was, next.start), ...turn.map((x) => op(x.i, x.day, x.name, x.to, !!recipe(x.to))));
     $('#sheet').close(); redrawPlan();
     toast(`New week started.${made.size ? ` ${made.size === 1 ? '1 recipe' : made.size + ' recipes'} marked as cooked.` : ''}`, ['Undo', () => {
-      const free = clear.filter((x) => !plan()[x.i]?.name); // a day planned again since then stays
-      store.add(...rows.map((o) => ({ ...o, on: false })), ...[...made].map(([name, m]) => prop(name, m.old)), ...free.map((x) => op(x.i, x.day, '', x.name, x.link)));
+      const same = turn.filter((x) => norm(plan0()[x.i]?.name) === norm(x.to)); // a day planned again since then stays
+      store.add(...rows.map((o) => ({ ...o, on: false })), ...[...made].map(([name, m]) => prop(name, m.old)), ...kept.map((o) => ({ ...o, to: '' })), ...starts(next.start, next.was), ...same.map((x) => op(x.i, x.day, x.to, x.name, !!recipe(x.name))));
       redrawPlan();
     }], 12000);
   };
@@ -74,4 +81,4 @@ export function week({ $, esc, store, plan, recipe, recipeDoc, fullDay, node, ac
   acts['send-list'] = () => { const text = listText(); if (text) send('Shopping list', text); else toast('Nothing left to buy.'); };
 }
 
-export const planText = (days) => days.filter((d) => d.name).map((d) => `${d.day}: ${d.name}`).join('\n');
+export const planText = (days) => days.filter((d) => d.name).map((d) => `${shortDay(d)}: ${d.name}`).join('\n');

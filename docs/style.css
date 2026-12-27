@@ -79,7 +79,10 @@ main:focus { outline: none; }
 .day { position: relative; }
 .day::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 2px; background: var(--line); }
 .day:first-child::before { top: 50%; } .day:last-child::before { bottom: 50%; }
-.day button { position: relative; display: grid; grid-template-columns: 20px 2.6rem 1fr auto; align-items: center; gap: 0 10px; width: 100%; min-height: 58px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.weeks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; } .weeks:empty { display: none; }
+.weeks .btn[aria-label] { width: 40px; padding: 0; font-size: 1.25rem; } .weeks .which { min-width: 9.5rem; line-height: 1.3; text-align: center; } .weeks .which small { display: block; font-size: .875rem; color: var(--muted); }
+.weeks + ol { margin-top: 8px; } .day.today .when { color: var(--accent); font-weight: 650; } .day button:disabled { cursor: default; }
+.day button { position: relative; display: grid; grid-template-columns: 20px 3.4rem 1fr auto; align-items: center; gap: 0 10px; width: 100%; min-height: 58px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; }
 @media (hover: hover) { .day button:hover { background: var(--rail); } }
 .day button[aria-pressed=true] { background: var(--tint); }
 .day .node { width: 18px; height: 18px; margin-left: 1px; box-shadow: 0 0 0 4px var(--page); }

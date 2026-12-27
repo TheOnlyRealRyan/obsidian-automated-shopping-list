@@ -1,8 +1,8 @@
 // Reads and edits the vault's Markdown. Pure text in, text out: no network, no page.
 // Every edit replaces only the lines it is about, so the rest of a note stays exactly as Obsidian has it.
 
-const lines = (text) => text.split(/\r?\n/);
-const eolOf = (text) => (text.includes('\r\n') ? '\r\n' : '\n');
+export const lines = (text) => text.split(/\r?\n/);
+export const eolOf = (text) => (text.includes('\r\n') ? '\r\n' : '\n');
 export const norm = (s) => String(s ?? '').trim().toLowerCase();
 
 // Names that Obsidian and Windows both accept
@@ -253,7 +253,7 @@ function parseRow(line) {
   return { prefix: line.slice(0, idx), cells: body.split(/(?<!\\)\|/).map((c) => c.trim()) };
 }
 
-function planTable(all) {
+export function planTable(all) {
   let fence = false;
   for (let i = 0; i < all.length; i++) {
     if (/^[\s>]*(```|~~~)/.test(all[i])) { fence = !fence; continue; }
@@ -268,7 +268,7 @@ function planTable(all) {
   return null;
 }
 
-function rebuild({ rows }) {
+export function rebuild({ rows }) {
   const [header, delim, ...body] = rows;
   const ncol = Math.max(header.cells.length, ...body.map((r) => r.cells.length));
   const grid = [header, ...body].map((r) => Array.from({ length: ncol }, (_, c) => r.cells[c] ?? ''));
@@ -282,7 +282,7 @@ function rebuild({ rows }) {
 }
 
 // What a cell stands for: "[[Food/Recipes/Lasagna\|Ours]]" and "Lasagna" are both "Lasagna"
-const cellName = (cell) => cell.match(/\[\[([^\]|\\#]+)/)?.[1].trim().split('/').pop() ?? cell.trim();
+export const cellName = (cell) => cell.match(/\[\[([^\]|\\#]+)/)?.[1].trim().split('/').pop() ?? cell.trim();
 
 export function readPlan(text) { // [{ day, name }] or null when the table is missing
   const t = planTable(lines(text));

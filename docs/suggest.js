@@ -1,14 +1,15 @@
 // Suggests dinners for the empty days, and moves a dinner to another day.
 import { norm } from './vault.js';
+import { dayName, gone } from './dates.js';
 import { isFavourite } from './sidebar.js';
 
 const DAY = 86400000;
 const PARTS = ['dessert', 'side', 'spice'];
-export const isWeekday = (day) => /^(mon|tue|wed|thu|fri)/.test(norm(day));
+export const isWeekday = (day) => /^(mon|tue|wed|thu|fri)/.test(dayName(day));
 
 // The dinners that could go on one day, best first. `names` is what every day holds, suggestions included.
-export function rank({ recipes, days, names, row, season, now = Date.now(), luck = () => 0 }) {
-  const taken = new Set(names.filter((n, i) => n && i !== row).map(norm)), byName = new Map(recipes.map((r) => [norm(r.name), r]));
+export function rank({ recipes, days, names, row, season, also = [], now = Date.now(), luck = () => 0 }) {
+  const taken = new Set([...names.filter((n, i) => n && i !== row), ...also].map(norm)), byName = new Map(recipes.map((r) => [norm(r.name), r]));
   const beside = [row - 1, row + 1].flatMap((i) => byName.get(norm(names[i]))?.types ?? []);
   const near = [row - 2, row + 2].flatMap((i) => byName.get(norm(names[i]))?.types ?? []);
   const score = (r) => {
@@ -28,7 +29,7 @@ export function rank({ recipes, days, names, row, season, now = Date.now(), luck
 
 export function fillDays(o) { // [{ row, day, name, seen }] for each empty day
   const names = o.days.map((d) => d.name), out = [];
-  const empty = names.flatMap((n, row) => (n ? [] : [row])); // weekdays first, so that the weekend does not use up the quick ones
+  const empty = names.flatMap((n, row) => (n || gone(o.days[row]) ? [] : [row])); // weekdays first, so that the weekend does not use up the quick ones
   for (const row of empty.sort((a, b) => isWeekday(o.days[b].day) - isWeekday(o.days[a].day) || a - b)) {
     const d = o.days[row];
     const r = rank({ ...o, names, row })[0];
@@ -38,9 +39,9 @@ export function fillDays(o) { // [{ row, day, name, seen }] for each empty day
   return out.sort((a, b) => a.row - b.row);
 }
 
-export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan }) {
+export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby }) {
   let picks = [];
-  const options = () => ({ recipes: recipes(), days: plan(), season: DEFAULTS.season, luck: Math.random });
+  const options = () => ({ recipes: recipes(), days: plan(), also: nearby(), season: DEFAULTS.season, luck: Math.random });
   const names = () => plan().map((d, i) => d.name || picks.find((p) => p.row === i)?.name || '');
   const head = (title) => `<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div>`;
   const dinners = (n) => (n === 1 ? '1 dinner' : n + ' dinners');
@@ -89,7 +90,7 @@ export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, t
   };
   acts['move-to'] = (b) => {
     const row = Number(b.dataset.row), row2 = Number(b.dataset.to), days = plan(), a = days[row], z = days[row2];
-    const swap = (from, to) => store.add({ doc: 'plan', do: 'swap', row, day: a.day, from, row2, day2: z.day, to });
+    const swap = (from, to) => store.add({ doc: 'plan', do: 'swap', row, day: a.day, from, row2, day2: z.day, to, fromLink: !!recipe(from), toLink: !!recipe(to) });
     swap(a.name, z.name);
     $('#sheet').close(); redrawPlan(row2);
     toast(z.name ? `${a.name} and ${z.name} swapped.` : `${a.name} moved to ${fullDay(z.day)}.`, ['Undo', () => { swap(z.name, a.name); redrawPlan(row); }], 8000);

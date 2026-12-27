@@ -1,0 +1,175 @@
+// Dates for the dinner plan: later weeks can be planned while this one runs, and past weeks are kept.
+//
+// The Dinner Plan note names days, and the vault's scripts and the phone widget find a row by that name, so it stays as it is.
+// The note "Dinner Weeks" holds the rest: `start`, the date of the first row of the Dinner Plan, and a table with one row
+// per date for the weeks after it and before it. A day of another week has its date as `day`, "2027-01-04".
+import { cellName, getProp, lines, norm, eolOf, planTable, rebuild, setProp } from './vault.js';
+import { history } from './vault-scripts.js';
+
+export const WEEKS = `---
+start:
+---
+# Dinner Weeks
+
+Dinners by date, for the weeks before and after the one in Dinner Plan. The recipe website keeps this note, and rows can be changed by hand. "start" is the date of the first day in Dinner Plan.
+
+| Date | Dinner | Cooked |
+| --- | --- | --- |
+`;
+
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export const isDate = (s) => /^\d{4}-\d\d-\d\d$/.test(s);
+const two = (n) => String(n).padStart(2, '0');
+export const iso = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+export const plus = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
+const apart = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const weekday = (date) => new Date(date).getUTCDay();
+const say = (date, o) => new Date(date).toLocaleDateString('en-ZA', { timeZone: 'UTC', ...o });
+export const spoken = (date) => say(date, { weekday: 'long' }) + ' ' + dayMonth(date, 'long');
+const dayMonth = (date, month = 'short') => Number(date.slice(8)) + ' ' + say(date, { month });
+export const dayName = (day) => (isDate(day) ? DAYS[weekday(day)] : norm(day)); // "mon" for either kind of day
+export const shortDay = (d) => { const date = d.date ?? (isDate(d.day) ? d.day : ''), name = dayName(d.day); return date ? name.charAt(0).toUpperCase() + name.slice(1, 3) + ' ' + Number(date.slice(8)) : d.day; };
+export const gone = (d, today = iso(new Date())) => !!d.date && d.date < today;
+
+// ---------- the note ----------
+
+function weeksTable(all) {
+  const t = planTable(all), at = t ? t.rows[0].cells.findIndex((c) => norm(c) === 'date') : -1;
+  return at < 0 ? null : { ...t, at, done: t.rows[0].cells.findIndex((c) => norm(c) === 'cooked') };
+}
+
+export function readWeeks(text) { // { start, days: Map(date -> { name, cooked }) }
+  const start = String(getProp(text, 'start')), t = weeksTable(lines(text)), days = new Map();
+  for (const r of t?.rows.slice(2) ?? []) {
+    const name = cellName(r.cells[t.col] ?? '');
+    if (name && isDate(r.cells[t.at])) days.set(r.cells[t.at], { name, cooked: norm(r.cells[t.done]) === 'yes' });
+  }
+  return { start: isDate(start) ? start : '', days };
+}
+
+// Plans one date: { text } or { refused: what it holds now }. Without `from` it is written whatever is there. '' takes the row out
+export function setDate(text, { day, from, to, link, cooked }) {
+  if (!weeksTable(lines(text))) text = text.trimEnd() + '\n\n' + WEEKS.split('\n').slice(-4).join('\n');
+  const all = lines(text), t = weeksTable(all), row = t.rows.slice(2).find((r) => r.cells[t.at] === day), now = row ? cellName(row.cells[t.col] ?? '') : '';
+  if (from !== undefined) {
+    if (norm(now) === norm(to)) return { text };
+    if (norm(now) !== norm(from)) return { refused: now };
+  }
+  const first = t.rows[0].line, count = t.rows.length, name = to.replace(/[|\r\n]/g, ' ').trim();
+  t.rows = t.rows.filter((r) => r !== row);
+  if (name) {
+    const cells = row?.cells ?? Array(t.rows[0].cells.length).fill('');
+    cells[t.at] = day; cells[t.col] = link ? '[[' + name + ']]' : name;
+    if (t.done >= 0) cells[t.done] = cooked ? 'yes' : '';
+    const next = t.rows.findIndex((r, i) => i > 1 && r.cells[t.at] > day);
+    t.rows.splice(next < 0 ? t.rows.length : next, 0, { cells });
+  }
+  all.splice(first, count, ...rebuild(t));
+  return { text: all.join(eolOf(text)) };
+}
+
+export function applyWeeks(op, text) {
+  if (op.do === 'start') return { text: readWeeks(text).start === op.from ? setProp(text, 'start', op.date) : text }; // another device may have been first
+  if (op.do === 'prop') return { text: setProp(text, op.key, op.value ?? undefined) };
+  const steps = op.do === 'swap' ? [{ day: op.day, from: op.from, to: op.to, link: op.toLink }, { day: op.day2, from: op.to, to: op.from, link: op.fromLink }] : [op];
+  if (op.do === 'swap') {
+    const { days } = readWeeks(text), now = steps.map((s) => norm(days.get(s.day)?.name));
+    if (now[0] === norm(op.to) && now[1] === norm(op.from)) return { text };
+  }
+  for (const s of steps) {
+    const r = setDate(text, s);
+    if (r.text === undefined) return { refused: `${spoken(s.day)} was changed somewhere else${r.refused ? ' to ' + r.refused : ''}, so ${s.to ? s.to + ' was not planned' : 'it was not cleared'}.` };
+    text = r.text;
+  }
+  return { text };
+}
+
+// ---------- which date is which ----------
+
+const latest = (day, today) => plus(today, -((weekday(today) - DAYS.indexOf(day) + 7) % 7));
+
+export function rowDates(days, start, today = iso(new Date())) { // a date for each row of the Dinner Plan, or nulls if a row is not a weekday
+  const names = days.map((d) => norm(d.day).slice(0, 3));
+  if (!names.length || names.some((n) => !DAYS.includes(n))) return days.map(() => null);
+  let at = start && DAYS[weekday(start)] === names[0] ? start : latest(names[0], today);
+  return names.map((n, i) => { if (i) do at = plus(at, 1); while (DAYS[weekday(at)] !== n); return at; });
+}
+
+// Week 0 is the Dinner Plan. 1 is the seven days after it, -1 the seven before
+export function daysOf(k, { plan, weeks, cooked = [], today }) {
+  const dates = rowDates(plan, weeks.start, today);
+  if (!k) return plan.map((d, i) => ({ ...d, ...(dates[i] && { date: dates[i] }) }));
+  if (!dates[0]) return [];
+  const first = k > 0 ? plus(dates.at(-1), 1 + 7 * (k - 1)) : plus(dates[0], 7 * k);
+  return Array.from({ length: 7 }, (_, i) => plus(first, i)).flatMap((date) => {
+    const kept = weeks.days.get(date), made = k < 0 ? cooked.filter((c) => c.day === date) : []; // what was cooked says more than what was planned
+    if (made.length) return made.map((c) => ({ day: date, date, name: c.name, cooked: true }));
+    return [{ day: date, date, name: kept?.name ?? '', ...(k < 0 && { cooked: !!kept?.cooked }) }];
+  });
+}
+
+// The plan after starting a new week: { start, names, old: the days that are over }
+export function roll({ plan, weeks, ticked, stay, today = iso(new Date()) }) {
+  const days = daysOf(0, { plan, weeks, today }), was = days[0].date, now = latest(norm(days[0].day).slice(0, 3), today);
+  const start = apart(was, now) >= 7 ? now : plus(was, 7), dates = rowDates(plan, start, today);
+  const left = days.map((d, i) => ({ ...d, i })).filter((d) => d.name && !ticked.includes(d.i));
+  const names = dates.map((date) => (days.some((d) => d.date === date) ? left.find((d) => d.date === date)?.name : weeks.days.get(date)?.name) ?? ''); // a day on the plan counts as the plan has it
+  if (stay) for (const d of left.filter((x) => !dates.includes(x.date))) { // its own day if that is free, or else the first free one
+    const to = names[d.i] ? names.indexOf('') : d.i;
+    if (to >= 0) names[to] = d.name;
+  }
+  return { start, was, names, old: days.map((d, i) => ({ ...d, cooked: ticked.includes(i) })).filter((d) => d.date < start) };
+}
+
+// ---------- on the page ----------
+
+export function dated({ $, esc, store, plan0, acts, forms, redrawPlan, toast }) {
+  let at = 0, read = {};
+  const weeks = () => { const text = store.view().weeks; if (read.text !== text) read = { text, ...readWeeks(text) }; return read; };
+  const cooked = () => history.read(store.view().history);
+  const days = (k = at) => daysOf(k, { plan: plan0(), weeks: weeks(), cooked: k < 0 ? cooked() : [] });
+  const known = () => !!days(0)[0]?.date;
+  const range = (k) => { const d = days(k); return d.length ? `${dayMonth(d[0].date)} to ${dayMonth(d.at(-1).date)}` : ''; };
+  const title = (k) => (k === 0 ? 'This week' : k === 1 ? 'Next week' : k === -1 ? 'Last week' : k > 0 ? `In ${k} weeks` : `${-k} weeks ago`);
+  const oldest = () => { const all = [...weeks().days.keys(), ...cooked().map((c) => c.day)].sort(), first = days(0)[0].date; return all[0] < first ? Math.ceil(apart(all[0], first) / 7) : 0; };
+
+  function nav() {
+    if (!known()) return '';
+    const go = (k, sign, label, off) => `<button type="button" class="btn" data-act="week" data-to="${k}" aria-label="${label}"${off ? ' disabled' : ''}>${sign}</button>`;
+    return `${go(at - 1, '‹', 'Week before', -at >= oldest())}<div class="which" role="status"><b>${title(at)}</b><small>${range(at)}</small></div>${go(at + 1, '›', 'Week after', at >= 4)}${at ? '<button type="button" class="btn" data-act="week" data-to="0">This week</button>' : ''}`;
+  }
+  const over = () => { const last = days(0).at(-1)?.date; return !!last && last < iso(new Date()); };
+  const pick = () => (known() ? `<div class="seg" role="group" aria-label="Week">${[0, 1].map((k) => `<button type="button" data-act="shop-week" data-to="${k}" aria-pressed="${Math.max(0, at) === k}">${title(k)}</button>`).join('')}</div>` : '');
+
+  const move = (k) => { at = k; $('#toasts').replaceChildren(); }; // an Undo is about the week that was in view
+  acts.week = (b) => { move(Number(b.dataset.to)); redrawPlan(null); };
+  acts['shop-week'] = (b) => { move(Number(b.dataset.to)); redrawPlan(); };
+
+  // Without a start date the days are a guess that moves along with today, so the first visit writes it down
+  function begin() {
+    if (!store.connected || !store.s.synced || !store.s.kinds?.includes('weeks')) return;
+    const date = known() && !weeks().start && days(0)[0].date;
+    if (date) store.add({ doc: 'weeks', do: 'start', from: '', date });
+  }
+
+  // ---------- the calendar, which the script fills in (backend/Calendar.gs) ----------
+
+  function settings() {
+    if (!store.s.kinds?.includes('weeks')) return '';
+    const text = store.view().weeks, get = (k, d) => getProp(text, k) || d, on = (k) => (norm(get(k, 'on')) === 'off' ? '' : ' checked');
+    return `<section><h3>Google Calendar</h3><p class="muted">Dinners go in a calendar of their own, called Dinners, within ten minutes of a change.</p><form data-form="calendar">
+      <label class="check"><input type="checkbox" name="calendar"${on('calendar')}><span>Put dinners in the calendar</span></label>
+      <label><span>Dinner is at</span><input class="field" type="time" name="dinner time" value="${esc(get('dinner time', '18:30'))}" required><small>The reminder to start cooking comes 10 minutes before the recipe needs you.</small></label>
+      <label class="check"><input type="checkbox" name="defrost"${on('defrost')}><span>Remind me to defrost</span></label>
+      <label><span>The evening before, at</span><input class="field" type="time" name="defrost time" value="${esc(get('defrost time', '20:00'))}" required></label>
+      <div><button class="btn">Save</button></div></form></section>`;
+  }
+  forms.calendar = (f, d) => {
+    const text = store.view().weeks, want = { calendar: d.get('calendar') ? 'on' : 'off', 'dinner time': d.get('dinner time'), defrost: d.get('defrost') ? 'on' : 'off', 'defrost time': d.get('defrost time') };
+    const ops = Object.entries(want).filter(([k, v]) => getProp(text, k) !== v).map(([key, value]) => ({ doc: 'weeks', do: 'prop', key, value }));
+    if (ops.length) store.add(...ops);
+    toast('Calendar settings saved.');
+  };
+
+  return { days, weeks, nav, over, pick, begin, settings, get at() { return at; } };
+}
