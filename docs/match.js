@@ -33,7 +33,7 @@ const AHEAD = 5; // cards in the pile, so that the next photos are there before 
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
 export function match({ $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, mainOf, picture }) {
-  let saved = {}, deck = null, last = null, leaving = false;
+  let saved = {}, deck = null, last = null, leaving = 0;
   const today = () => dayOf(new Date());
   const note = () => { const text = store.view().people; if (saved.text !== text) saved = { text, ...readPeople(text) }; return saved; };
   const me = () => (person.swipes() ? person.me() : ''), others = () => MATCHERS.filter((p) => p !== me());
@@ -60,7 +60,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
   function paint() {
     const box = $('.swipes');
     if (!box) return;
-    const old = new Map([...box.children].map((el) => [el.dataset.name, el])), pile = cards().slice(0, AHEAD);
+    const old = new Map([...box.children].filter((el) => !el.matches('.gone')).map((el) => [el.dataset.name, el])), pile = cards().slice(0, AHEAD);
     pile.forEach((r, i) => {
       let el = old.get(r.name);
       const html = card(r);
@@ -128,18 +128,19 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
     confetti(el, ['accent', ...(r?.types ?? [])], { bits: 14, reach: .8 });
     setTimeout(() => el.remove(), 1800);
   }
-  function fly(yes) { // the card leaves to the side it was swiped to, then the vote counts
+  function fly(yes) { // the vote counts at once, so the next card can be taken while this one is still on its way out
     const el = $('[data-swipe]');
-    if (!el || leaving) return;
+    if (!el) return;
     const wins = yes && settles(el.dataset.swipe);
     if (wins && loud()) setTimeout(sound.wake, 220); // sound needs a press, and the match shows a moment later
     if (still()) return vote(yes);
     if (yes && !wins) cheer(recipe(el.dataset.swipe)); // the match window takes its place
-    leaving = true; el.pull?.stop(); el.classList.remove('held'); el.dataset.to = yes ? 'yes' : 'no';
+    leaving += 1; el.pull?.stop(); el.classList.remove('held'); el.classList.add('gone'); delete el.dataset.swipe; el.ariaHidden = 'true'; el.style.zIndex = AHEAD + 1; el.dataset.to = yes ? 'yes' : 'no';
     el.style.transform = `translateX(${(yes ? 1 : -1) * (innerWidth / 2 + el.offsetWidth)}px) rotate(${yes ? 14 : -14}deg)`;
-    setTimeout(() => { leaving = false; if (route()[0] === 'match') vote(yes); }, 200);
+    vote(yes);
+    setTimeout(() => { leaving -= 1; el.remove(); check(); }, 200); // a match shows once the card is out of the way
   }
-  acts.swipe = (b) => fly(!!b.dataset.yes);
+  acts.swipe = (b) => { if (!leaving) fly(!!b.dataset.yes); }; // a double press is one answer
   acts['swipe-undo'] = () => { const r = last; last = null; if (!r) return; put({ do: 'vote', who: me(), name: r.name, yes: null, at: today() }); deck = [r, ...(deck ?? []).filter((x) => x.name !== r.name)]; refresh(); };
   async function clear(who) { // the swipes of one person, or of everyone, and the matches made with them
     const votes = recent(note().votes, today()).filter((v) => !who || norm(v.who) === norm(who)), n = votes.length, m = recent(note().matches, today()).length;
@@ -171,7 +172,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
   }
 
   let from = null;
-  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-swipe]'); if (el && e.isPrimary && !e.button && !leaving) from = { el, id: e.pointerId, x: e.clientX, y: e.clientY, side: 0, on: false }; });
+  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-swipe]'); if (el && e.isPrimary && !e.button) from = { el, id: e.pointerId, x: e.clientX, y: e.clientY, side: 0, on: false }; });
   document.addEventListener('pointermove', (e) => {
     if (e.pointerId !== from?.id) return;
     const { el } = from, x = e.clientX - from.x;
@@ -193,11 +194,12 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
     el.dataset.to = ''; el.pull.pull(0);
     if (still()) { el.style.transform = ''; el.classList.remove('held'); }
   }
+  document.addEventListener('dragstart', (e) => { if ((e.target.closest ? e.target : e.target.parentElement)?.closest('.swiping')) e.preventDefault(); }); // the browser's own dragging would take the mouse away from the card
   document.addEventListener('pointerup', drop);
   document.addEventListener('pointercancel', drop);
   document.addEventListener('keydown', (e) => {
     if (route()[0] !== 'match' || $('dialog[open]') || e.target.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); fly(e.key === 'ArrowRight'); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); if (!leaving) fly(e.key === 'ArrowRight'); }
   });
 
   pages.match = {
