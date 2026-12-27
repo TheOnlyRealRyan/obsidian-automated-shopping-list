@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
 import { fillDays, isWeekday, rank, thrift } from '../docs/suggest.js';
-import { deal, passed, pegs, turnTo } from '../docs/roulette.js';
+import { course, deal, pegs, turnTo } from '../docs/roulette.js';
 import { fanfare, thump } from '../docs/sounds.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
@@ -114,10 +114,10 @@ test('suggestions favour the kitchen and what the week already needs', () => {
   assert.ok(of(all[2]).worth < of(all[1]).worth);
 });
 
-test('the wheel stops on the chosen dinner, after at least five turns', () => {
+test('the wheel stops on the chosen dinner, after at least four turns', () => {
   for (const n of [1, 2, 9, 10]) for (let i = 0; i < n; i++) for (const [now, off] of [[0, 0], [1234.5, 0.5], [77, -0.5]]) {
     const end = turnTo(now, i, n, off), under = (((-end % 360) + 360) % 360) / (360 / n);
-    assert.equal(Math.floor(under), i); assert.ok(end - now >= 1800 && end - now < 2160.001);
+    assert.equal(Math.floor(under), i); assert.ok(end - now >= 1440 && end - now < 1800.001);
   }
   assert.deepEqual(deal({ recipes: POOL, names: ['steak', ''], season: 'summer' }).map((r) => r.name).sort(), ['Dhal', 'Fish', 'Fresh', 'Pie', 'Ribs', 'Roast', 'Wrap']);
 });
@@ -130,10 +130,14 @@ test('the recipe check names what is missing', () => {
   assert.deepEqual(unhealthy([R('Cake', { types: ['dessert'] }), R('A', full), R('One', { ...full, servings: '' }), R('Two', { ...full, servings: '', minutes: null })]).map((x) => x.r.name), ['Two', 'One', 'Cake']);
 });
 
-test('the wheel clicks once for each peg', () => {
+test('every peg gets one beat, evenly further apart as the wheel slows down', () => {
   assert.deepEqual([1, 2, 4, 9, 10].map(pegs), [9, 10, 12, 9, 10]);
-  let clicks = 0; for (let a = 0; a < 720; a += 0.5) clicks += passed(a, a + 0.5, 36);
-  assert.equal(clicks, 20);
+  for (const [from, to, step] of [[0, 1440.5, 36], [0, 1799, 30], [20, 1600, 40]]) {
+    const { length, beats } = course(from, to, step), gaps = beats.slice(1).map((b, i) => b - beats[i]), top = gaps.indexOf(Math.min(...gaps));
+    assert.equal(beats.length, Math.floor(to / step) - Math.floor(from / step));
+    assert.ok(beats[0] > 0 && beats.at(-1) <= length && Math.min(...gaps) > 50);
+    gaps.slice(top + 1).forEach((x, i) => assert.ok(x > gaps[top + i])); // no beat comes early or is left out
+  }
 });
 
 test('the roulette has one bass thump, without clipping or hard edges', () => {

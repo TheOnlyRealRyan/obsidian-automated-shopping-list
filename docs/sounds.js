@@ -3,13 +3,14 @@
 // The pegs. One low thump, the same every time: a tone that drops from 175 to 58 Hz like a soft drum, with a short knock at the front.
 // It is driven a little, because the overtones are what a phone or laptop speaker can play of a bass note
 export function thump(rate) {
-  const out = new Float32Array(Math.ceil(rate * 0.18));
+  const out = new Float32Array(Math.ceil(rate * 0.1));
   let turn = 0;
   for (let i = 0; i < out.length; i++) {
     const t = i / rate, left = (out.length - i) / rate;
-    turn += 2 * Math.PI * (58 + 117 * Math.exp(-t / 0.02)) / rate;
-    const body = Math.sin(turn) * Math.exp(-t / 0.045), knock = Math.sin(2 * Math.PI * 290 * t) * Math.exp(-t / 0.006) * 0.3;
-    out[i] = Math.tanh(2.2 * (body + knock)) * 0.9 * Math.min(1, t / 0.002, left / 0.02); // no hard edges, so it does not tick
+    turn += 2 * Math.PI * (58 + 117 * Math.exp(-t / 0.014)) / rate;
+    const body = Math.sin(turn) * Math.exp(-t / 0.024), knock = Math.sin(2 * Math.PI * 290 * t) * Math.exp(-t / 0.006) * 0.3;
+    out[i] = Math.tanh(2.2 * (body + knock)) * 0.8 * Math.min(1, t / 0.002, left / 0.02); // no hard edges, so it does not tick.
+    // It is over before the next peg at full speed, so that no two run into each other and all sound alike
   }
   return out;
 }
@@ -49,21 +50,31 @@ const RATE = 24000; // enough for these sounds, and half the work
 
 // Plays them in the page. Browsers allow sound only after a press, so wake() goes in the handler of one
 export function player() {
-  let ctx = null, sounds = {}, last = null;
+  let ctx = null, sounds = {}, out = null;
+  const put = (name, when) => { const from = ctx.createBufferSource(); from.buffer = sounds[name]; from.connect(out); from.start(when); };
+  const fresh = () => { out?.disconnect(); out = ctx.createGain(); out.connect(ctx.destination); };
+  // The sound clock's time for a moment on the page's clock, counting what the sound needs to reach the speakers
+  function clock(ms) {
+    const heard = ctx.getOutputTimestamp?.();
+    return heard?.performanceTime ? heard.contextTime + (ms - heard.performanceTime) / 1000 : ctx.currentTime + (ms - performance.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0);
+  }
   return {
-    wake() {
+    async wake() { // done when there is sound, or when waiting any longer would be noticed
       try {
-        if (!ctx) { ctx = new AudioContext(); for (const [name, make] of Object.entries({ thump, fanfare })) { const d = make(RATE); sounds[name] = ctx.createBuffer(1, d.length, RATE); sounds[name].copyToChannel(d, 0); } }
-        if (ctx.state !== 'running') ctx.resume().catch(() => {});
+        if (!ctx) {
+          ctx = new AudioContext(); fresh();
+          for (const [name, make] of Object.entries({ thump, fanfare })) { const d = make(RATE); sounds[name] = ctx.createBuffer(1, d.length, RATE); sounds[name].copyToChannel(d, 0); }
+        }
+        if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
       } catch { ctx = null; }
     },
-    play(name) { // thump or fanfare
+    play(name) { if (ctx?.state === 'running') put(name, 0); },
+    // Sounds at exact moments: [[name, milliseconds on the page's clock]]. The sound card keeps the time, whatever the page is doing
+    queue(list) {
       if (ctx?.state !== 'running') return;
-      try {
-        const now = ctx.currentTime, from = ctx.createBufferSource(), loud = ctx.createGain();
-        last?.gain.setTargetAtTime(0, now, 0.004); // the one before makes way, so a fast wheel does not turn into a rumble
-        from.buffer = sounds[name]; from.connect(loud).connect(ctx.destination); from.start(now); last = loud;
-      } catch { /* no sound, and the wheel turns all the same */ }
+      fresh();
+      for (const [name, ms] of list) { const when = clock(ms); if (when >= ctx.currentTime) put(name, when); }
     },
+    hush() { if (ctx) fresh(); }, // drops everything still to come
   };
 }

@@ -4,7 +4,7 @@ import { player } from './sounds.js';
 import { gone } from './dates.js';
 
 export const SLICES = 10;
-const SPIN = 5200; // how long it turns, in milliseconds
+const SPEED = 0.56, RAMP = 350; // degrees a millisecond at its fastest, the same for every spin, and how long it takes to get there
 
 // Dinners in season that are not on the plan yet, in a random order
 export function deal({ recipes, names, season, luck = Math.random }) {
@@ -15,15 +15,32 @@ export function deal({ recipes, names, season, luck = Math.random }) {
 }
 
 // How far the wheel has to stand turned, in degrees, for slice i of n to be under the pointer at the top.
-// At least five whole turns further than now. `off` is where in the slice it stops, from -0.5 to 0.5
+// At least four whole turns further than now. `off` is where in the slice it stops, from -0.5 to 0.5
 export function turnTo(now, i, n, off = 0) {
-  const want = -(i + 0.5 + off * 0.8) * (360 / n), from = now + 5 * 360;
+  const want = -(i + 0.5 + off * 0.8) * (360 / n), from = now + 4 * 360;
   return from + ((((want - from) % 360) + 360) % 360);
 }
 
 // The pegs on the rim: one on every border between slices, and more in between on a wheel with few slices
 export const pegs = (n) => n * Math.ceil(9 / n);
-export const passed = (from, to, step) => Math.floor(to / step) > Math.floor(from / step); // did a peg go past the flap?
+
+// One spin worked out ahead: it picks up speed evenly, then slows down evenly, as a wheel with friction does.
+// Returns how long it takes, how far it is when it stops speeding up, and the moment each peg goes past the flap, in milliseconds
+export function course(from, to, step) {
+  const far = to - from, length = 2 * far / SPEED, ramp = SPEED * RAMP / 2, rest = length - RAMP, beats = [];
+  for (let at = (Math.floor(from / step) + 1) * step; at <= to; at += step) {
+    const gone = at - from;
+    beats.push(gone < ramp ? Math.sqrt(2 * gone * RAMP / SPEED) : length - Math.sqrt(2 * (far - gone) * rest / SPEED));
+  }
+  return { length, ramp, beats };
+}
+
+// The flap: every peg pushes it aside by the same amount, and it springs back before the next one
+function flicks(beats, length) {
+  const out = [{ transform: 'rotate(0deg)', offset: 0 }], add = (ms, deg) => { const offset = ms / length; if (offset > out.at(-1).offset && offset < 1) out.push({ transform: `rotate(${deg}deg)`, offset, easing: deg ? 'ease-out' : 'linear' }); };
+  beats.forEach((ms, i) => { add(ms - 14, 0); add(ms, -17); add(ms + Math.min(120, (beats[i + 1] ?? Infinity) - ms - 16), 0); });
+  return [...out, { transform: 'rotate(0deg)', offset: 1 }];
+}
 
 export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby }) {
   let g = null; // { row, list, spare, angle, hit, veto, spinning }
@@ -34,11 +51,11 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
 
   function wheel() {
     const n = g.list.length, size = 360 / n;
-    return `<svg viewBox="-108 -114 216 222" aria-hidden="true"><g class="spin" style="transform:rotate(${g.angle}deg)">${g.list.map((r, i) => {
+    return `<svg class="spin" viewBox="-108 -108 216 216" aria-hidden="true" style="transform:rotate(${g.angle}deg)">${g.list.map((r, i) => {
       const mid = (i + 0.5) * size, fill = `fill:color-mix(in srgb, var(--${r.types[0] ?? 'none'}) 34%, var(--page))`;
       const shape = n === 1 ? `<circle r="100" style="${fill}"/>` : `<path d="M0 0L${point(i * size, 100)}A100 100 0 ${size > 180 ? 1 : 0} 1 ${point((i + 1) * size, 100)}Z" style="${fill}"/>`;
       return `<g class="slice">${shape}<text transform="rotate(${mid - 90})" x="95" text-anchor="end" dominant-baseline="central">${esc(short(r.name))}</text></g>`;
-    }).join('')}${Array.from({ length: pegs(n) }, (_, i) => `<circle class="peg" r="1.7" transform="translate(${point(i * 360 / pegs(n), 97)})"/>`).join('')}<circle r="9" class="hub"/></g><path class="pointer" d="M-8 -110H8L0 -92Z"/></svg>`;
+    }).join('')}${Array.from({ length: pegs(n) }, (_, i) => `<circle class="peg" r="1.7" transform="translate(${point(i * 360 / pegs(n), 97)})"/>`).join('')}<circle r="9" class="hub"/></svg><svg class="flap" viewBox="-12 -2 24 24" aria-hidden="true"><path class="pointer" d="M-8 0H8L0 18Z"/></svg>`;
   }
 
   function says() {
@@ -63,14 +80,15 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan. <a href="#/analytics/check">Check which recipes have no season</a></p></div>`);
     const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
     sheet(`${head}<div class="in roulette" data-roulette><div class="who"><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label><button type="button" class="chip" data-act="roulette-sound" aria-pressed="${loud()}">Sound</button></div>
-      <div class="wheel">${wheel()}</div><div class="burst" aria-hidden="true"></div><div class="outcome" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) g = null; });
+      <div class="wheel">${wheel()}</div><div class="burst" aria-hidden="true"></div><div class="outcome" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) { g = null; sound.hush(); } });
+    if (loud()) setTimeout(sound.wake, 50); // ready before the first spin
   };
   acts['roulette-deal'] = () => { // the next ten; the ones shown go to the back of the queue
     const queue = [...g.spare, ...g.list];
     g.list = queue.slice(0, SLICES); g.spare = queue.slice(SLICES); g.angle = 0;
     draw(true); $('[data-act=roulette-deal]')?.focus();
   };
-  acts['roulette-spin'] = () => {
+  acts['roulette-spin'] = async () => {
     const mine = g, i = Math.floor(Math.random() * g.list.length), el = $('#sheet .spin'), from = g.angle;
     g.angle = turnTo(g.angle, i, g.list.length, Math.random() - 0.5); g.spinning = true;
     draw();
@@ -79,30 +97,30 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
       clearTimeout(timer);
       if (done || g !== mine) return; // stopped already, or closed
       done = true;
-      el.style.transform = `rotate(${g.angle}deg)`;
-      g.spinning = false; g.hit = g.list[i];
+      el.style.transform = `rotate(${g.angle}deg)`; el.getAnimations().forEach((x) => x.cancel());
+      g.spinning = false; g.hit = g.list[i]; g.beats = [];
       draw(); land(el, i); $('#sheet [data-act=roulette-take]')?.focus({ preventScroll: true });
     };
-    if (loud()) sound.wake();
-    if (still()) return stop();
-    const end = g.angle, peg = 360 / pegs(g.list.length), flap = $('#sheet .pointer');
-    let start = null, at = from, last = 0, bend = 0;
-    const turn = (now) => {
-      if (done || g !== mine) return;
-      start ??= now;
-      const t = Math.min(1, (now - start) / SPIN), next = from + (end - from) * (1 - (1 - t) ** 2.8), speed = (1 - t) ** 2.4;
-      if (passed(at, next, peg) && now - last > 55) { last = now; bend = 14 + 10 * (1 - speed); if (loud()) sound.play('thump'); }
-      bend *= 0.86; at = next;
-      el.style.transform = `rotate(${at}deg)`; flap.style.transform = `rotate(${-bend}deg)`; // each peg pushes the flap aside
-      if (t < 1) requestAnimationFrame(turn); else { flap.style.transform = ''; stop(); }
-    };
-    requestAnimationFrame(turn);
-    timer = setTimeout(stop, SPIN + 1500); // in case the browser skips the turning, as in a tab in the background
+    if (loud()) await sound.wake();
+    if (g !== mine) return; // closed while the sound woke up
+    if (still()) { if (loud()) sound.play('fanfare'); return stop(); }
+    // The browser gets the whole turn at once and plays it apart from the page's own work, so nothing on the page can make it stutter
+    const { length, ramp, beats } = course(from, g.angle, 360 / pegs(g.list.length)), start = performance.now() + 60; // the sound needs a moment's notice
+    const turn = el.animate([
+      { transform: `rotate(${from}deg)`, easing: 'cubic-bezier(.33333, 0, .66667, .33333)' }, // these two curves are exactly t² and its mirror image
+      { transform: `rotate(${from + ramp}deg)`, offset: RAMP / length, easing: 'cubic-bezier(.33333, .66667, .66667, 1)' },
+      { transform: `rotate(${g.angle}deg)` },
+    ], { duration: length, fill: 'both' });
+    const flap = $('#sheet .flap').animate(flicks(beats, length), { duration: length, fill: 'backwards' });
+    turn.startTime = flap.startTime = start;
+    g.beats = [...beats.map((ms) => ['thump', start + ms]), ['fanfare', start + length]];
+    if (loud()) sound.queue(g.beats);
+    turn.finished.then(stop, () => {});
+    timer = setTimeout(stop, length + 1500); // in case the browser holds the turning back, as in a tab in the background
   };
 
   // The slice that won lifts out of the wheel, its colours burst from the flap, and the name springs up
   function land(el, i) {
-    if (loud()) sound.play('fanfare');
     const slice = el.children[i];
     el.append(slice); // drawn last, so it lies over its neighbours
     el.classList.add('landed'); slice.classList.add('won');
@@ -123,7 +141,8 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
   }
   acts['roulette-sound'] = (b) => {
     keep.set('roulette sound', !loud()); b.setAttribute('aria-pressed', loud());
-    if (loud()) { sound.wake(); setTimeout(() => sound.play('thump'), 60); }
+    if (!loud()) return sound.hush();
+    sound.wake().then(() => { if (g?.beats?.length) sound.queue(g.beats); else sound.play('thump'); }); // halfway through a spin it joins in
   };
   acts['roulette-veto'] = () => {
     g.list = g.list.filter((r) => r !== g.hit); g.hit = null; g.veto = false; g.angle = 0;
