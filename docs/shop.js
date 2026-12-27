@@ -69,7 +69,7 @@ export const shopOps = {
 // ---------- the list ----------
 
 // "Butter" at home is not butter beans and "onions" are not spring onions, so the shop must also keep both in one place
-const atHome = (kitchen, item) => kitchen.some((h) => covers(h, item) && aisle(h) === aisle(item) && /\bspring\b/i.test(h) === /\bspring\b/i.test(item));
+export const atHome = (kitchen, item) => kitchen.some((h) => covers(h, item) && aisle(h) === aisle(item) && /\bspring\b/i.test(h) === /\bspring\b/i.test(item));
 
 // planned: the items of the planned dinners. Each comes back with `aisle`, `have` (ticked), `kitchen` (ticked because it is at home) and `extra`
 export function shopItems(planned, shop, kitchenNote) {

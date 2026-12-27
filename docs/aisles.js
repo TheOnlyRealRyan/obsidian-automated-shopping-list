@@ -22,7 +22,7 @@ const RULES = [
     provolone|ricotta|mascarpone|brie|camembert|paneer|pecorino|emmental|maas|amasi`)],
   ['Pantry', word(`rice|couscous|quinoa|bulgur|barley|oats|polenta|semolina|maize meal|mealie meal|lentils|chickpeas|(?:black|kidney|cannellini|butter|haricot|borlotti|pinto|baked) beans
     orzo|spaghetti|fettuccine|tagliatelle|penne|macaroni|linguine|fusilli|lasagna|lasagne|gnocchi|sugar(?! snap)|honey|syrup|molasses|tahini|hummus|miso|mirin|sake|dashi|gochujang|sriracha
-    harissa|nuts?|walnuts?|almonds?|cashews?|pecans?|peanuts?|pistachios?|hazelnuts?|seeds|dates|raisins|sultanas|wine|beer|sherry|brandy|gelatine|water`)],
+    harissa|nuts?|walnuts?|almonds?|cashews?|pecans?|peanuts?|pistachios?|hazelnuts?|seeds|dates|raisins|sultanas|wine|beer|sherry|brandy|rum|gelatine|water`)],
   ['Fruit and vegetables', word(`apples?|apricots?|avocados?|avos?|bananas?|berries|blueberries|strawberries|raspberries|grapes|lemons?|limes?|lime leaves|mangos?|mangoes|oranges?|naartjies?
     peach(?:es)?|pears?|pineapples?|plums?|pomegranates?|artichokes?|asparagus|aubergines?|brinjals?|eggplants?|baby (?:marrow|corn)s?|marrows?|courgettes?|zucchinis?
     bean sprouts|sprouts|beans|beetroots?|broccoli|tenderstem|cabbage|carrots?|cauliflower|celery|corn|mealies|cucumbers?|fennel|garlic|ginger|kale|leeks?|lemongrass|lettuce|cos
@@ -30,7 +30,9 @@ const RULES = [
     chill?i(?:es)?|chives|fresh|basil|coriander|dill|mint|oregano|parsley|rosemary|sage|thyme|tarragon|herbs`)],
 ];
 
-export const aisle = (name) => RULES.find(([, re]) => re.test(name))?.[0] ?? 'Other';
+// Recipe items come in the singular ("green bean"), while the rules name what is sold, so both forms are tried
+const plural = (name) => name.replace(/([^aeiou])y$/i, '$1ie').replace(/s?$/, 's');
+export const aisle = (name) => RULES.find(([, re]) => re.test(name) || re.test(plural(name)))?.[0] ?? 'Other';
 
 export function byAisle(items) { // an item with `aisle` was given its section already
   // [[aisle, items]], in the order of a walk through the shop, without empty ones

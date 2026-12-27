@@ -40,3 +40,7 @@ test('the real recipes leave next to nothing in Other', { skip: !process.env.VAU
   assert.ok(names.size > 100 && other.length <= names.size * 0.03, `${other.length} of ${names.size}: ${other.join(', ')}`);
   assert.ok(new Set([...names].map(aisle)).size >= AISLES.length - 2); // recipes need nothing from Household or Other
 });
+
+test('an item named in the singular goes with its plural', () => {
+  assert.deepEqual(['green bean', 'strawberry', 'cannellini bean', 'corn chip', 'egg noodle', 'beef stock'].map(aisle), ['Fruit and vegetables', 'Fruit and vegetables', 'Pantry', 'Pantry', 'Pantry', 'Pantry']);
+});

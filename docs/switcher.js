@@ -25,7 +25,7 @@ export function switcher({ $, esc, recipes, node, link, acts, shared, ideas, she
   function all() {
     const page = (name, href) => ({ name, sub: 'Page', run: go(href) }), action = (name, act) => ({ name, sub: 'Action', run: () => acts[act]({ dataset: {} }) });
     return [
-      page('Dinner plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping', '#/shopping'), page('Analytics', '#/analytics'), page('What can I make', '#/have'), page('Recipe check', '#/analytics/check'),
+      page('Dinner plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping', '#/shopping'), page('In my fridge', '#/have'), page('Analytics', '#/analytics'), page('What can I make', '#/have'), page('Recipe check', '#/analytics/check'),
       { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Auto suggest', 'offer'), action('Dinner roulette', 'roulette'), action('Start a new week', 'new-week'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Sync and settings', 'settings'),
       ...recipes().map((r) => ({ name: r.name, r, run: go(link(r.name)) })),
       { name: 'Favourites', sub: 'Group', run: go(groupLink('favourites')) },

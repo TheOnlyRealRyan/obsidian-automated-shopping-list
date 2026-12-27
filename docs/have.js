@@ -1,7 +1,10 @@
-// "What can I make": ranks the recipes by how many of their main ingredients are in the kitchen.
+// "In my fridge": every ingredient the recipes use, to tick what is at home, and the recipes ranked by how many of
+// their main ingredients that covers ("What can I make").
 // Names go through the shopping list's own reader, so "2 cloves garlic" and "garlic" are the same thing here too.
 import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
+import { aisle, byAisle } from './aisles.js';
+import { atHome, readSections } from './shop.js';
 
 // Assumed to be in every kitchen, so they neither count nor show as missing
 const STAPLE = /^(?:salt|(?:fine |coarse |sea |kosher )?salt|(?:ground |black |white )*pepper|water|ice|sugar|flour|cornflour|(?:olive|sunflower|vegetable|canola|avocado|cooking|coconut) oil|oil|(?:cooking )?spray|bay leaf|bay leaves|baking powder|bicarbonate of soda)$/;
@@ -37,10 +40,40 @@ export function rankByHave(list, have) { // list: [{ r, items }] -> [{ r, got, t
   }).filter((x) => x.got).sort((a, b) => b.got / b.total - a.got / a.total || b.got - a.got || a.r.name.localeCompare(b.r.name));
 }
 
-export function have({ $, esc, keep, store, recipes, node, time, link, acts, forms, pages, refresh, PARTS }) {
-  let was = null, mine = [], from = null, list = [], names = [];
+// Every ingredient of the recipes once, under its most used spelling: [{ key, name, uses }], from A to Z
+export const itemKey = (name) => words(name).join(' ');
+export function allItems(recipes) {
+  const found = new Map();
+  for (const r of recipes) {
+    const seen = new Set();
+    for (const name of r.ingredients.split('\n').filter((l) => l.trim() && !/^#/.test(l)).flatMap(itemsIn)) {
+      const key = itemKey(name);
+      if (!key) continue;
+      const x = found.get(key) ?? { key, uses: 0, names: new Map() };
+      found.set(key, x);
+      x.names.set(name, (x.names.get(name) ?? 0) + 1);
+      if (!seen.has(key)) { seen.add(key); x.uses++; }
+    }
+  }
+  return [...found.values()].map(({ key, uses, names }) => ({ key, uses, name: [...names].sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// The list to tick: those ingredients plus what is at home without being in any recipe. `stored` is how the note spells it,
+// and `by` the plainer item at home that already covers one that is not ticked: "chicken" for chicken thigh
+export function fridgeItems(items, mine, also = []) { // also: what was just unticked and should stay in view
+  const at = new Map(mine.map((m) => [itemKey(m), m])), own = new Map([...also, ...mine].map((m) => [itemKey(m), { key: itemKey(m), name: m, uses: 0 }]));
+  for (const i of items) own.delete(i.key);
+  return [...items, ...own.values()].map((i) => ({ ...i, stored: at.get(i.key), by: at.has(i.key) ? undefined : mine.find((m) => atHome([m], i.name)) })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// By the start of any word, so "oni" finds red onion and not seasoning
+export const matching = (items, typed) => { const parts = norm(typed).split(/\s+/).filter(Boolean); return items.filter((i) => parts.every((w) => norm(i.name).split(/[\s-]+/).some((x) => x.startsWith(w)))); };
+
+export function have({ $, esc, cap, keep, store, recipes, node, time, link, acts, forms, pages, refresh, wide, PARTS }) {
+  let was = null, mine = [], from = null, list = [], items = [], view = 'all', sure = false;
+  const kept = new Map(); // unticked while looking at only what is in the fridge: these stay until the view changes, so a slip is easy to undo
   const load = () => { const t = store.view().kitchen; if (t !== was) { was = t; mine = readKitchen(t); } };
-  const put = (items, on) => { if (items.length) store.add(...items.map((item) => ({ doc: 'kitchen', do: 'kitchen', item, on }))); };
+  const put = (names, on) => { if (names.length) store.add(...names.map((item) => ({ doc: 'kitchen', do: 'kitchen', item, on }))); };
   const before = keep.get('have', []); // this list was kept in each browser until 26 December 2026
   if (before.length) { put(before, true); keep.set('have', []); }
 
@@ -48,41 +81,71 @@ export function have({ $, esc, keep, store, recipes, node, time, link, acts, for
     if (from === recipes()) return;
     from = recipes();
     list = from.filter((r) => !r.types.some((t) => PARTS.includes(t))).map((r) => ({ r, items: mainOf(r) }));
-    const count = new Map();
-    for (const { items } of list) for (const i of items) count.set(i, (count.get(i) ?? 0) + 1);
-    names = [...count].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    items = allItems(from);
+  }
+  const all = () => { load(); read(); return fridgeItems(items, mine, [...kept.values()]); };
+  const typed = () => $('[data-have]')?.value.trim() ?? '';
+  const shown = () => (view === 'makes' && wide.matches ? 'all' : view); // a wide screen has the recipes beside the list
+
+  function views() {
+    load(); read();
+    const seg = (v, label) => `<button type="button" data-act="have-view" data-v="${v}" aria-pressed="${shown() === v}">${label}</button>`;
+    return `<div class="seg" role="group" aria-label="Show">${seg('all', 'All')}${seg('mine', `In my fridge (${mine.length})`)}${wide.matches ? '' : seg('makes', `Recipes (${rankByHave(list, mine).length})`)}</div>`;
   }
 
-  const chips = () => { load(); return mine.map((n) => `<button type="button" class="chip" aria-pressed="true" data-act="have-off" data-item="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)} <span aria-hidden="true">×</span></button>`).join('') + (mine.length > 1 ? '<button type="button" class="link" data-act="have-none">Remove all</button>' : ''); };
-  function offers() { // the most used ones, or those that match what is being typed
-    load(); read();
-    const typed = norm($('[data-have]')?.value.split(',').pop());
-    const left = names.filter((n) => !mine.some((h) => covers(h, n)) && (!typed || n.split(' ').some((w) => w.startsWith(typed)) || n.startsWith(typed)));
-    return left.slice(0, 8).map((n) => `<button type="button" class="chip" data-act="have-on" data-item="${esc(n)}">${esc(n)}</button>`).join('');
+  function rows() {
+    const at = shown(), q = typed();
+    if (at === 'makes') return makes();
+    const pool = all().filter((i) => at === 'all' || i.stored || kept.has(i.key)), out = matching(pool, q), moved = readSections(store.view().shop);
+    const row = (i) => `<li><label${i.stored ? ' class="in"' : ''}><input type="checkbox" data-act="have" data-key="${esc(i.key)}"${i.stored ? ' checked' : ''}><b>${esc(cap(i.name))}</b><span class="amount">${i.uses ? i.uses + (i.uses === 1 ? ' recipe' : ' recipes') : ''}</span>${i.by || !i.uses ? `<span class="sub">${i.by ? 'Covered by ' + esc(i.by) : 'Added by you'}</span>` : ''}</label></li>`;
+    const add = q && !out.some((i) => i.key === itemKey(q)) ? `<div class="row" style="margin-bottom:18px"><button type="button" class="btn" data-act="have-add">Add “${esc(q)}”</button></div>` : '';
+    if (!out.length) return q ? `<p class="muted" style="margin-bottom:12px">No recipe uses “${esc(q)}”.</p>${add}` : '<p class="muted">Nothing is ticked yet. Choose All and tick what you have.</p>';
+    const clear = at === 'mine' && !q && mine.length > 1 ? `<div class="row">${sure ? '<button type="button" class="btn main" data-act="have-none">Untick everything</button><button type="button" class="btn" data-act="have-keep">Keep them</button>' : '<button type="button" class="btn" data-act="have-ask">Empty the fridge</button>'}</div>` : '';
+    return `<div class="buys">${byAisle(out.map((i) => ({ ...i, aisle: moved.get(norm(i.name)) ?? aisle(i.name) }))).map(([title, part]) => `<section class="aisle"><h2>${title}</h2><ul class="buy">${part.map(row).join('')}</ul></section>`).join('')}</div>${add}${clear}`;
   }
-  function results() {
+
+  function makes() {
     load(); read();
-    if (!mine.length) return '<p class="muted">Add what is in the fridge and the recipes that use it show up here.</p>';
+    if (!mine.length) return '<p class="muted">Tick what is in the fridge and the recipes that use it show up here.</p>';
     const out = rankByHave(list, mine);
-    if (!out.length) return '<p class="muted">No recipe uses these. Try a plainer name, such as chicken or rice.</p>';
-    return `<p class="count">${out.length === 1 ? '1 recipe uses' : out.length + ' recipes use'} what you have</p><ul class="list">${out.slice(0, 40).map((x) => `<li><a class="pick" href="${esc(link(x.r.name))}">${node(x.r)}<b>${esc(x.r.name)}</b><span class="end">${x.got} of ${x.total}</span><span class="sub">${esc([time(x.r), x.missing.length ? 'missing ' + x.missing.join(', ') : 'you have everything'].filter(Boolean).join(', '))}</span></a></li>`).join('')}</ul>`;
+    if (!out.length) return '<p class="muted">No dinner uses what is ticked so far.</p>';
+    return `<p class="count">${out.length === 1 ? '1 recipe uses' : out.length + ' recipes use'} what you have. Salt, pepper, oil, flour, sugar and dried spices are taken as given.</p><ul class="list">${out.slice(0, 40).map((x) => `<li><a class="pick" href="${esc(link(x.r.name))}">${node(x.r)}<b>${esc(x.r.name)}</b><span class="end">${x.got} of ${x.total}</span><span class="sub">${esc([time(x.r), x.missing.length ? 'missing ' + x.missing.join(', ') : 'you have everything'].filter(Boolean).join(', '))}</span></a></li>`).join('')}</ul>`;
   }
 
-  const add = (typed) => {
+  const add = (text) => {
     load();
-    const found = typed.split(/[,\n]/).flatMap((t) => itemsIn(t).length ? itemsIn(t) : []);
-    put([...new Set(found)].filter((n) => !mine.some((m) => norm(m) === norm(n))), true);
+    const has = new Set(mine.map(itemKey)), found = new Map(text.split(/[,\n]/).flatMap(itemsIn).map((n) => [itemKey(n), n]));
+    put([...found].filter(([k]) => k && !has.has(k)).map(([, n]) => n), true);
   };
+  const show = (v) => { view = v; sure = false; kept.clear(); };
+
   pages.have = {
-    title: 'What can I make',
-    html: () => `<div class="pad"><h1>What can I make</h1><p class="muted" style="margin:6px 0 16px">Salt, pepper, oil, flour, sugar and dried spices are taken as given.</p>
-      <form data-form="have" class="add"><input type="search" data-have aria-label="Ingredients you have" placeholder="Ingredients you have, such as chicken, rice" autocomplete="off" autocapitalize="none" enterkeyhint="done"><button class="btn">Add</button></form>
-      <div class="row" data-part="mine" style="margin:12px 0">${chips()}</div><div class="line scroll" data-part="offers" role="group" aria-label="Suggestions">${offers()}</div><div data-part="makes" style="margin-top:18px">${results()}</div></div>`,
-    parts: { mine: chips, offers, makes: results },
+    title: 'In my fridge',
+    html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted" style="margin:6px 0 12px">Every ingredient in your recipes. What you tick also comes off the shopping list.</p>
+      <form data-form="have" class="hunt"><input type="search" data-have aria-label="Filter ingredients" placeholder="Filter ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"></form>
+      <div class="row" data-part="have-views" style="margin:4px 0 18px">${views()}</div><div data-part="have-rows">${rows()}</div></section>
+      <section class="panel" aria-label="What can I make"><div class="inner"><h2 style="margin-bottom:8px">What can I make</h2><div data-part="makes">${makes()}</div></div></section></div>`,
+    after: () => { show(view); refresh(); },
+    parts: { 'have-views': views, 'have-rows': rows, makes },
   };
-  forms.have = () => { const i = $('[data-have]'), t = i.value; i.value = ''; add(t); };
-  acts['have-on'] = (b) => { const i = $('[data-have]'); i.value = ''; add(b.dataset.item); if (matchMedia('(hover: hover)').matches) i.focus(); };
-  acts['have-off'] = (b) => put([b.dataset.item], false);
-  acts['have-none'] = () => put(mine, false);
-  document.addEventListener('input', (e) => { if (e.target.dataset.have !== undefined) refresh(); });
+
+  // Enter ticks the ingredient that was typed, or the only one left; with several left it just keeps the filter
+  forms.have = () => {
+    const q = typed(), out = q ? matching(all(), q) : [], hit = out.find((i) => i.key === itemKey(q)) ?? (out.length === 1 ? out[0] : null);
+    if (!q || (out.length && !hit)) return;
+    if (!hit) add(q); else if (!hit.stored) put([hit.name], true);
+    $('[data-have]').value = '';
+    refresh();
+  };
+  acts.have = (b) => {
+    const i = all().find((x) => x.key === b.dataset.key);
+    if (!i) return;
+    if (i.stored) { kept.set(i.key, i.name); put(mine.filter((m) => itemKey(m) === i.key), false); } else put([i.name], true);
+  };
+  acts['have-add'] = () => { const q = typed(); $('[data-have]').value = ''; add(q); refresh(); };
+  acts['have-view'] = (b) => { show(b.dataset.v); if (view === 'makes') $('[data-have]').value = ''; refresh(); };
+  acts['have-ask'] = () => { sure = true; refresh(); };
+  acts['have-keep'] = () => { sure = false; refresh(); };
+  acts['have-none'] = () => { show('all'); put(mine, false); refresh(); };
+  document.addEventListener('input', (e) => { if (e.target.dataset.have === undefined) return; if (shown() === 'makes') show('all'); refresh(); });
 }

@@ -16,7 +16,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Scores, minutes and what to change next time | the columns "Rating" (`Ryan 4, Sam 5`), "Minutes" and "Next time" in that same table, made with the first value |
 | Photos | added on a recipe's page, saved in `Media/Images` and linked at the top of the note. A replaced photo stays in the folder |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
-| What is in the kitchen (What can I make) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
+| What is in the kitchen (In my fridge) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
 | The people, their swipes and their matches | `Personal/Food/Lists/Dinner People.md`, made with the first name |
 | The macros of each ingredient, read only | `Personal/Food/Lists/Ingredient Macros.md` |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |

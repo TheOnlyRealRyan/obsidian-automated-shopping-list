@@ -1,4 +1,4 @@
-// The features that sit beside the sync: groups, suggestions, the switcher and "What can I make"
+// The features that sit beside the sync: groups, suggestions, the switcher and "In my fridge"
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
@@ -10,7 +10,7 @@ import { readRecipe } from '../docs/vault.js';
 import { cookedDates, planText } from '../docs/week.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { score } from '../docs/switcher.js';
-import { covers, mainItems, rankByHave, sharing } from '../docs/have.js';
+import { allItems, covers, fridgeItems, mainItems, matching, rankByHave, sharing } from '../docs/have.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
 const NOW = new Date(2026, 11, 26, 12).getTime(), ago = (days) => new Date(NOW - days * 86400000);
@@ -70,6 +70,16 @@ test('what can I make: names match the shopping list, staples stay out', () => {
   for (const [h, i] of no) assert.ok(!covers(h, i), `${h} does not cover ${i}`);
   const out = rankByHave([{ r: R('A'), items: ['rice', 'peas', 'prawn'] }, { r: R('B'), items: ['rice', 'eggs'] }, { r: R('C'), items: ['tofu'] }, { r: R('D'), items: [] }], ['rice', 'egg']);
   assert.deepEqual(out.map((x) => [x.r.name, x.got, x.total, x.missing.join()]), [['B', 2, 2, ''], ['A', 1, 3, 'peas,prawn']]);
+});
+
+test('in my fridge: every ingredient once, ticked by what is at home, and filtered', () => {
+  const items = allItems([R('A', { ingredients: '# Sauce\n1 lime\n2 limes\n500 g chicken thighs\nsalt' }), R('B', { ingredients: '2 limes\n1 red onion' })]);
+  assert.deepEqual(items.map((i) => [i.key, i.uses]), [['chicken thigh', 1], ['lime', 2], ['red onion', 1], ['salt', 1]]);
+  const all = fridgeItems(items, ['chicken', 'Lime', 'Oat bars']), of = (k) => all.find((i) => i.key === k);
+  assert.deepEqual(all.filter((i) => i.stored).map((i) => i.stored), ['chicken', 'Lime', 'Oat bars']);
+  assert.deepEqual([of('chicken thigh').stored, of('chicken thigh').by, of('lime').by, of('red onion').by], [undefined, 'chicken', undefined, undefined]);
+  assert.deepEqual(matching(all, 'oni re').map((i) => i.key), ['red onion']);
+  assert.equal(matching(all, '').length, all.length);
 });
 
 test('a new week: the days get their dates, counting back from today', () => {
