@@ -7,7 +7,7 @@ import { course, deal, pegs, turnTo } from '../docs/roulette.js';
 import { fanfare, thump } from '../docs/sounds.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
-import { cookedDates, planText } from '../docs/week.js';
+import { planText } from '../docs/week.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { score } from '../docs/switcher.js';
 import { allItems, covers, fridgeItems, mainItems, matching, rankByHave, sharing, sift } from '../docs/have.js';
@@ -93,13 +93,7 @@ test('in my fridge: the filters add up', () => {
   assert.equal(got({ lacking: 'yes' }, new Map([['honey', 'honey']])), 'rice,honey,leek');
 });
 
-test('a new week: the days get their dates, counting back from today', () => {
-  const on = (list, today) => cookedDates(list, new Date(2026, 11, today, 9)).map((d) => `${d.getDate()}/${d.getMonth() + 1}`);
-  assert.deepEqual(on(['Sat', 'Sun', 'Mon', 'Sat'], 26), ['19/12', '20/12', '21/12', '26/12']); // 26 December 2026 is a Saturday
-  assert.deepEqual(on(['Sat', 'Sun', 'Mon', 'Sat', 'Sun'], 28), ['19/12', '20/12', '21/12', '26/12', '27/12']);
-  assert.deepEqual(on(['Fri'], 26), ['25/12']);
-  assert.deepEqual(on(['Braai'], 26), ['26/12']);
-  assert.ok(cookedDates(['Sat'], new Date(2026, 11, 26, 9))[0] <= new Date(2026, 11, 26, 9));
+test('the plan as text', () => {
   assert.equal(planText([{ day: 'Sat', name: 'Pho' }, { day: 'Sun', name: '' }]), 'Sat: Pho');
 });
 

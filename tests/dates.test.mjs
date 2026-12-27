@@ -5,13 +5,15 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import * as D from '../docs/dates.js';
-import { readPlan } from '../docs/vault.js';
+import { missedOf, outcome } from '../docs/missed.js';
+import { swapsOf } from '../docs/reorder.js';
+import { readPlan, setWeek } from '../docs/vault.js';
 import { world } from './sync.test.mjs';
 
 const NAMES = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const plan = (...names) => NAMES.map((day, i) => ({ day, name: names[i] ?? '' }));
 const note = (days) => '> | Day | Dinner |\n> | --- | --- |\n' + days.map((d) => `> | ${d.day} | ${d.name && `[[${d.name}]]`} |`).join('\n') + '\n';
-const weeks = (o = {}, start = '2026-12-26') => ({ start, days: new Map(Object.entries(o).map(([k, name]) => [k, { name, cooked: false }])) });
+const weeks = (o = {}, start = '2026-12-26') => ({ start, days: new Map(Object.entries(o).map(([k, name]) => [k, { name, cooked: false, said: '' }])) });
 
 test('each row of the plan has a date', () => {
   const d = D.rowDates(plan(), '', '2026-12-27');
@@ -25,7 +27,7 @@ test('the note takes, changes and gives up dates, in order', () => {
   let t = D.WEEKS;
   const set = (day, to, o = {}) => { const r = D.setDate(t, { day, to, from: '', link: true, ...o }); if (r.text) t = r.text; return r; };
   set('2027-01-05', 'Pho'); set('2027-01-04', 'Leftovers', { link: false }); set('2026-12-20', 'Stew', { from: undefined, cooked: true });
-  assert.deepEqual([...D.readWeeks(t).days], [['2026-12-20', { name: 'Stew', cooked: true }], ['2027-01-04', { name: 'Leftovers', cooked: false }], ['2027-01-05', { name: 'Pho', cooked: false }]]);
+  assert.deepEqual([...D.readWeeks(t).days], [['2026-12-20', { name: 'Stew', cooked: true, said: 'yes' }], ['2027-01-04', { name: 'Leftovers', cooked: false, said: '' }], ['2027-01-05', { name: 'Pho', cooked: false, said: '' }]]);
   assert.match(t, /\| 2027-01-05 \| \[\[Pho\]\]/);
   assert.equal(set('2027-01-05', 'Curry').refused, 'Pho');
   set('2027-01-05', '', { from: 'Pho' });
@@ -41,15 +43,62 @@ test('weeks before and after', () => {
   assert.deepEqual([past[0].date, past[1].name, past[1].cooked, past.at(-1).date], ['2026-12-19', 'Soup', true, '2026-12-25']);
 });
 
-test('a new week brings in what was planned for it', () => {
-  const p = plan('a', 'b', 'c', '', '', '', 'f', 'g'), w = weeks({ '2027-01-04': 'Pho', '2027-01-08': 'Fish', '2027-01-03': 'stale' });
-  const r = D.roll({ plan: p, weeks: w, ticked: [0, 1], stay: false, today: '2027-01-02' });
-  assert.deepEqual([r.start, r.names], ['2027-01-02', ['g', '', 'Pho', '', '', '', 'Fish', '', '']]);
-  assert.deepEqual(r.old.map((d) => [d.date, d.name, d.cooked]).slice(0, 3), [['2026-12-26', 'a', true], ['2026-12-27', 'b', true], ['2026-12-28', 'c', false]]);
-  assert.equal(r.old.length, 7);
-  assert.deepEqual(D.roll({ plan: p, weeks: w, ticked: [0, 1], stay: true, today: '2027-01-02' }).names, ['g', 'c', 'Pho', 'f', '', '', 'Fish', '', '']);
-  assert.equal(D.roll({ plan: p, weeks: w, ticked: [], stay: false, today: '2026-12-30' }).start, '2027-01-02');
-  assert.equal(D.roll({ plan: p, weeks: w, ticked: [], stay: false, today: '2027-01-20' }).start, '2027-01-16');
+const MON = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], monday = (...names) => MON.map((day, i) => ({ day, name: names[i] ?? '' }));
+
+test('the plan is the week of today, Monday to Sunday, and no dinner is lost', () => {
+  const w = weeks({ '2027-01-05': 'Pho', '2027-01-01': 'stale', '2026-12-30': 'Stew' }, '2026-12-28');
+  w.days.get('2026-12-30').said = 'no';
+  const at = (today) => D.roll({ plan: monday('a', 'b', '', 'd'), weeks: w, cooked: [{ day: '2026-12-28', name: 'A' }, { day: '2026-12-30', name: 'b' }], today });
+  assert.equal(at('2027-01-03'), null);
+  const r = at('2027-01-04');
+  assert.deepEqual([r.start, r.rows.map((d) => d.name)], ['2027-01-04', ['', 'Pho', '', '', '', '', '']]);
+  assert.deepEqual(r.old, [{ date: '2026-12-28', name: 'a', said: 'yes' }, { date: '2026-12-29', name: 'b', said: '' }, { date: '2026-12-31', name: 'd', said: '' }, { date: '2027-01-01', name: '', said: '' }]);
+  assert.equal(at('2027-01-20').start, '2027-01-18'); // two weeks were missed
+  assert.equal(D.roll({ plan: [{ day: 'Starter', name: '' }], weeks: w }), null);
+});
+
+test('a plan of nine days that is ahead of today becomes this week, and its dinners keep their dates', () => {
+  const w = weeks({ '2026-12-26': 'Schnitzel', '2026-12-27': 'Soup', '2026-12-28': 'Burgers', '2027-01-06': 'Nachos' }, '2027-01-02');
+  for (const d of ['2026-12-26', '2026-12-27']) Object.assign(w.days.get(d), { said: 'yes', cooked: true });
+  const p = plan('Tacos', '', 'Pasta', 'Steak', 'Stir Fry', '', '', '', 'Fajita'), r = D.roll({ plan: p, weeks: w, today: '2026-12-27' });
+  assert.deepEqual([r.start, r.rows.map((d) => d.day + d.name).join()], ['2026-12-21', MON.join()]);
+  assert.deepEqual(r.old.map((d) => [d.date.slice(5), d.name]), [['01-02', 'Tacos'], ['01-04', 'Pasta'], ['01-05', 'Steak'], ['01-06', 'Stir Fry'], ['01-10', 'Fajita']]);
+  let text = D.applyWeeks({ do: 'start', from: '', date: '2027-01-02' }, D.WEEKS).text;
+  for (const [day, o] of w.days) text = D.setDate(text, { day, to: o.name, said: o.said }).text;
+  for (const d of r.old) text = D.setDate(text, { day: d.date, to: d.name, said: d.said }).text;
+  text = D.applyWeeks({ do: 'start', from: '2027-01-02', date: r.start }, text).text;
+  const table = setWeek(note(p), r).text, now = readPlan(table);
+  assert.deepEqual(now, monday());
+  assert.equal(setWeek(table, r).text, table); // once is enough
+  const next = D.roll({ plan: now, weeks: D.readWeeks(text), today: '2026-12-28' });
+  assert.deepEqual(next.rows.map((d) => d.name), ['Burgers', '', '', '', '', 'Tacos', '']);
+  assert.deepEqual(outcome(D.daysOf(0, { plan: now, weeks: D.readWeeks(text), today: '2026-12-27' })[5], { weeks: D.readWeeks(text), cooked: [], isRecipe: () => true, today: '2026-12-27' }), { name: 'Schnitzel', is: 'cooked' });
+});
+
+test('a dinner put on the plan while the week turns over stays on its weekday', () => {
+  const r = { was: monday('a', 'b'), rows: monday('', 'Pho', 'Fish').map((d) => ({ ...d, link: true })) };
+  assert.deepEqual(readPlan(setWeek(note(monday('a', 'Wings')), r).text), monday('', 'Wings', 'Fish'));
+  assert.deepEqual(setWeek('no table', r), { refused: '' });
+});
+
+test('a new order of dinners, as swaps', () => {
+  const names = ['a', 'b', '', 'b', 'e'];
+  for (const order of [[1, 2, 3, 4, 0], [4, 3, 2, 1, 0], [0, 1, 2, 3, 4], [2, 0, 1, 4, 3]]) {
+    const now = [...names];
+    for (const [i, j] of swapsOf(names, order)) { assert.notEqual(now[i], now[j]); [now[i], now[j]] = [now[j], now[i]]; }
+    assert.deepEqual(now, order.map((i) => names[i]));
+  }
+  assert.deepEqual(swapsOf(names, [0, 3, 2, 1, 4]), []);
+});
+
+test('what became of a planned dinner', () => {
+  const w = weeks({ '2026-12-20': 'Pho', '2026-12-21': 'Stew', '2026-12-22': 'Fish', '2026-12-28': 'Curry', '2026-10-01': 'Old', '2027-01-05': 'Fish' });
+  for (const d of ['2026-12-21', '2026-12-22', '2026-12-28']) w.days.get(d).said = 'no';
+  const o = { weeks: w, cooked: [{ day: '2026-12-26', name: 'A' }, { day: '2026-12-29', name: 'b' }], isRecipe: (n) => n !== 'Leftovers', today: '2026-12-30' };
+  const days = D.daysOf(0, { plan: plan('', 'b', '', 'Leftovers', 'e'), weeks: w, today: o.today });
+  assert.deepEqual(days.slice(0, 5).map((d) => outcome(d, o)), [{ name: 'A', is: 'cooked' }, { name: 'b', is: 'cooked', on: '2026-12-29' }, { name: 'Curry', is: 'skipped' }, { name: 'Leftovers', is: '' }, null]);
+  assert.deepEqual(missedOf({ plan: days, ...o }).map((d) => [d.date.slice(5), d.name, d.is]), [['12-28', 'Curry', 'skipped'], ['12-21', 'Stew', 'skipped'], ['12-20', 'Pho', 'ask']]); // Fish is planned again
+  assert.deepEqual(missedOf({ plan: days, ...o, cooked: [{ day: '2026-12-29', name: 'curry' }, { day: '2026-12-20', name: 'Pho' }] }).map((d) => d.name), ['b', 'A', 'Stew'].slice(0, 1).concat('Stew'));
 });
 
 test('a dinner for another week reaches Drive, and the Dinner Plan note stays as it is', async () => {

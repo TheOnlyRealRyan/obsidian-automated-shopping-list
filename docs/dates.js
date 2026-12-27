@@ -2,7 +2,7 @@
 //
 // The Dinner Plan note names days, and the vault's scripts and the phone widget find a row by that name, so it stays as it is.
 // The note "Dinner Weeks" holds the rest: `start`, the date of the first row of the Dinner Plan, and a table with one row
-// per date for the weeks after it and before it. A day of another week has its date as `day`, "2027-01-04".
+// per date for the weeks after it and before it. Its Cooked column says yes, no, or nothing while nobody has said. A day of another week has its date as `day`, "2027-01-04".
 import { cellName, getProp, lines, norm, eolOf, planTable, rebuild, setProp } from './vault.js';
 import { history } from './vault-scripts.js';
 
@@ -11,7 +11,7 @@ start:
 ---
 # Dinner Weeks
 
-Dinners by date, for the weeks before and after the one in Dinner Plan. The recipe website keeps this note, and rows can be changed by hand. "start" is the date of the first day in Dinner Plan.
+Dinners by date, for the weeks before and after the one in Dinner Plan. The recipe website keeps this note, and rows can be changed by hand. "Cooked" is yes, no, or empty if it is not known. "start" is the date of the first day in Dinner Plan.
 
 | Date | Dinner | Cooked |
 | --- | --- | --- |
@@ -38,17 +38,18 @@ function weeksTable(all) {
   return at < 0 ? null : { ...t, at, done: t.rows[0].cells.findIndex((c) => norm(c) === 'cooked') };
 }
 
-export function readWeeks(text) { // { start, days: Map(date -> { name, cooked }) }
+export function readWeeks(text) { // { start, days: Map(date -> { name, cooked, said: 'yes', 'no' or '' }) }
   const start = String(getProp(text, 'start')), t = weeksTable(lines(text)), days = new Map();
   for (const r of t?.rows.slice(2) ?? []) {
     const name = cellName(r.cells[t.col] ?? '');
-    if (name && isDate(r.cells[t.at])) days.set(r.cells[t.at], { name, cooked: norm(r.cells[t.done]) === 'yes' });
+    const said = ['yes', 'no'].find((s) => s === norm(r.cells[t.done])) ?? '';
+    if (name && isDate(r.cells[t.at])) days.set(r.cells[t.at], { name, cooked: said === 'yes', said });
   }
   return { start: isDate(start) ? start : '', days };
 }
 
 // Plans one date: { text } or { refused: what it holds now }. Without `from` it is written whatever is there. '' takes the row out
-export function setDate(text, { day, from, to, link, cooked }) {
+export function setDate(text, { day, from, to, link, cooked, said = cooked ? 'yes' : '' }) {
   if (!weeksTable(lines(text))) text = text.trimEnd() + '\n\n' + WEEKS.split('\n').slice(-4).join('\n');
   const all = lines(text), t = weeksTable(all), row = t.rows.slice(2).find((r) => r.cells[t.at] === day), now = row ? cellName(row.cells[t.col] ?? '') : '';
   if (from !== undefined) {
@@ -60,7 +61,7 @@ export function setDate(text, { day, from, to, link, cooked }) {
   if (name) {
     const cells = row?.cells ?? Array(t.rows[0].cells.length).fill('');
     cells[t.at] = day; cells[t.col] = link ? '[[' + name + ']]' : name;
-    if (t.done >= 0) cells[t.done] = cooked ? 'yes' : '';
+    if (t.done >= 0) cells[t.done] = said;
     const next = t.rows.findIndex((r, i) => i > 1 && r.cells[t.at] > day);
     t.rows.splice(next < 0 ? t.rows.length : next, 0, { cells });
   }
@@ -102,28 +103,35 @@ export function daysOf(k, { plan, weeks, cooked = [], today }) {
   if (!dates[0]) return [];
   const first = k > 0 ? plus(dates.at(-1), 1 + 7 * (k - 1)) : plus(dates[0], 7 * k);
   return Array.from({ length: 7 }, (_, i) => plus(first, i)).flatMap((date) => {
-    const kept = weeks.days.get(date), made = k < 0 ? cooked.filter((c) => c.day === date) : []; // what was cooked says more than what was planned
-    if (made.length) return made.map((c) => ({ day: date, date, name: c.name, cooked: true }));
+    const kept = weeks.days.get(date), made = k < 0 ? cooked.filter((c) => c.day === date) : []; // what was cooked, and then what was planned but is not known to be cooked
+    if (made.length) return [...made.map((c) => ({ day: date, date, name: c.name, cooked: true })), ...(kept && !kept.cooked && !made.some((c) => norm(c.name) === norm(kept.name)) ? [{ day: date, date, name: kept.name, cooked: false }] : [])];
     return [{ day: date, date, name: kept?.name ?? '', ...(k < 0 && { cooked: !!kept?.cooked }) }];
   });
 }
 
-// The plan after starting a new week: { start, names, old: the days that are over }
-export function roll({ plan, weeks, ticked, stay, today = iso(new Date()) }) {
-  const days = daysOf(0, { plan, weeks, today }), was = days[0].date, now = latest(norm(days[0].day).slice(0, 3), today);
-  const start = apart(was, now) >= 7 ? now : plus(was, 7), dates = rowDates(plan, start, today);
-  const left = days.map((d, i) => ({ ...d, i })).filter((d) => d.name && !ticked.includes(d.i));
-  const names = dates.map((date) => (days.some((d) => d.date === date) ? left.find((d) => d.date === date)?.name : weeks.days.get(date)?.name) ?? ''); // a day on the plan counts as the plan has it
-  if (stay) for (const d of left.filter((x) => !dates.includes(x.date))) { // its own day if that is free, or else the first free one
-    const to = names[d.i] ? names.indexOf('') : d.i;
-    if (to >= 0) names[to] = d.name;
-  }
-  return { start, was, names, old: days.map((d, i) => ({ ...d, cooked: ticked.includes(i) })).filter((d) => d.date < start) };
+// The Dinner Plan holds one week, Monday to Sunday, and it is the week of today: { start, rows: the new table, was: the old one, old: its days that leave it }.
+// null if that is what it holds. A note from before weeks began on Monday is put right the same way, and so is one that is ahead of today.
+// Every dinner keeps its date. One nobody ticked is kept with nothing in its Cooked column, so it can still be asked about
+const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export function roll({ plan, weeks, cooked = [], today = iso(new Date()) }) {
+  const was = daysOf(0, { plan, weeks, today }), start = latest('mon', today);
+  if (!was[0]?.date) return null;
+  const rows = WEEK.map((day, i) => {
+    const date = plus(start, i), d = was.find((x) => x.date === date), note = weeks.days.get(date);
+    return { day, date, name: d ? d.name : note && !note.said ? note.name : '' }; // a day on the plan counts as the plan has it, and one that was answered is empty there
+  });
+  if (was.length === 7 && was.every((d, i) => d.date === rows[i].date)) return null;
+  const old = was.filter((d) => !rows.some((r) => r.date === d.date)).flatMap((d) => {
+    const note = weeks.days.get(d.date), same = norm(note?.name) === norm(d.name);
+    if (!d.name) return note && !note.said ? [{ date: d.date, name: '', said: '' }] : []; // left over from before it was on the plan
+    return [{ date: d.date, name: d.name, said: cooked.some((c) => c.day === d.date && norm(c.name) === norm(d.name)) ? 'yes' : same ? note.said : '' }];
+  });
+  return { start, rows, was: was.map(({ day, name }) => ({ day, name })), old };
 }
 
 // ---------- on the page ----------
 
-export function dated({ $, esc, store, plan0, acts, forms, redrawPlan, toast }) {
+export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, toast }) {
   let at = 0, read = {};
   const weeks = () => { const text = store.view().weeks; if (read.text !== text) read = { text, ...readWeeks(text) }; return read; };
   const cooked = () => history.read(store.view().history);
@@ -138,18 +146,22 @@ export function dated({ $, esc, store, plan0, acts, forms, redrawPlan, toast }) 
     const go = (k, sign, label, off) => `<button type="button" class="btn" data-act="week" data-to="${k}" aria-label="${label}"${off ? ' disabled' : ''}>${sign}</button>`;
     return `${go(at - 1, '‹', 'Week before', -at >= oldest())}<div class="which" role="status"><b>${title(at)}</b><small>${range(at)}</small></div>${go(at + 1, '›', 'Week after', at >= 4)}${at ? '<button type="button" class="btn" data-act="week" data-to="0">This week</button>' : ''}`;
   }
-  const over = () => { const last = days(0).at(-1)?.date; return !!last && last < iso(new Date()); };
   const pick = () => (known() ? `<div class="seg" role="group" aria-label="Week">${[0, 1].map((k) => `<button type="button" data-act="shop-week" data-to="${k}" aria-pressed="${Math.max(0, at) === k}">${title(k)}</button>`).join('')}</div>` : '');
 
   const move = (k) => { at = k; $('#toasts').replaceChildren(); }; // an Undo is about the week that was in view
   acts.week = (b) => { move(Number(b.dataset.to)); redrawPlan(null); };
   acts['shop-week'] = (b) => { move(Number(b.dataset.to)); redrawPlan(); };
 
-  // Without a start date the days are a guess that moves along with today, so the first visit writes it down
+  // Puts the week of today in the Dinner Plan, once a week has ended. The dates are written first, so that no other device does it again.
+  // Without a start date the days are a guess that moves along with today, so that is written down too
   function begin() {
-    if (!store.connected || !store.s.synced || !store.s.kinds?.includes('weeks')) return;
-    const date = known() && !weeks().start && days(0)[0].date;
-    if (date) store.add({ doc: 'weeks', do: 'start', from: '', date });
+    if (!store.connected || !store.s.synced || !store.s.kinds?.includes('weeks') || !known() || $('#sheet').open) return;
+    const from = weeks().start, next = roll({ plan: plan0(), weeks: weeks(), cooked: cooked() });
+    if (!next) { if (from !== days(0)[0].date) store.add({ doc: 'weeks', do: 'start', from, date: days(0)[0].date }); return; }
+    store.add(...next.old.map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, to: d.name, link: !!recipe(d.name), said: d.said })), { doc: 'weeks', do: 'start', from, date: next.start },
+      { doc: 'plan', do: 'week', was: next.was, rows: next.rows.map(({ day, name }) => ({ day, name, link: !!recipe(name) })) });
+    at = 0; redrawPlan(null);
+    if (next.old.some((d) => d.name && d.date < next.start)) toast('A new week has started. The dinners of the last one are under Last week.', null, 7000);
   }
 
   // ---------- the calendar, which the script fills in (backend/Calendar.gs) ----------
@@ -173,5 +185,5 @@ export function dated({ $, esc, store, plan0, acts, forms, redrawPlan, toast }) 
 
   const name = () => { const t = title(at); return known() ? `${t.charAt(0).toLowerCase() + t.slice(1)}, ${range(at)},` : 'this week'; };
 
-  return { name, days, weeks, nav, over, pick, begin, settings, get at() { return at; } };
+  return { name, days, weeks, cooked, nav, pick, begin, settings, get at() { return at; } };
 }

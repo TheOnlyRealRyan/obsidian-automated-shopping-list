@@ -28,6 +28,7 @@ function apply(op, text) {
     if (r.text !== undefined) return r;
     return { refused: `${op.day} was changed in Obsidian${r.refused ? ' to ' + r.refused : ''}, so ${op.to ? op.to + ' was not planned' : 'it was not cleared'}.` };
   }
+  if (op.do === 'week') return V.setWeek(text, op);
   if (op.do === 'swap') {
     const r = V.swapPlan(text, op);
     return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };

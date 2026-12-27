@@ -317,6 +317,21 @@ export function setPlan(text, { row, day, from, to, link }) {
   return { text: all.join(eolOf(text)) };
 }
 
+// Another week: the table gets new rows. `was` is what it held when that was decided, and a dinner that was put
+// in since then, in Obsidian or by another device, stays on its weekday
+export function setWeek(text, { rows, was }) {
+  const all = lines(text), t = planTable(all), cells = new Map(rows.map((r) => [norm(r.day), r.name && r.link ? '[[' + r.name + ']]' : r.name.replace(/[|\r\n]/g, ' ').trim()]));
+  if (!t) return { refused: '' };
+  t.rows.slice(2).forEach((r, i) => {
+    const day = r.cells[0] ?? '', cell = r.cells[t.col] ?? '', same = was[i]?.day === day && norm(was[i].name) === norm(cellName(cell));
+    if (!same && cell && cells.has(norm(day))) cells.set(norm(day), cell);
+  });
+  const { line } = t.rows[0], count = t.rows.length, blank = t.rows[0].cells.map(() => '');
+  t.rows = [t.rows[0], t.rows[1], ...rows.map((r) => ({ cells: blank.map((c, i) => (i === t.col ? cells.get(norm(r.day)) : i ? c : r.day)) }))];
+  all.splice(line, count, ...rebuild(t));
+  return { text: all.join(eolOf(text)) };
+}
+
 // Two days trade places, cell for cell, so an alias or a link to a heading moves along. Both or neither.
 export function swapPlan(text, { row, day, from, row2, day2, to }) {
   const all = lines(text), t = planTable(all), rows = t?.rows.slice(2) ?? [], a = rows[row], b = rows[row2];
