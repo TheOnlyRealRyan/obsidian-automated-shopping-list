@@ -41,12 +41,7 @@ export function macros({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, a
 
   const brief = (r) => { const m = of(r); return m.v ? `${mark(m)}${Math.round(m.v.kcal)} kcal, ${Math.round(m.v.protein ?? 0)} g protein${m.per === 'piece' ? ' each' : ''}` : ''; };
 
-  function week() { // under the plan
-    const all = plan().filter((d) => d.name).map((d) => recipe(d.name)).filter(Boolean).map(of).filter((m) => m.v && m.per === 'serving');
-    if (!all.length) return '';
-    const mean = (k) => all.reduce((n, m) => n + (m.v[k] ?? 0), 0) / all.length;
-    return `About <b>${Math.round(mean('kcal') / 10) * 10} kcal</b> and ${Math.round(mean('protein'))} g protein a serving on average`;
-  }
+  const serving = (r) => { const m = of(r); return m.v && m.per === 'serving' ? { ...m.v, own: !!m.own } : null; };
 
   // For the order of a list: a figure per piece says nothing about a plate of food, so those come last
   const value = (r, key) => { const m = of(r); return m.v && m.per === 'serving' ? m.v[key] ?? null : null; };
@@ -85,5 +80,5 @@ export function macros({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, a
     toast(`Estimates added to ${put.length === 1 ? '1 note' : put.length + ' notes'}. Saving takes a minute or two.`, null, 8000);
   };
   const keepNote = (name) => { const r = recipe(name), m = r && of(r); if (m?.stale) store.add(...noteOps(recipeDoc(r.name), m.now)); }; // a recipe added or changed here
-  return { line, short, brief, week, sorts, keepNote };
+  return { line, short, brief, serving, sorts, keepNote };
 }

@@ -9,7 +9,7 @@ const KEPT = 56; // days that an old dinner is still worth a question or another
 // The plan forgets a dinner once it is answered, so an empty day takes its name from the history or the Dinner Weeks note
 export function outcome(d, { weeks, cooked, isRecipe, today = iso(new Date()) }) {
   if (!gone(d, today)) return null;
-  const note = weeks.days.get(d.date), name = d.name || (note?.said ? note.name : '');
+  const note = weeks.days.get(d.date), same = cooked.filter((c) => c.day === d.date), name = d.name || (note?.said && (note.cooked || !same.length) ? note.name : '');
   const made = cooked.filter((c) => (name ? norm(c.name) === norm(name) && c.day >= d.date && c.day <= plus(d.date, 6) : c.day === d.date)).sort((a, b) => (a.day < b.day ? -1 : 1))[0];
   if (d.cooked || (name && note?.cooked && norm(note.name) === norm(name)) || made?.day === d.date) return { name: name || made.name, is: 'cooked' };
   if (name && note?.said === 'no' && norm(note.name) === norm(name)) return { name, is: 'skipped' };
@@ -30,7 +30,7 @@ export function missedOf({ plan, weeks, cooked, isRecipe, today = iso(new Date()
 
 const HELP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.300 9.300a2.750 2.750 0 1 1 4.200 2.300c-.9.6-1.500 1.100-1.500 2.100M12 16.900v.1"/></svg>';
 
-export function missed({ $, esc, store, when, plan0, recipe, node, link, acts, sheet, toast, redrawPlan, markCooked }) {
+export function missed({ $, esc, store, when, plan0, recipe, recipeDoc, ask, plan, node, link, acts, sheet, toast, redrawPlan, markCooked }) {
   const known = () => ({ weeks: when.weeks(), cooked: when.cooked(), isRecipe: (name) => !!recipe(name) });
   const of = (d) => outcome(d, known());
   const list = () => missedOf({ plan: when.days(0), ...known() });
@@ -58,6 +58,41 @@ export function missed({ $, esc, store, when, plan0, recipe, node, link, acts, s
   acts['was-skipped'] = (b) => { const undo = skip(b.dataset); if ($('#sheet').open) $('#sheet').close(); toast(`${b.dataset.name} marked as skipped.`, ['Undo', undo], 8000); };
   acts['was-moved'] = (b) => { skip(b.dataset); acts.planit(b); };
 
+  // ---------- a day that is over, filled in afterwards ----------
+
+  function record(row, name) { // what was had on a day of the week in view
+    const d = plan()[row], r = recipe(name), date = d.date, end = of(d), was = when.weeks().days.get(date);
+    if (r && norm(end.name) === norm(name)) { const at = find(date, end.name); return markCooked(r, at.row, at.day); }
+    const undo = end.name && d.name ? skip({ date, name: end.name }) : null; // something else was planned, and did not happen
+    if (r) return markCooked(r, row, { day: date, date, name: r.name }, undo ?? undefined);
+    const note = (to, said) => store.add({ doc: 'weeks', do: 'plan', day: date, to, link: !!recipe(to), said });
+    note(name, 'yes'); redrawPlan();
+    toast(`${name} added to ${spoken(date)}.`, ['Undo', () => { note(was?.name ?? '', was?.said ?? ''); undo?.(); redrawPlan(); }], 8000);
+  }
+
+  const cooks = (date, name) => when.cooked().filter((c) => c.day === date && norm(c.name) === norm(name));
+  function past(d) { // what the day panel offers for such a day, or '' when it is empty
+    const end = of(d), r = end.name && recipe(end.name), on = data(d.date, end.name), made = end.name ? cooks(d.date, end.name)[0] : null;
+    if (!end.name) return '';
+    const said = !r ? '' : end.is === 'cooked' ? (end.on ? 'Cooked on ' + spoken(end.on) : 'Cooked') : end.is === 'skipped' ? 'Skipped' : 'Not marked as cooked yet';
+    return `<div class="now"><div class="name">${node(r)}${esc(end.name)}</div>${said ? `<div class="muted">${esc(said)}</div>` : ''}<div class="row">
+      ${end.is === 'ask' || end.is === 'skipped' ? `<button class="btn main" data-act="was-cooked" ${on}>Mark as cooked</button>` : ''}${end.is === 'ask' ? `<button class="btn" data-act="was-skipped" ${on}>Skipped</button>` : ''}
+      ${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a>` : ''}${made && r ? `<button class="btn" data-act="score" data-name="${esc(made.name)}" data-at="${esc((made.day + ' ' + made.time).trim())}">Score</button>` : ''}<button class="btn" data-act="was-not" ${on}>Remove</button></div></div>`;
+  }
+  acts['was-not'] = async (b) => { // takes a dinner off a day that is over, and out of the history if it is there
+    const { date, name } = b.dataset, made = cooks(date, name), r = recipe(name), { row, day } = find(date, name), note = when.weeks().days.get(date);
+    if (!await ask(`Remove ${name}?`, `It is taken off ${spoken(date)}${made.length ? ', and that cook goes out of the cooking history with its score and notes' : ''}.`, 'Remove', 'Keep it', true)) return;
+    const stamp = (c) => (c.time ? `${c.day}T${c.time}` : c.day), ops = made.map((c) => ({ doc: 'history', do: 'cook', on: false, name: c.name, at: stamp(c) }));
+    if (r && made.length && String(r.made).startsWith(date)) { // the time before is the last one now
+      const before = when.cooked().filter((c) => norm(c.name) === norm(name) && c.day !== date).at(-1);
+      ops.push({ doc: recipeDoc(r.name), do: 'prop', key: 'last made', value: before ? stamp(before) : null });
+    }
+    if (row >= 0) ops.push({ doc: 'plan', do: 'plan', row, day: day.day, from: day.name, to: '', link: false });
+    if (note && norm(note.name) === norm(name)) ops.push({ doc: 'weeks', do: 'plan', day: date, to: '', link: false });
+    store.add(...ops); redrawPlan();
+    toast(`${name} removed.`);
+  };
+
   function html() { // for Recipe check
     const all = list();
     if (!all.length) return '';
@@ -66,5 +101,5 @@ export function missed({ $, esc, store, when, plan0, recipe, node, link, acts, s
       <div class="row">${button('was-cooked', d.is === 'ask' ? 'Cooked' : 'Cooked after all', d)}${d.is === 'ask' ? button('was-skipped', 'Skipped', d) : button('planit', 'Plan again', d)}</div></li>`).join('')}</ul>`;
   }
 
-  return { of, list, mark, html };
+  return { of, list, mark, past, record, html };
 }

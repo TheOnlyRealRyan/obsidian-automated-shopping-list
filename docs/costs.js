@@ -1,4 +1,4 @@
-// Estimates what a recipe costs from the prices in prices.js, and shows it per dinner and per week.
+// Estimates what a recipe costs from the prices in prices.js, and shows it per dinner. facts.js adds up the week.
 // A cost typed into the recipe's `cost` property wins over the estimate. One written as "~R185" is an
 // estimate kept in the note for Obsidian: the site works it out again, so it follows the prices.
 import { PRICES, CHECKED } from './prices.js';
@@ -54,7 +54,7 @@ export const round = (n) => (n < 20 ? Math.round(n) : Math.round(n / 5) * 5); //
 export const noteCost = (ingredients) => { const { total } = estimate(ingredients); return total ? '~R' + round(total) : ''; };
 const rand = (n) => 'R' + String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
 
-export function costs({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, acts, forms, sheet, toast }) {
+export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, forms, sheet, toast }) {
   const known = new Map(); // ingredients -> estimate, so that a redraw does not work out the week again
   const guess = (r) => { if (known.size > 300) known.clear(); if (!known.has(r.ingredients)) known.set(r.ingredients, estimate(r.ingredients)); return known.get(r.ingredients); };
   const textOf = (r) => store.view().recipes.get(norm(r.name))?.text ?? '';
@@ -70,13 +70,6 @@ export function costs({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, ac
     const c = of(r), n = people(r.servings);
     if (!c) return '';
     return `<button class="link" data-act="cost" data-name="${esc(r.name)}">${say(c)}${n ? `, ${c.own ? '' : '~'}${rand(c.n / (n * r.scale))} a serving` : ''}</button>`;
-  }
-
-  function week() { // under the plan
-    const all = plan().filter((d) => d.name).map((d) => recipe(d.name)), priced = all.filter(Boolean).map(of).filter(Boolean);
-    if (!priced.length) return '';
-    const sum = priced.reduce((n, c) => n + c.n, 0), left = all.length - priced.length;
-    return `<b>${say({ n: sum, own: priced.every((c) => c.own) })}</b> for ${priced.length === 1 ? '1 dinner' : priced.length + ' dinners'}, about ${rand(sum / priced.length)} each${left ? `. ${left} without a recipe not counted` : ''}`;
   }
 
   acts.cost = (b) => {
@@ -106,5 +99,5 @@ export function costs({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, ac
 
   // A recipe added or changed here takes its estimate along to the note, unless a cost was typed there
   const keepNote = (name) => { const r = recipe(name), now = r && noteCost(r.ingredients); if (now && ownCost(textOf(r)) === null && getProp(textOf(r), 'cost') !== now) store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: now }); };
-  return { line, short, week, keepNote };
+  return { of, rand, line, short, keepNote };
 }

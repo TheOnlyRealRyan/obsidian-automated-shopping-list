@@ -7,6 +7,7 @@ import { course, deal, pegs, turnTo } from '../docs/roulette.js';
 import { fanfare, thump } from '../docs/sounds.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
+import { factsOf } from '../docs/facts.js';
 import { planText } from '../docs/week.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { score } from '../docs/switcher.js';
@@ -166,4 +167,21 @@ test('the fanfare rises to a held chord, without clipping or hard edges', () => 
   const rate = 24000, d = fanfare(rate), part = (a, b) => d.slice(a * rate, b * rate).reduce((n, v) => n + v * v, 0) / ((b - a) * rate);
   assert.ok(Math.max(...d.map(Math.abs)) <= 0.85 && Math.abs(d[0]) < 0.01 && Math.abs(d.at(-1)) < 0.01);
   assert.ok(part(0.5, 1) > part(0.1, 0.45) && part(0.5, 1) > 5 * part(1.8, 2));
+});
+
+test('the week in numbers', () => {
+  const r = (name, minutes) => ({ name, minutes }), rand = (n) => 'R' + Math.round(n);
+  const { rows, left } = factsOf([
+    { date: 'a', name: 'Pho', r: r('Pho', 90), cost: { n: 200, own: false }, food: { kcal: 700, protein: 40, own: true } },
+    { date: 'b', name: 'Stew', r: r('Stew', 30), cost: { n: 100, own: true }, food: { kcal: 500, protein: 40, own: true } },
+    { date: 'c', name: 'Leftovers', r: null, cost: null, food: null },
+  ], { days: 7, rand });
+  assert.deepEqual(left, ['Leftovers']);
+  assert.deepEqual(rows, [
+    { label: 'Days with a dinner', value: '3 of 7', text: '4 days without one' },
+    { label: 'Cost', value: '~R300', text: 'About R150 a dinner. Pho costs the most, R200.' },
+    { label: 'Time to cook', value: '2 h', text: 'Pho takes the longest, 1 h 30 min.' },
+    { label: 'Calories a serving', value: '600 kcal', text: 'On average. Pho has the most, 700.' },
+    { label: 'Protein a serving', value: '40 g', text: '' },
+  ]);
 });

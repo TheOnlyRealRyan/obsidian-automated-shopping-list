@@ -17,6 +17,7 @@ Dinners by date, for the weeks before and after the one in Dinner Plan. The reci
 | --- | --- | --- |
 `;
 
+export const BACK = 4; // how many weeks back a dinner can still be added
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const isDate = (s) => /^\d{4}-\d\d-\d\d$/.test(s);
 const two = (n) => String(n).padStart(2, '0');
@@ -144,7 +145,7 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
   function nav() {
     if (!known()) return '';
     const go = (k, sign, label, off) => `<button type="button" class="btn" data-act="week" data-to="${k}" aria-label="${label}"${off ? ' disabled' : ''}>${sign}</button>`;
-    return `${go(at - 1, '‹', 'Week before', -at >= oldest())}<div class="which" role="status"><b>${title(at)}</b><small>${range(at)}</small></div>${go(at + 1, '›', 'Week after', at >= 4)}${at ? '<button type="button" class="btn" data-act="week" data-to="0">This week</button>' : ''}`;
+    return `${go(at - 1, '‹', 'Week before', -at >= Math.max(BACK, oldest()))}<div class="which" role="status"><b>${title(at)}</b><small>${range(at)}</small></div>${go(at + 1, '›', 'Week after', at >= 4)}<button type="button" class="btn back" data-act="week" data-to="0" title="Back to this week"${at ? '' : ' disabled'}>Today</button>`;
   }
   const pick = () => (known() ? `<div class="seg" role="group" aria-label="Week">${[0, 1].map((k) => `<button type="button" data-act="shop-week" data-to="${k}" aria-pressed="${Math.max(0, at) === k}">${title(k)}</button>`).join('')}</div>` : '');
 
