@@ -14,7 +14,7 @@ export const gapsOf = (r) => Object.keys(CHECKS).filter((k) => !CHECKS[k][1](r))
 export const unhealthy = (recipes) => recipes.map((r) => ({ r, gaps: gapsOf(r) })).filter((x) => x.gaps.length)
   .sort((a, b) => a.r.types.some((t) => PARTS.includes(t)) - b.r.types.some((t) => PARTS.includes(t)) || b.gaps.length - a.gaps.length || a.r.name.localeCompare(b.r.name));
 
-export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, link, pages, acts, forms, sheet, toast, refresh }) {
+export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, link, acts, forms, sheet, toast, refresh }) {
   let only = '';
   const save = (name, fields) => store.add({ doc: recipeDoc(name), do: 'edit', fields });
   const list = () => unhealthy(recipes()).filter((x) => !only || x.gaps.includes(only));
@@ -31,11 +31,6 @@ export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, li
         <div class="row">${gaps.includes('season') ? SEASONS.map((s) => `<button class="btn" data-act="check-season" data-name="${esc(r.name)}" data-season="${s}" aria-label="${cap(s)}: ${esc(r.name)}">${cap(s)}</button>`).join('') : ''}${gaps.join() === 'season' ? '' : `<button class="btn" data-act="check-fix" data-name="${esc(r.name)}" aria-label="Fill in ${esc(r.name)}">Fill in</button>`}</div></li>`).join('')}</ul>`;
   }
 
-  pages.check = {
-    title: 'Recipe check',
-    html: () => `<div class="pad"><h1>Recipe check</h1><p class="muted" style="margin:6px 0 14px">Suggestions, filters and the shopping list work from these details. What you fill in goes into the recipe’s note.</p><div data-part="check">${html()}</div></div>`,
-    parts: { check: html },
-  };
   acts['check-only'] = (b) => { only = b.dataset.k; refresh(); };
   acts['check-season'] = (b) => {
     const { name, season } = b.dataset;
@@ -77,4 +72,7 @@ export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, li
     if (after) fix(recipe(after.name)); else $('#sheet').close();
     toast(`${name} saved.`);
   };
+
+  const intro = '<p class="muted" style="margin-bottom:14px">Suggestions, filters and the shopping list work from these details. What you fill in goes into the recipe’s note.</p>';
+  return { id: 'check', label: 'Recipe check', html: () => intro + html() }; // a section of Analytics
 }

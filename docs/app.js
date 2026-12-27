@@ -230,7 +230,7 @@ const bookHtml = () => {
 };
 pages.recipes = {
   title: 'Recipes',
-  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/have">What can I make?</a><a class="btn" href="#/check">Check recipes</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`),
+  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/have">What can I make?</a><a class="btn" href="#/analytics/check">Check recipes</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`),
   parts: { book: bookHtml },
 };
 
@@ -415,9 +415,9 @@ function frame(page, arg) {
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
   $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 4).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
-    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'have', 'check', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
-    `<div class="crumb">${['recipe', 'edit', 'new', 'have', 'check', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
-  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit', 'have', 'check'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'have', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
+    `<div class="crumb">${['recipe', 'edit', 'new', 'have', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
+  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit', 'have'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }
@@ -559,6 +559,7 @@ const signedIn = () => store.connected;
 function route() {
   const [, page = '', arg] = location.hash.match(/^#\/(\w+)(?:\/(.*))?$/) ?? [];
   let name; try { name = arg && decodeURIComponent(arg); } catch { name = arg; }
+  if (page === 'check') return ['analytics', 'check']; // its address before it moved into Analytics
   return pages[page] && (name || !['recipe', 'edit'].includes(page)) ? [page, name] : ['plan'];
 }
 
@@ -698,7 +699,7 @@ setInterval(pull, 30000);
 const forms = {}, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
 const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check(app) }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, mainOf });
 app.person = person; // who uses this device: me(), all(), pick()
 const price = costs(app);
 const fromLink = importing(app), photo = photos({ ...app, pictures });
@@ -710,7 +711,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 };
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 suggest({ ...app, redrawPlan, nearby }); week({ ...app, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
-roulette({ ...app, redrawPlan, nearby }); check(app);
+roulette({ ...app, redrawPlan, nearby });
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 
 setTheme();

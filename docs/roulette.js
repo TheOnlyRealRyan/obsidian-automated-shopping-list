@@ -53,7 +53,7 @@ export function roulette({ $, esc, plan, planDay, recipes, recipe, time, made, f
   acts.roulette = () => {
     const days = plan(), pool = deal({ recipes: recipes(), names: [...days.map((d) => d.name), ...nearby()], season: DEFAULTS.season });
     const head = '<div class="shut"><h2>Dinner roulette</h2><button class="btn" data-act="close">Close</button></div>';
-    if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan. <a href="#/check">Check which recipes have no season</a></p></div>`);
+    if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan. <a href="#/analytics/check">Check which recipes have no season</a></p></div>`);
     const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
     sheet(`${head}<div class="in roulette" data-roulette><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label>
       <div class="wheel">${wheel()}</div><div class="says" role="status">${says()}</div><div class="row turns">${buttons()}</div></div>`, '', () => { if (g === mine) g = null; });
