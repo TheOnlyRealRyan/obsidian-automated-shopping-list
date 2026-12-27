@@ -162,7 +162,7 @@ function weekHtml() {
 function fillHtml() {
   if (when.at < 0) return '';
   const all = plan().length, bare = plan().filter((d) => !d.name).length, n = plan().filter((d) => !d.name && !gone(d)).length, turn = !when.at && (bare < all || when.over() || plan(1).some((d) => d.name));
-  return `${n ? `<button class="btn" data-act="offer">Suggest ${n === 1 ? 'a dinner' : n + ' dinners'}</button>` : ''}<a class="btn" href="#/match">Swipe to match</a>${all ? '<button class="btn" data-act="roulette">Dinner roulette</button>' : ''}${turn ? `<button class="btn${when.over() ? ' main' : ''}" data-act="new-week">Start a new week</button>` : ''}${bare < all ? `<button class="btn" data-act="send-plan">${sendWord} plan</button><button class="btn" data-act="clear-plan">Clear all dinners</button>` : ''}${when.over() && !when.at ? '<p class="muted">The days on this plan are over. Start a new week to bring in what you planned next.</p>' : ''}`;
+  return `${n ? `<button class="btn" data-act="offer">Auto suggest</button>` : ''}<a class="btn" href="#/match">Swipe to match</a>${all ? '<button class="btn" data-act="roulette">Dinner roulette</button>' : ''}${turn ? `<button class="btn${when.over() ? ' main' : ''}" data-act="new-week">Start a new week</button>` : ''}${bare < all ? `<button class="btn" data-act="send-plan">${sendWord} plan</button><button class="btn" data-act="clear-plan">Clear all dinners</button>` : ''}${when.over() && !when.at ? '<p class="muted">The days on this plan are over. Start a new week to bring in what you planned next.</p>' : ''}`;
 }
 
 const scaleSeg = (r) => `<div class="seg" role="group" aria-label="Portions">${[...new Set([1, 2, 3, 4, r.scale])].sort((a, b) => a - b).map((n) => `<button type="button" data-act="scale" data-name="${esc(r.name)}" data-n="${n}" aria-pressed="${r.scale === n}">${n}x</button>`).join('')}</div>`;
@@ -716,7 +716,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
-suggest({ ...app, redrawPlan, nearby }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
+suggest({ ...app, redrawPlan, nearby, picture }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
 roulette({ ...app, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, cost: price.short, macros: food.brief }) });
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 

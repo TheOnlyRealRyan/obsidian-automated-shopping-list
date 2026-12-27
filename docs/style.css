@@ -198,6 +198,18 @@ dialog#drawer { width: min(320px, 88vw); height: 100dvh; max-height: none; margi
 .offer .btn:last-child:nth-child(3) { grid-column: 3 / -1; justify-self: end; }
 .offer .node.empty { background: none; border: 2px solid var(--none); }
 .offer div { min-width: 0; } .offer b, .offer small { display: block; line-height: 1.35; } .offer b { font-weight: 600; } .offer small { font-size: .875rem; color: var(--muted); }
+.auto li { position: relative; display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 88px; padding: 10px 0; }
+.auto .pic { width: 72px; height: 60px; border-radius: 10px; overflow: hidden; } .auto .pic svg { height: 62%; }
+.auto .what { position: relative; min-width: 0; } .auto .what > * { display: block; line-height: 1.35; } .auto b { font-weight: 650; } .auto small { font-size: .875rem; color: var(--muted); } .auto .why { color: var(--accent); }
+.auto .acts { display: flex; gap: 2px; } .auto .acts .icon { width: 44px; height: 44px; }
+.reel { position: absolute; left: 0; right: 0; height: 1.35em; overflow: hidden; } .reel span { display: block; height: 1.35em; line-height: 1.35; font-weight: 650; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picking b, .picking .long, .picking .why, .picking .acts, .picking .pic img { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .picking .pic { animation: think .5s ease-in-out infinite alternate; } @keyframes think { to { opacity: .45; } }
+  .picked b { animation: lock .4s cubic-bezier(.2, 1.4, .4, 1); transform-origin: 0 50%; } @keyframes lock { from { transform: scale(1.08); color: var(--accent); } }
+  .picked .why, .picked .acts { animation: peek .35s ease-out; } .picked .pic { animation: chosen .6s ease-out; }
+  @keyframes chosen { 0% { transform: scale(.86); box-shadow: 0 0 0 0 var(--accent); } 45% { transform: scale(1.06); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent); } 100% { transform: none; box-shadow: 0 0 0 10px transparent; } }
+}
 .check.done { min-height: 56px; gap: 12px; } .done > span:last-child { display: grid; font-weight: 400; } .done b { font-weight: 600; line-height: 1.3; }
 .foot { position: sticky; bottom: 0; margin: 0 -24px -28px; padding: 12px 24px calc(16px + env(safe-area-inset-bottom)); background: var(--page); border-top: 1px solid var(--line); }
 .foot .btn { width: 100%; min-height: 44px; }

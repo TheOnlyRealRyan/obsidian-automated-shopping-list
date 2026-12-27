@@ -3,6 +3,7 @@ import { PARTS, norm, readKitchen } from './vault.js';
 import { dayName, gone } from './dates.js';
 import { isFavourite } from './sidebar.js';
 import { covers, mainOf } from './have.js';
+import { DISH } from './match.js';
 
 const DAY = 86400000;
 export const isWeekday = (day) => /^(mon|tue|wed|thu|fri)/.test(dayName(day));
@@ -46,19 +47,21 @@ export function rank({ recipes, days, names, row, season, also = [], now = Date.
     .map((r) => [score(r), r]).sort((a, b) => b[0] - a[0]).map(([, r]) => r);
 }
 
-export function fillDays(o) { // [{ row, day, name, seen }] for each empty day
+const shortlist = (list) => list.slice(0, 12).map((r) => r.name);
+
+export function fillDays(o) { // [{ row, day, name, seen, among }] for each empty day. among: the best ones for it, the pick first
   const names = o.days.map((d) => d.name), out = [];
   const empty = names.flatMap((n, row) => (n || gone(o.days[row]) ? [] : [row])); // weekdays first, so that the weekend does not use up the quick ones
   for (const row of empty.sort((a, b) => isWeekday(o.days[b].day) - isWeekday(o.days[a].day) || a - b)) {
     const d = o.days[row];
-    const r = rank({ ...o, names, row })[0];
+    const list = rank({ ...o, names, row }), r = list[0];
     if (r) names[row] = r.name;
-    out.push({ row, day: d.day, name: r?.name ?? '', seen: r ? [r.name] : [] });
+    out.push({ row, day: d.day, name: r?.name ?? '', seen: r ? [r.name] : [], among: shortlist(list) });
   }
   return out.sort((a, b) => a.row - b.row);
 }
 
-export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby }) {
+export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture }) {
   let picks = [];
   const options = () => ({ recipes: recipes(), days: plan(), also: nearby(), season: DEFAULTS.season, luck: Math.random, kitchen: readKitchen(store.view().kitchen) });
   const names = () => plan().map((d, i) => d.name || picks.find((p) => p.row === i)?.name || '');
@@ -66,37 +69,84 @@ export function suggest({ $, esc, store, plan, planDay, recipes, recipe, node, t
   const dinners = (n) => (n === 1 ? '1 dinner' : n + ' dinners');
 
   const and = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list[0]);
-  function why(r, row) { // the one or two ingredients that say most
-    const { mine, shared } = thrift({ ...options(), names: names(), row })(r), out = [];
-    if (mine.length) out.push('Uses your ' + and(mine.slice(0, 3)));
-    if (shared.length) out.push(`Shares ${and(shared.filter((s) => s.name === shared[0].name).slice(0, 2).map((s) => s.item))} with ${shared[0].name}`);
-    return out.join('. ');
+  function why(r, p) { // what counted most for this one
+    const { mine, shared } = thrift({ ...options(), names: names(), row: p.row })(r);
+    if (mine.length) return 'Uses your ' + and(mine.slice(0, 2));
+    if (shared.length) { // the day says it shorter than the name of its dinner
+      const other = names().findIndex((n) => norm(n) === norm(shared[0].name));
+      return `Shares ${shared[0].item} with ${other < 0 ? shared[0].name : fullDay(plan()[other].day) + '’s dinner'}`;
+    }
+    if (isFavourite(r)) return 'One of your favourites';
+    if (isWeekday(p.day) && r.minutes !== null && r.minutes <= 35) return 'Quick for a weekday';
+    return made(r);
   }
 
-  function body() {
-    const n = picks.filter((p) => p.name).length;
-    return `<p class="muted">Picked from recipes in season that you have not made lately, with quicker ones on weekdays. Dinners that use what is in your kitchen, or share ingredients with the rest of the week, come first.</p>
-      <ul class="list">${picks.map((p, i) => {
-    const r = p.name && recipe(p.name), because = r && why(r, p.row);
-    return `<li class="offer">${node(r, r ? '' : 'empty')}<div><small>${esc(fullDay(p.day))}</small>${r ? `<b>${esc(r.name)}</b><small>${esc([time(r), made(r).toLowerCase()].filter(Boolean).join(', '))}</small>${because ? `<small>${esc(because)}</small>` : ''}` : '<span class="muted">Stays empty</span>'}</div>
-        <button class="btn" data-act="offer-swap" data-i="${i}" aria-label="${r ? 'Swap' : 'Suggest'}, ${esc(fullDay(p.day))}">${r ? 'Swap' : 'Suggest'}</button>${r ? `<button class="btn" data-act="offer-drop" data-i="${i}" aria-label="Leave ${esc(fullDay(p.day))} empty">Leave empty</button>` : ''}</li>`;
-  }).join('')}</ul>
-      <div class="foot"><button class="btn main" data-act="offer-take"${n ? '' : ' disabled'}>${n ? 'Plan ' + dinners(n) : 'Nothing to plan'}</button></div>`;
+  const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4M4 4v4h4M4 13a8 8 0 0 0 14.3 4M20 20v-4h-4"/></svg>', DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function rowHtml(p, i) {
+    const r = p.name && recipe(p.name), day = esc(fullDay(p.day));
+    if (!r) return `<div class="pic"></div><div class="what"><small>${day}</small><span class="muted">Left empty</span></div><div class="acts"><button class="btn" data-act="offer-swap" data-i="${i}" aria-label="Suggest a dinner for ${day}">Suggest</button></div>`;
+    return `<div class="pic" data-peek="${esc(r.name)}"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="what"><small>${day}${time(r) ? `<span class="long">, ${esc(time(r))}</span>` : ''}</small><b>${esc(r.name)}</b><small class="why">${esc(why(r, p))}</small></div>
+      <div class="acts"><button class="icon" data-act="offer-swap" data-i="${i}" title="Swap" aria-label="Swap ${esc(r.name)}, ${day}">${SWAP}</button><button class="icon" data-act="offer-drop" data-i="${i}" title="Leave empty" aria-label="Leave ${day} empty">${DROP}</button></div>`;
   }
-  const draw = (focus) => { const el = $('#sheet [data-offer]'); if (!el) return; el.innerHTML = body(); $(focus, el)?.focus({ preventScroll: true }); };
+  const rowOf = (i) => $(`#sheet .auto [data-pick="${i}"]`);
+  function drawRow(i) { // one row, and what it changes for the others
+    const p = picks[i], el = rowOf(i), r = p.name && recipe(p.name);
+    if (!el) return;
+    el.innerHTML = rowHtml(p, i);
+    if (r?.image) picture(r.image).then((src) => { if (src && p.name === r.name && el.isConnected) { const img = new Image(); img.alt = ''; img.src = src; $('.pic', el).append(img); } });
+    picks.forEach((x, k) => { const line = k !== i && x.name && rowOf(k)?.querySelector('.why'); if (line) line.textContent = why(recipe(x.name), x); });
+    drawFoot();
+  }
+  function drawFoot() {
+    const b = $('#sheet [data-act=offer-take]'), n = picks.filter((p) => p.name).length;
+    if (!b) return;
+    b.disabled = !n || spins.size > 0;
+    b.textContent = spins.size > 1 || (spins.size && picks.length === 1) ? 'Picking' : n ? 'Plan ' + dinners(n) : 'Nothing to plan';
+  }
+
+  // ---------- the picking, shown: the best dinners for a day run past, and the winner locks in ----------
+
+  const spins = new Map(); // row number -> what ends its run at once
+  const finish = () => { for (const end of [...spins.values()]) end(); };
+  function run(i, ms) {
+    const el = rowOf(i), p = picks[i], name = el && $('b', el);
+    spins.get(i)?.();
+    if (!name || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const others = p.among.filter((n) => n !== p.name), length = others.length ? Math.round(ms / 75) : 0;
+    const list = [...Array.from({ length }, (_, k) => others[k % others.length]), p.name], reel = document.createElement('div'), strip = document.createElement('div');
+    reel.className = 'reel'; reel.setAttribute('aria-hidden', 'true'); reel.style.top = name.offsetTop + 'px'; reel.append(strip);
+    strip.replaceChildren(...list.map((n) => { const s = document.createElement('span'); s.textContent = n; return s; }));
+    $('.what', el).append(reel); el.classList.add('picking');
+    const turn = strip.animate([{ transform: 'none' }, { transform: `translateY(${-100 * (list.length - 1) / list.length}%)` }], { duration: ms, easing: 'cubic-bezier(.2, .6, .25, 1)', fill: 'forwards' });
+    const end = () => {
+      if (spins.get(i) !== end) return;
+      spins.delete(i); clearTimeout(timer); turn.cancel(); reel.remove();
+      el.classList.remove('picking'); el.classList.add('picked'); setTimeout(() => el.classList.remove('picked'), 700);
+      drawFoot();
+    };
+    const timer = setTimeout(end, ms + 400); // in case the browser holds it back, as in a tab in the background
+    spins.set(i, end); turn.finished.then(end, () => {});
+  }
 
   acts.offer = () => {
-    picks = fillDays(options());
-    sheet(picks.length ? `${head('Plan the empty days')}<div class="in stack" data-offer>${body()}</div>` : `${head('Plan the empty days')}<div class="in"><p>Every day has a dinner already.</p></div>`);
+    finish(); picks = fillDays(options());
+    const none = plan().length ? 'Every day has a dinner already.' : 'There is no plan to fill.';
+    if (!picks.length) return sheet(`${head('Auto suggest')}<div class="in"><p>${none}</p></div>`);
+    sheet(`${head('Auto suggest')}<div class="in auto"><ul class="list">${picks.map((_, i) => `<li data-pick="${i}"></li>`).join('')}</ul><div class="foot"><button class="btn main" data-act="offer-take"></button></div></div>`, '', finish);
+    picks.forEach((_, i) => drawRow(i));
+    picks.forEach((_, i) => run(i, 750 + i * 260)); // one day after the other
+    drawFoot();
+    $('#sheet .auto').addEventListener('click', (e) => { if (!e.target.closest('button')) finish(); }); // a tap skips it
   };
   acts['offer-swap'] = (b) => {
-    const p = picks[b.dataset.i], list = rank({ ...options(), names: names(), row: p.row });
+    const i = Number(b.dataset.i), p = picks[i], list = rank({ ...options(), names: names(), row: p.row });
     let next = list.find((r) => !p.seen.includes(r.name));
     if (!next) { p.seen = [p.name]; next = list.find((r) => r.name !== p.name); } // been through them all, so start again
-    if (next) { p.name = next.name; p.seen.push(next.name); }
-    draw(`[data-act=offer-swap][data-i="${b.dataset.i}"]`);
+    if (next) { p.name = next.name; p.seen.push(next.name); p.among = shortlist(list); }
+    spins.get(i)?.(); drawRow(i); run(i, 600); drawFoot();
+    $('[data-act=offer-swap]', rowOf(i))?.focus({ preventScroll: true });
   };
-  acts['offer-drop'] = (b) => { picks[b.dataset.i].name = ''; draw(`[data-act=offer-swap][data-i="${b.dataset.i}"]`); };
+  acts['offer-drop'] = (b) => { const i = Number(b.dataset.i); picks[i].name = ''; drawRow(i); $('[data-act=offer-swap]', rowOf(i))?.focus({ preventScroll: true }); };
   acts['offer-take'] = () => {
     const days = plan(), take = picks.filter((p) => p.name && days[p.row]?.day === p.day && !days[p.row].name);
     const op = (p, from, to) => ({ doc: 'plan', do: 'plan', row: p.row, day: p.day, from, to, link: true });

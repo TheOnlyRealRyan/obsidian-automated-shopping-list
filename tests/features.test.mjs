@@ -49,7 +49,7 @@ test('empty days get different, in-season dinners, quick ones on weekdays', () =
     for (let i = 1; i < types.length; i++) assert.notEqual(types[i], types[i - 1], names.join());
     for (const p of picks.filter((x) => isWeekday(x.day))) assert.ok(POOL.find((r) => r.name === p.name).minutes <= 30, `${p.day} ${p.name}`);
   }
-  assert.deepEqual(fillDays({ recipes: [], days: days('a', 'b', 'c', 'd'), season: 'summer' }), [{ row: 4, day: 'Wed', name: '', seen: [] }]);
+  assert.deepEqual(fillDays({ recipes: [], days: days('a', 'b', 'c', 'd'), season: 'summer' }), [{ row: 4, day: 'Wed', name: '', seen: [], among: [] }]);
   assert.equal(rank({ recipes: POOL, days: days('Steak'), names: days('Steak').map((d) => d.name), row: 1, season: 'summer', now: NOW }).length, 8);
 });
 
