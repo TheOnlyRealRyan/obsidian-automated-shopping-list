@@ -90,7 +90,11 @@ main:focus { outline: none; }
 .day .what { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .day .what small { display: block; font-size: .875rem; font-weight: 400; color: var(--muted); }
 .day .what.empty { font-weight: 400; color: var(--muted); }
-.day .info { font-size: .875rem; color: var(--muted); white-space: nowrap; }
+.day .info { font-size: .875rem; color: var(--muted); white-space: nowrap; text-align: right; }
+.day .info small { display: block; font-size: inherit; }
+.spend { margin: 10px 12px 0; color: var(--muted); } .spend b { color: var(--text); } .spend:empty { display: none; }
+.fill { display: grid; gap: 10px; justify-items: start; margin-top: 26px; }
+.costs { width: 100%; margin: 14px 0; border-collapse: collapse; } .costs :is(td, th) { padding: 7px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; } .costs td:last-child { text-align: right; font-variant-numeric: tabular-nums; } .costs tfoot :is(td, th) { font-weight: 650; }
 .panel { background: var(--rail); border-left: 1px solid var(--line); padding: 32px 28px 48px; min-width: 0; }
 .panel .inner { max-width: 720px; }
 .now { margin: 14px 0 26px; padding-bottom: 22px; border-bottom: 1px solid var(--line); display: grid; gap: 12px; }

@@ -16,6 +16,7 @@ import { match } from './match.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook, begun } from './cook.js';
 import { analytics } from './analytics.js';
+import { costs } from './costs.js';
 import { byAisle, listText } from './aisles.js';
 import { shop, shopItems, extraForm, moreButton } from './shop.js';
 
@@ -141,7 +142,7 @@ function weekHtml() {
   const days = plan();
   return days.map((d, i) => {
     const r = d.name && recipe(d.name);
-    return `<li class="day"><button data-act="day" data-row="${i}" aria-pressed="${sel === i}">${node(r, d.name ? '' : 'empty')}<span class="when">${esc(d.day)}</span><span class="what ${d.name ? '' : 'empty'}">${esc(d.name || 'Choose a dinner')}${r && extraTime(r) ? `<small>${esc(extraTime(r))}</small>` : ''}</span><span class="info">${esc([r && r.scale !== 1 ? r.scale + 'x' : '', r ? time(r) : ''].filter(Boolean).join(', '))}</span></button></li>`;
+    return `<li class="day"><button data-act="day" data-row="${i}" aria-pressed="${sel === i}">${node(r, d.name ? '' : 'empty')}<span class="when">${esc(d.day)}</span><span class="what ${d.name ? '' : 'empty'}">${esc(d.name || 'Choose a dinner')}${r && extraTime(r) ? `<small>${esc(extraTime(r))}</small>` : ''}</span><span class="info">${esc([r && r.scale !== 1 ? r.scale + 'x' : '', r ? time(r) : ''].filter(Boolean).join(', '))}${price.short(r) ? `<small>${price.short(r)}</small>` : ''}</span></button></li>`;
   }).join('');
 }
 
@@ -198,14 +199,14 @@ const pages = {};
 pages.plan = {
   title: 'Dinner plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol><div class="row" data-part="fill">${fillHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><h1>Dinner plan</h1><ol data-part="week">${weekHtml()}</ol><p class="spend" data-part="spend">${price.week()}</p><div class="row" data-part="fill">${fillHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches) { sel = null; return; }
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name));
     drawPanel(); refresh();
   },
-  parts: { title: dayTitle, swap: swapTitle, week: weekHtml, fill: fillHtml, now: nowHtml, choices: choicesHtml },
+  parts: { title: dayTitle, swap: swapTitle, week: weekHtml, spend: () => price.week(), fill: fillHtml, now: nowHtml, choices: choicesHtml },
 };
 
 // ---------- recipes ----------
@@ -257,7 +258,7 @@ function recipeHtml(name) {
     ['Type', r.types.length ? `<span class="row" style="gap:4px 14px">${r.types.map((t) => `<span class="row"><span class="node" style="--c:var(--${t})"></span>${cap(t)}</span>`).join('')}</span>` : ''],
     ['Season', r.season.map(cap).join(', ')], ['Time', esc(r.time)],
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown at ${r.scale}x`)],
-    ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ['Planned', esc(planned)],
+    ['Cost', price.line(r)], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
     ['Tags', tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
@@ -336,6 +337,7 @@ function saveRecipe(form) {
     idea.used(route()[1]);
     toast(name + ' added.', sel !== null && plan()[sel] && !plan()[sel].name ? ['Plan it for ' + fullDay(plan()[sel].day), ((row) => () => planDay(row, name))(sel)] : null, 8000);
   }
+  price.keepNote(name);
   dirty = false;
   location.replace(link(name));
 }
@@ -685,6 +687,7 @@ const forms = {}, shared = {}; // what they add: forms by name, and pieces of th
 const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const idea = ideas(app), tag = tags(app), stats = analytics(app), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, mainOf });
 app.person = person; // who uses this device: me(), all(), pick()
+const price = costs(app);
 
 const redrawPlan = (row) => { // after several days changed at once
   if (route()[0] !== 'plan') return refresh();
