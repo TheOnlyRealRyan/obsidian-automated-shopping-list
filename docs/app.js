@@ -2,6 +2,7 @@ import * as V from './vault.js';
 import { Store, post, recipeDoc } from './store.js';
 import { lib, filters, cooked } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL, GOOGLE_CLIENT_ID } from './config.js';
+import { offline } from './offline.js';
 import { sidebar, groupOf, isFavourite } from './sidebar.js';
 import { tags } from './tags.js';
 import { ideas } from './ideas.js';
@@ -14,6 +15,7 @@ import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './
 import { setupCook, openCook, begun } from './cook.js';
 import { analytics } from './analytics.js';
 import { byAisle, listText } from './aisles.js';
+import { shop, shopItems, extraForm, moreButton } from './shop.js';
 
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -350,26 +352,27 @@ function shopping() { // the same steps as Dev/Scripts/shopping-planner
   }
   return { items: lib.aggregate(entries), missing, bare };
 }
+const shopAll = () => { const s = shopping(), v = store.view(); return { ...s, items: shopItems(s.items, v.shop, v.kitchen) }; }; // with what was added by hand, moved or is at home
 let sureReset = false;
 const fresh = new Set(); // ticked on this visit: these stay in place, crossed out, so the list does not jump under a finger
 function shopHtml() {
-  const { items, missing, bare } = shopping(), have = V.readTicks(store.view().shop), showAll = keep.get('ticked', false);
-  const left = items.filter((i) => !have.has(i.key)), list = showAll ? items : items.filter((i) => !have.has(i.key) || fresh.has(i.key));
+  const { items, missing, bare } = shopAll(), ticks = V.readTicks(store.view().shop), home = items.filter((i) => i.kitchen).length, showAll = keep.get('ticked', false);
+  const left = items.filter((i) => !i.have), done = items.length - left.length - home, list = showAll ? items : items.filter((i) => !i.have || fresh.has(i.key));
   const order = keep.get('shop order', 'aisle'), groups = order === 'aisle' ? byAisle(list) : [['', list]];
-  const row = (i) => `<li><label class="${have.has(i.key) ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${have.has(i.key) ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span><span class="sub">${esc(i.recipes.map((r) => r.recipe + (r.days.length ? ' (' + r.days.join(', ') + ')' : '')).join(', '))}</span></label></li>`;
+  const row = (i) => `<li><label class="${i.have ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${i.have ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span><span class="sub">${esc([i.kitchen && 'In the kitchen', ...i.recipes.map((r) => r.recipe + (r.days.length ? ' (' + r.days.join(', ') + ')' : '')), i.extra && 'Added by you'].filter(Boolean).join(', '))}</span></label>${moreButton(i, esc)}</li>`;
   return `${items.length ? `${list.length ? `<div class="row"><div class="seg" role="group" aria-label="Order">${[['aisle', 'By section'], ['name', 'A to Z']].map(([v, t]) => `<button type="button" data-act="shop-order" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>${left.length ? `<button class="btn" data-act="send-list">${sendWord} list</button>` : ''}</div>` : ''}
-    <div class="row shop-state"><span class="muted" role="status">${left.length} to buy${items.length - left.length ? ', ' + (items.length - left.length) + ' ticked' : ''}</span>
+    <div class="row shop-state"><span class="muted" role="status">${left.length} to buy${done ? ', ' + done + ' ticked' : ''}${home ? ', ' + home + ' in the kitchen' : ''}</span>
     <label class="check"><input type="checkbox" data-act="ticked"${showAll ? ' checked' : ''}><span>Show ticked</span></label></div>` : ''}
     ${left.length || !items.length ? '' : '<p style="margin-bottom:16px">Nothing left to buy.</p>'}
     ${list.length ? `<div class="buys">${groups.map(([title, all]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${title}</h2>` : ''}<ul class="buy">${all.map(row).join('')}</ul></section>`).join('')}</div>`
     : items.length ? '' : '<p class="muted" style="margin-bottom:16px">Plan some dinners and what they need appears here.</p><a class="btn main" href="#/plan">Plan dinners</a>'}
-    ${have.size ? `<div class="row">${sureReset ? '<button class="btn main" data-act="reset">Clear all ticks</button><button class="btn" data-act="reset-no">Keep them</button>' : '<button class="btn" data-act="reset-ask">Reset after shopping</button>'}</div>` : ''}
+    ${ticks.size ? `<div class="row">${sureReset ? '<button class="btn main" data-act="reset">Clear all ticks</button><button class="btn" data-act="reset-no">Keep them</button>' : '<button class="btn" data-act="reset-ask">Reset after shopping</button>'}</div>` : ''}
     ${missing.length ? `<p class="muted" style="margin-top:18px">No recipe for: ${esc(missing.join(', '))}</p>` : ''}${bare.length ? `<p class="muted" style="margin-top:18px">No ingredients in: ${esc(bare.join(', '))}</p>` : ''}`;
 }
-pages.shopping = { title: 'Shopping', html: () => `<div class="pad"><h1>Shopping</h1><p class="muted" style="margin:6px 0 10px">Everything the planned dinners need. Tick what you already have.</p><div data-part="shop">${shopHtml()}</div></div>`, after: () => { fresh.clear(); sureReset = false; refresh(); }, parts: { shop: shopHtml } };
+pages.shopping = { title: 'Shopping', html: () => `<div class="pad"><h1>Shopping</h1><p class="muted" style="margin:6px 0 10px">Everything the planned dinners need. Tick what you already have. What is under <a href="#/have">What can I make</a> is ticked for you.</p>${extraForm}<div data-part="shop">${shopHtml()}</div></div>`, after: () => { fresh.clear(); sureReset = false; refresh(); }, parts: { shop: shopHtml } };
 
 function shopText() { // what is left to buy, in the order the page has it, for a message
-  const have = V.readTicks(store.view().shop), left = shopping().items.filter((i) => !have.has(i.key));
+  const left = shopAll().items.filter((i) => !i.have);
   return listText(keep.get('shop order', 'aisle') === 'aisle' ? byAisle(left) : [['', left]]);
 }
 
@@ -602,13 +605,12 @@ const acts = {
   planit: (b) => sheet(`<div class="shut"><h2>Plan ${esc(b.dataset.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><ul class="list">${plan().map((d, i) => `<li><button class="pick" data-act="planon" data-row="${i}" data-name="${esc(b.dataset.name)}">${node(recipe(d.name), d.name ? '' : 'empty')}<b>${esc(fullDay(d.day))}</b><span class="sub">${esc(d.name ? 'Replaces ' + d.name : 'Nothing planned')}</span></button></li>`).join('')}</ul></div>`),
   planon: (b) => { const row = Number(b.dataset.row), d = planDay(row, b.dataset.name); $('#sheet').close(); toast(`${b.dataset.name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, d.name, !!recipe(d.name))], 8000); },
   shut: (b) => { const [page, arg] = route(); open = open.filter((n) => n !== b.dataset.name); keep.set('open', open); if (page === 'recipe' && V.norm(arg) === V.norm(b.dataset.name)) location.hash = open.length ? link(open.at(-1)) : '#/recipes'; else frame(page, arg); },
-  tick: (b) => { if (b.checked) fresh.add(b.dataset.item); store.add({ doc: 'shop', do: 'tick', item: b.dataset.item, on: b.checked }); },
   'shop-order': (b) => { keep.set('shop order', b.dataset.v); refresh(); },
   cook: (b) => openCook(recipe(b.dataset.name)),
   peek: (b) => { $('.door [name=password]').type = b.checked ? 'text' : 'password'; },
   ticked: (b) => { keep.set('ticked', b.checked); refresh(); },
   'reset-ask': () => { sureReset = true; refresh(); }, 'reset-no': () => { sureReset = false; refresh(); },
-  reset: () => { sureReset = false; fresh.clear(); store.add({ doc: 'shop', do: 'untick' }); },
+  reset: () => { sureReset = false; fresh.clear(); store.add({ doc: 'shop', do: 'untick', extras: shopAll().items.filter((i) => i.have && i.extra).map((i) => i.extra) }); },
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
   'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   settings: () => settings(), close: () => $('#sheet').close(),
@@ -686,9 +688,10 @@ const redrawPlan = (row) => { // after several days changed at once
   if (route()[0] !== 'plan') return refresh();
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
-suggest({ ...app, redrawPlan }); week({ ...app, redrawPlan, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app);
+suggest({ ...app, redrawPlan }); week({ ...app, redrawPlan, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
 
 setTheme();
 start();
 pull();
+offline(app);

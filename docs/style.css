@@ -261,7 +261,8 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .buy li { break-inside: avoid; }
 .aisle { break-inside: avoid-column; padding-bottom: 26px; }
 .aisle h2 { padding-bottom: 4px; }
-.buy li { border-top: 1px solid var(--line); }
+.buy li { border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
+.buy .more { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .buy label { display: grid; grid-template-columns: 24px 1fr auto; gap: 0 12px; align-items: center; min-height: 54px; padding: 8px 4px; cursor: pointer; }
 .buy input, .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .buy b { font-weight: 600; line-height: 1.3; }

@@ -7,6 +7,7 @@
 import * as V from './vault.js';
 import { history } from './vault-scripts.js';
 import * as P from './people.js';
+import { shopOps } from './shop.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
@@ -33,12 +34,11 @@ function apply(op, text) {
   if (op.do === 'vote') return { text: P.setVote(text, op) };
   if (op.do === 'unvote') return { text: P.clearVotes(text, op) };
   if (op.do === 'match') return { text: P.setMatch(text, op) };
+  if (op.doc === 'shop' && shopOps[op.do]) return { text: shopOps[op.do](text, op) };
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
   if (op.do === 'idea') return { text: V.setIdea(text, op) };
   if (op.do === 'kitchen') return { text: V.setKitchen(text, op) };
-  if (op.do === 'tick') return { text: V.writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))) };
   if (op.do === 'cook') return { text: op.on ? history.add(text, op) : history.remove(text, op) };
-  if (op.do === 'untick') return { text: V.writeTicks(text, (s) => s.clear()) };
   if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
   if (op.do === 'edit') {
     try { return { text: V.editRecipe(text, op.fields) }; } catch (e) { return { refused: 'Not saved: ' + e.message + '.' }; }
