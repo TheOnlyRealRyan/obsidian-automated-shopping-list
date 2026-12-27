@@ -14,14 +14,16 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | What is in the kitchen (What can I make) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
+| The people, their swipes and their matches | `Personal/Food/Lists/Dinner People.md`, made with the first name |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
 
 ## Parts
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
 - `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; add a word to its lists when something lands in the wrong section.
-- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the five notes above from the Lists folder, nothing else in Drive.
+- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the six notes above from the Lists folder, nothing else in Drive.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
+- `docs/match.js` is Swipe to match. Everyone signs in with the same password and picks their name once on each device. A dinner that all of them say yes to goes on the first free day. A swipe counts for two weeks. `docs/people.js` reads and writes the note.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for the password.
 - `docs/testdb.js` stands in for Drive when `DRIVE_URL` is empty. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.

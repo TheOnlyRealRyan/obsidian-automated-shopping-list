@@ -337,7 +337,7 @@ dialog form { gap: 14px; }
 .grid em { position: absolute; left: 0; bottom: 1px; font-style: normal; font-size: .75rem; line-height: 1.2; color: var(--muted); font-variant-numeric: tabular-nums; }
 .cols { position: relative; display: flex; height: 100%; } .col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0; border: 0; border-radius: 6px 6px 0 0; background: none; }
 @media (hover: hover) { .col[data-tip]:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); } }
-.stack { display: flex; flex-direction: column; gap: 2px; width: min(24px, 64%); } .stack i { min-height: 1px; } .stack i:first-child { border-radius: 4px 4px 0 0; }
+.cols .stack { display: flex; flex-direction: column; gap: 2px; width: min(24px, 64%); } .stack i { min-height: 1px; } .stack i:first-child { border-radius: 4px 4px 0 0; }
 .axis { display: flex; padding: 6px 0 0 30px; font-size: .8125rem; color: var(--muted); } .axis span { flex: 1; min-width: 0; text-align: center; }
 .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -4px 0 14px; list-style: none; font-size: .875rem; } .keys li { display: flex; align-items: center; gap: 7px; }
 .lines { position: relative; height: 100%; cursor: crosshair; } .lines svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -465,3 +465,17 @@ body:has(.save) #toasts { bottom: 84px; }
 @media (max-width: 860px) and (max-height: 500px) { /* typing with the keyboard up */
   body:has(.field:focus:not(select), [type=search]:focus) #nav { display: none; }
 }
+
+/* Swipe to match */
+.swiping.pad { max-width: 560px; } .swiping .intro { display: grid; gap: 6px; margin: 6px 0 16px; } .swiping .intro .link { padding: 0; } .swiping section { margin-top: 28px; }
+.who-are > * + * { margin-top: 10px; } .who-are .problem { grid-column: 1 / -1; } .who-are [aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
+.swipes { display: grid; } .swipes > * { grid-area: 1 / 1; }
+.swipe-card { position: relative; display: flex; flex-direction: column; min-height: 240px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--page); box-shadow: 0 4px 18px rgb(0 0 0 / .08); }
+.swipe-card[data-swipe] { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.swipe-card[inert] { transform: scale(.96) translateY(12px); }
+.swipe-card .photo { height: 200px; margin: 0; border-radius: 0; } .swipe-card .photo img { width: 100%; height: 100%; object-fit: cover; }
+.says { display: grid; gap: 10px; align-content: start; padding: 22px; } .says h2 { font-size: 1.5rem; } .says h2 .node { display: inline-block; margin-right: 10px; vertical-align: .08em; } .says a { justify-self: start; padding: 8px 0; }
+.stamp { position: absolute; top: 16px; padding: 4px 12px; border-radius: 6px; font-weight: 700; opacity: 0; } .stamp.yes { right: 16px; background: var(--accent); color: var(--on-accent); } .stamp.no { left: 16px; background: var(--raise); }
+[data-to=yes] .stamp.yes, [data-to=no] .stamp.no { opacity: 1; }
+.swipe-do { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 26px; } .swipe-do .btn { min-height: 52px; } .swipe-back { margin-top: 6px; text-align: center; }
+@media (prefers-reduced-motion: no-preference) { .swipe-card[data-swipe]:not(.held) { transition: transform .2s ease-out; } }
