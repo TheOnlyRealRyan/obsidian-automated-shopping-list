@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
 import { fillDays, isWeekday, rank, thrift } from '../docs/suggest.js';
 import { deal, passed, pegs, turnTo } from '../docs/roulette.js';
-import { thump } from '../docs/sounds.js';
+import { fanfare, thump } from '../docs/sounds.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
 import { cookedDates, planText } from '../docs/week.js';
@@ -141,4 +141,10 @@ test('the roulette has one bass thump, without clipping or hard edges', () => {
   assert.deepEqual(d, thump(48000));
   assert.ok(Math.max(...d.map(Math.abs)) <= 0.9 && Math.abs(d[0]) < 0.01 && Math.abs(d.at(-1)) < 0.01);
   for (const high of [400, 1000, 2500]) assert.ok(power(70) > 20 * power(high), `${high} Hz`);
+});
+
+test('the fanfare rises to a held chord, without clipping or hard edges', () => {
+  const rate = 24000, d = fanfare(rate), part = (a, b) => d.slice(a * rate, b * rate).reduce((n, v) => n + v * v, 0) / ((b - a) * rate);
+  assert.ok(Math.max(...d.map(Math.abs)) <= 0.85 && Math.abs(d[0]) < 0.01 && Math.abs(d.at(-1)) < 0.01);
+  assert.ok(part(0.5, 1) > part(0.1, 0.45) && part(0.5, 1) > 5 * part(1.8, 2));
 });

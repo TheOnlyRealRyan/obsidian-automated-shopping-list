@@ -91,7 +91,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
       if (done || g !== mine) return;
       start ??= now;
       const t = Math.min(1, (now - start) / SPIN), next = from + (end - from) * (1 - (1 - t) ** 2.8), speed = (1 - t) ** 2.4;
-      if (passed(at, next, peg) && now - last > 55) { last = now; bend = 14 + 10 * (1 - speed); if (loud()) sound.thump(); }
+      if (passed(at, next, peg) && now - last > 55) { last = now; bend = 14 + 10 * (1 - speed); if (loud()) sound.play('thump'); }
       bend *= 0.86; at = next;
       el.style.transform = `rotate(${at}deg)`; flap.style.transform = `rotate(${-bend}deg)`; // each peg pushes the flap aside
       if (t < 1) requestAnimationFrame(turn); else { flap.style.transform = ''; stop(); }
@@ -102,7 +102,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
 
   // The slice that won lifts out of the wheel, its colours burst from the flap, and the name springs up
   function land(el, i) {
-    if (loud()) sound.thump();
+    if (loud()) sound.play('fanfare');
     const slice = el.children[i];
     el.append(slice); // drawn last, so it lies over its neighbours
     el.classList.add('landed'); slice.classList.add('won');
@@ -123,7 +123,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
   }
   acts['roulette-sound'] = (b) => {
     keep.set('roulette sound', !loud()); b.setAttribute('aria-pressed', loud());
-    if (loud()) { sound.wake(); setTimeout(() => sound.thump(), 60); }
+    if (loud()) { sound.wake(); setTimeout(() => sound.play('thump'), 60); }
   };
   acts['roulette-veto'] = () => {
     g.list = g.list.filter((r) => r !== g.hit); g.hit = null; g.veto = false; g.angle = 0;
