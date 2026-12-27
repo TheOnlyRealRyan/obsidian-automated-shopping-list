@@ -88,7 +88,8 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   }
 
   function waiting() { // under the card, because it changes while swiping
-    const n = (p) => recent(note().votes, today()).filter((v) => norm(v.who) === norm(p)).length;
+    const all = recent(note().votes, today()), of = (p) => all.filter((v) => norm(v.who) === norm(p)), mine = new Set(of(me()).map((v) => norm(v.name)));
+    const n = (p) => of(p).filter((v) => !mine.has(norm(v.name))).length; // the ones still to answer
     return `<p class="muted waiting">${esc(others().filter(n).map((p) => `${p} has ${n(p)} ${n(p) === 1 ? 'swipe' : 'swipes'} waiting for you.`).join(' '))}</p>`;
   }
 
