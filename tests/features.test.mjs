@@ -16,7 +16,7 @@ import { allItems, covers, fridgeItems, mainItems, matching, rankByHave, sharing
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
 const NOW = new Date(2026, 11, 26, 12).getTime(), ago = (days) => new Date(NOW - days * 86400000);
 const LIST = [
-  R('Arayes', { types: ['beef', 'lamb'], cuisine: 'Lebanese', minutes: 30, madeAt: ago(3), tags: ['recipe', 'Braai', 'favourite'] }),
+  R('Arayes', { types: ['beef', 'lamb'], cuisine: 'Lebanese', minutes: 30, madeAt: ago(3), tags: ['recipe', 'Braai', 'favourite'], liked: true }),
   R('Curry', { types: ['beef'], cuisine: 'indian', minutes: 61, madeAt: ago(90), tags: ['recipe', 'braai', 'winter'], season: ['winter'] }),
   R('Soup', { cuisine: 'Indian', minutes: 45 }),
 ];

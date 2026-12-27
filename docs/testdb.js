@@ -5,7 +5,7 @@ import * as V from './vault.js';
 
 export const TEST = 'test';
 const KEY = 'testdb';
-const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen', people: 'Dinner People', weeks: 'Dinner Weeks' }; // notes made when first needed
+const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen', people: 'Dinner People', weeks: 'Dinner Weeks', 'plan-abby': 'Dinner Plan Abby', 'weeks-abby': 'Dinner Weeks Abby', 'shop-abby': 'Shopping List Abby', 'kitchen-abby': 'In the kitchen Abby', 'history-abby': 'Cooking History Abby' }; // notes made when first needed
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = (db) => localStorage.setItem(KEY, JSON.stringify(db));
 const ver = (text) => { let a = 5381, b = 52711; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length; };
@@ -19,7 +19,8 @@ export async function testPost(q) {
   const db = read();
   if (!db) return { error: 'key' };
   const out = (n) => ({ id: n.id, name: n.name, kind: n.kind, ver: ver(n.text) });
-  if (q.action === 'sync') return { kinds: ['plan', 'shop', 'ideas', 'history', 'kitchen', 'people', 'weeks'], files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
+  if (q.action === 'guest') return { key: TEST };
+  if (q.action === 'sync') return { kinds: ['plan', 'shop', ...Object.keys(NAMES)], files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
   if (q.action === 'image') { const m = db.images?.[q.name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; }
   if (q.action === 'photo') { const name = `${V.cleanName(q.name)} ${++db.n}.jpg`; (db.images ??= {})[name] = 'data:image/jpeg;base64,' + q.data; write(db); return { name }; }
   if (q.action === 'page') return { error: 'The test data cannot read web pages.' };

@@ -18,20 +18,21 @@ export function score(name, query) { // higher is better, 0 is no match
   return gaps <= n.length / 1.5 ? 20 - gaps / 10 : 0;
 }
 
-export function switcher({ $, esc, recipes, node, link, acts, shared, ideas, sheet, opened }) {
+export function switcher({ $, person, esc, recipes, node, link, acts, shared, ideas, sheet, opened }) {
   let items = [], shown = [], at = 0;
   const go = (href) => () => { location.hash = href; };
 
   function all() {
-    const page = (name, href) => ({ name, sub: 'Page', run: go(href) }), action = (name, act) => ({ name, sub: 'Action', run: () => acts[act]({ dataset: {} }) });
-    return [
+    const page = (name, href) => ({ name, sub: 'Page', run: go(href) }), action = (name, act) => ({ name, sub: 'Action', act, run: () => acts[act]({ dataset: {} }) });
+    const all = [
       page('Dinner plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping', '#/shopping'), page('In my fridge', '#/have'), page('Analytics', '#/analytics'), page('What can I make', '#/have'), page('Recipe check', '#/analytics/check'),
-      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Auto suggest', 'offer'), action('Dinner roulette', 'roulette'), action('Reorder dinners', 'reorder'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Sync and settings', 'settings'),
+      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Auto suggest', 'offer'), action('Dinner roulette', 'roulette'), action('Reorder dinners', 'reorder'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Switch profile', 'people'), action('Sync and settings', 'settings'),
       ...recipes().map((r) => ({ name: r.name, r, run: go(link(r.name)) })),
       { name: 'Favourites', sub: 'Group', run: go(groupLink('favourites')) },
       ...['type', 'cuisine', 'tag'].flatMap((by) => groupsBy(recipes(), by).filter((g) => g.key).map((g) => ({ name: g.label, sub: 'Group', run: go(groupLink(g.id)) }))),
       ...ideas().map((i, n) => ({ name: i.name, sub: 'Idea', run: () => acts.idea({ dataset: { n } }) })),
     ];
+    return person.guest() ? all.filter((x) => !person.edits(x.act) && !['Add recipe', 'Favourites'].includes(x.r ? '' : x.name)) : all;
   }
 
   function draw() {

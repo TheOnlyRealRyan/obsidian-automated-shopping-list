@@ -1,12 +1,16 @@
-// Favourites and your own tags. Both are tags in the recipe's note, so Obsidian has them too.
+// Favourites and your own tags. The tags are in the recipe's note, so Obsidian has them too. So are Ryan's favourites; the others' are in the note "Dinner People".
 import { FAVOURITE, cleanTag, norm, ownTags } from './vault.js';
+import { OWNER } from './people.js';
 import { groupLink, groupsBy, isFavourite } from './sidebar.js';
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
 
-export function tags({ $, esc, store, recipes, recipe, acts, forms, sheet, recipeDoc }) {
+export function tags({ $, esc, store, person, recipes, recipe, acts, forms, sheet, recipeDoc }) {
   const set = (name, tag, on) => store.add({ doc: recipeDoc(name), do: 'tag', tag, on });
-  acts.favourite = (b) => { const r = recipe(b.dataset.name); if (r) set(r.name, FAVOURITE, !isFavourite(r)); };
+  acts.favourite = (b) => { const r = recipe(b.dataset.name); if (!r) return;
+    if (person.me() === OWNER) set(r.name, FAVOURITE, !isFavourite(r));
+    else store.add({ doc: 'people', do: 'like', who: person.me(), name: r.name, on: !isFavourite(r) });
+  };
 
   function body(name) {
     const r = recipe(name), mine = ownTags(r?.tags ?? []), all = groupsBy(recipes(), 'tag').map((g) => g.label);

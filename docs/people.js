@@ -1,23 +1,27 @@
-// The people who share the plan, and what each would like to eat: the note "Dinner People". Pure text in, text out.
+// What each of the people who share the plan would like to eat: the note "Dinner People". Pure text in, text out.
 //
-//   ## People     one name per bullet
-//   ## Votes      "[[Lasagna]]: Ryan yes 2026-12-27"
-//   ## Matches    "[[Lasagna]]: 2026-12-27", the dinners everyone said yes to
+//   ## Votes        "[[Lasagna]]: Ryan yes 2026-12-27"
+//   ## Matches      "[[Lasagna]]: 2026-12-27", the dinners that both who swipe said yes to
+//   ## Favourites   "[[Lasagna]]: Micaela, Abby"
 import { norm } from './vault.js';
 
-export const PEOPLE = '# Dinner people\n\n## People\n\n## Votes\n\n## Matches\n';
+export const MEMBERS = ['Ryan', 'Micaela', 'Abby'];
+export const MATCHERS = ['Ryan', 'Micaela']; // who swipe, and a match needs a yes from both
+export const PLANNERS = { Abby: 'abby' }; // who have a plan of their own, and what the kinds of their notes end in
+export const OWNER = MEMBERS[0]; // the vault is Ryan's, so his favourites are the `favourite` tag in the recipes, where Obsidian has them too
+export const PEOPLE = '# Dinner people\n\n## Votes\n\n## Matches\n\n## Favourites\n';
 export const LASTS = 14; // days a vote or a match counts, so that a no is a "not now"
 
 const BULLET = /^\s*[-*+]\s+(.*\S)\s*$/;
 const DATE = '(\\d{4}-\\d{2}-\\d{2})';
 const VOTE = new RegExp(`^\\[\\[([^\\]|#]+)[^\\]]*\\]\\]:\\s+(.+)\\s+(yes|no)\\s+${DATE}$`, 'i');
 const MATCH = new RegExp(`^\\[\\[([^\\]|#]+)[^\\]]*\\]\\]:\\s+${DATE}$`);
+const LIKED = /^\[\[([^\]|#]+)[^\]]*\]\]:\s+(.+)$/;
+const split = (s) => (s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const baseName = (s) => s.split('/').pop().trim();
 
 export const dayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const lapsed = (at, today) => (Date.parse(today) - Date.parse(at)) / 86400000 >= LASTS;
-
-export const cleanPerson = (s) => String(s ?? '').replace(/[[\]|#*`<>:\r\n]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
 
 function under(all, title) { // [first, end) of the lines under a heading, or null
   const start = all.findIndex((l) => /^#{1,6}\s/.test(l) && norm(l.replace(/^#+\s*/, '')) === norm(title));
@@ -27,12 +31,12 @@ function under(all, title) { // [first, end) of the lines under a heading, or nu
 }
 const bullets = (all, title) => { const s = under(all, title); return s ? all.slice(...s).map((l) => l.match(BULLET)?.[1]).filter(Boolean) : []; };
 
-export function readPeople(text) { // { people: [name], votes: [{ name, who, yes, at }], matches: [{ name, at }] }
+export function readPeople(text) { // { votes: [{ name, who, yes, at }], matches: [{ name, at }], liked: [{ name, who: [] }] }
   const all = text.split(/\r?\n/);
   return {
-    people: [...new Map(bullets(all, 'People').map(cleanPerson).filter(Boolean).map((n) => [norm(n), n])).values()],
     votes: bullets(all, 'Votes').map((l) => l.match(VOTE)).filter(Boolean).map((m) => ({ name: baseName(m[1]), who: m[2].trim(), yes: norm(m[3]) === 'yes', at: m[4] })),
     matches: bullets(all, 'Matches').map((l) => l.match(MATCH)).filter(Boolean).map((m) => ({ name: baseName(m[1]), at: m[2] })),
+    liked: bullets(all, 'Favourites').map((l) => l.match(LIKED)).filter(Boolean).map((m) => ({ name: baseName(m[1]), who: split(m[2]) })),
   };
 }
 
@@ -56,11 +60,11 @@ function edit(text, title, drop, add) { // takes out the bullets that `drop` pic
   return all.join(eol);
 }
 
-export function setPerson(text, { who, on }) { // someone who leaves takes their votes along
-  const there = readPeople(text).people.some((p) => norm(p) === norm(who));
-  if (on) return there ? text : edit(text, 'People', () => false, who);
-  const out = edit(text, 'People', (b) => norm(cleanPerson(b)) === norm(who));
-  return edit(out, 'Votes', (b) => norm(b.match(VOTE)?.[2]) === norm(who));
+export function setFavourite(text, { who, name, on }) {
+  const mine = (n) => norm(n) === norm(who), was = readPeople(text).liked.find((l) => norm(l.name) === norm(name))?.who ?? [];
+  if (was.some(mine) === on) return text;
+  const now = on ? [...was, who] : was.filter((n) => !mine(n));
+  return edit(text, 'Favourites', (b) => norm(baseName(b.match(LIKED)?.[1] ?? '')) === norm(name), now.length ? `[[${name}]]: ${now.join(', ')}` : '');
 }
 
 // One vote for each person and dinner. `yes` null takes it back. Votes that have lapsed go at the same time.
@@ -69,21 +73,21 @@ export function setVote(text, { who, name, yes, at }) {
   return edit(text, 'Votes', old, yes === null ? '' : `[[${name}]]: ${who} ${yes ? 'yes' : 'no'} ${at}`);
 }
 
-// One person's votes, or everyone's when nobody is named. Every match goes too, as it stood on a yes from each of them
+// One person's votes, or everyone's when nobody is named. Every match goes too, as it stood on a yes from both
 export const clearSwipes = (text, { who }) => edit(edit(text, 'Votes', (b) => VOTE.test(b) && (!who || norm(b.match(VOTE)[2]) === norm(who))), 'Matches', (b) => MATCH.test(b));
 
-export function agreed(text, today) { // the dinners that everyone said yes to, in the order they were settled
-  const { people, votes } = readPeople(text), yes = new Map();
-  if (people.length < 2) return [];
+export function agreed(text, today) { // the dinners that both said yes to, in the order they were settled
+  const { votes } = readPeople(text), yes = new Map();
   for (const v of votes) {
-    if (!v.yes || lapsed(v.at, today) || !people.some((p) => norm(p) === norm(v.who))) continue;
+    const who = MATCHERS.find((p) => norm(p) === norm(v.who));
+    if (!v.yes || !who || lapsed(v.at, today)) continue;
     const e = yes.get(norm(v.name)) ?? { name: v.name, who: new Set(), last: 0 };
-    e.who.add(norm(v.who)); e.last = votes.indexOf(v); yes.set(norm(v.name), e);
+    e.who.add(who); e.last = votes.indexOf(v); yes.set(norm(v.name), e);
   }
-  return [...yes.values()].filter((e) => e.who.size === people.length).sort((a, b) => a.last - b.last).map((e) => e.name);
+  return [...yes.values()].filter((e) => e.who.size === MATCHERS.length).sort((a, b) => a.last - b.last).map((e) => e.name);
 }
 
-export function setMatch(text, { name, at }) { // from a vote by everyone to a match. Done already, or no longer so: nothing changes
+export function setMatch(text, { name, at }) { // from two votes to a match. Done already, or no longer so: nothing changes
   if (!agreed(text, at).some((n) => norm(n) === norm(name))) return text;
   const same = (re) => (b) => { const m = b.match(re); return !!m && norm(baseName(m[1])) === norm(name); };
   return edit(edit(text, 'Votes', same(VOTE)), 'Matches', same(MATCH), `[[${name}]]: ${at}`);

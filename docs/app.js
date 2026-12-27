@@ -14,6 +14,8 @@ import { switcher } from './switcher.js';
 import { week, sendWord } from './week.js';
 import { have, mainOf, sharing } from './have.js';
 import { match } from './match.js';
+import { GUEST, profile } from './profile.js';
+import { OWNER, readPeople } from './people.js';
 import { photoStore } from './pictures.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook, begun } from './cook.js';
@@ -57,9 +59,13 @@ let listed = {};
 function recipes() {
   const from = store.view().recipes;
   if (listed.from === from) return listed.all;
+  const last = new Map(store.own ? past.read(store.view().history).map((c) => [V.norm(c.name), c.day + (c.time ? 'T' + c.time : '')]) : []); // when someone with a plan of their own last had each
+  const me = person.me(), likes = new Set(me === OWNER ? [] : readPeople(store.view().people).liked.filter((l) => l.who.some((p) => V.norm(p) === V.norm(me))).map((l) => V.norm(l.name)));
   const all = [...from.values()].map(({ name, text }) => {
     let r = parsed.get(text);
     if (!r || r.name !== name) { r = V.readRecipe(name, text); r.minutes = filters.minutes(r.time); r.madeAt = cooked.parse(r.made); parsed.set(text, r); }
+    if (store.own) { r.made = last.get(V.norm(name)) ?? ''; r.madeAt = cooked.parse(r.made); r.scale = store.portions(name); }
+    r.liked = me === OWNER ? r.tags.some((t) => V.norm(t) === V.FAVOURITE) : likes.has(V.norm(name));
     return r;
   });
   if (parsed.size > 600) parsed.clear();
@@ -175,7 +181,7 @@ function weekHtml() {
     const end = missed.of(d), name = end?.name || d.name, r = name && recipe(name);  // what became of a day that is over
     const said = !r ? '' : end?.is === 'cooked' ? (end.on ? 'Cooked ' + shortDay({ day: end.on }) : 'Cooked') : end?.is === 'skipped' ? 'Skipped' : '';
     const act = when.at < -BACK ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : `data-act="day" data-row="${i}" aria-pressed="${sel === i}"`;
-    return `<li class="day${d.date === today ? ' today' : end ? ' over' : ''}"><button ${act}${d.date === today ? ' aria-current="date"' : ''}>${node(r, name ? '' : 'empty')}<span class="when">${esc(shortDay(d))}</span><span class="what ${name ? '' : 'empty'}">${esc(name || (end ? (when.at < -BACK ? 'Nothing recorded' : 'Add a dinner') : 'Choose a dinner'))}${r && !end && extraTime(r) ? `<small>${esc(extraTime(r))}</small>` : ''}</span><span class="info">${esc(end ? said : [r && r.scale !== 1 ? r.scale + 'x' : '', r ? time(r) : ''].filter(Boolean).join(', '))}${!end && (price.short(r) || food.short(r)) ? `<small>${[price.short(r), food.short(r)].filter(Boolean).join(', ')}</small>` : ''}</span></button>${missed.mark(d, end)}</li>`;
+    return `<li class="day${d.date === today ? ' today' : end ? ' over' : ''}"><button ${act}${d.date === today ? ' aria-current="date"' : ''}>${node(r, name ? '' : 'empty')}<span class="when">${esc(shortDay(d))}</span><span class="what ${name ? '' : 'empty'}">${esc(name || (end ? (when.at < -BACK ? 'Nothing recorded' : person.guest() ? 'Nothing planned' : 'Add a dinner') : person.guest() ? 'Nothing planned' : 'Choose a dinner'))}${r && !end && extraTime(r) ? `<small>${esc(extraTime(r))}</small>` : ''}</span><span class="info">${esc(end ? said : [r && r.scale !== 1 ? r.scale + 'x' : '', r ? time(r) : ''].filter(Boolean).join(', '))}${!end && (price.short(r) || food.short(r)) ? `<small>${[price.short(r), food.short(r)].filter(Boolean).join(', ')}</small>` : ''}</span></button>${missed.mark(d, end)}</li>`;
   }).join('');
 }
 
@@ -198,7 +204,7 @@ const scaleSeg = (r) => `<div class="seg" role="group" aria-label="Portions">${[
 const chosen = ({ name, r, meta, side = '', buttons }) => `<div class="now"><div class="name">${node(r)}<b title="${esc(name)}">${esc(name)}</b></div><p class="muted" title="${esc(meta)}">${esc(meta)}</p>${side}<div class="row">${buttons}</div></div>`;
 function nowHtml() {
   const d = plan()[sel], full = d && (over() ? missed.past(d) : d.name && planned(d));
-  return full || `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${over() ? 'Choose what you had from the recipes below.' : 'Choose a dinner from the recipes below.'}</p></div>`;
+  return full || `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a dinner from the recipes below.'}</p></div>`;
 }
 function planned(d) {
   const r = recipe(d.name), scaled = r?.servings && lib.scaleServings(/^\d+$/.test(r.servings) ? Number(r.servings) : r.servings, r.scale);
@@ -217,7 +223,7 @@ function choicesHtml() {
 
 const over = () => { const d = plan()[sel]; return d && gone(d) ? { d, end: missed.of(d) } : null; }; // the chosen day, if it has passed
 const dayTitle = () => esc(fullDay(over() ? over().d.date : plan()[sel]?.day ?? ''));
-const swapTitle = () => (over() ? (over().end.name ? 'Had something else?' : 'What did you have?') : plan()[sel]?.name ? 'Swap it for' : 'Choose a dinner');
+const swapTitle = () => (person.guest() ? 'Recipes' : over() ? (over().end.name ? 'Had something else?' : 'What did you have?') : plan()[sel]?.name ? 'Swap it for' : 'Choose a dinner');
 const panelHtml = () => `<h2 data-part="title">${dayTitle()}</h2>`;
 const panelBody = () => `<div class="slot" data-part="now">${nowHtml()}</div><section class="pickers"><h3 data-part="swap">${swapTitle()}</h3>${finder('plan')}<div data-part="choices">${choicesHtml()}</div></section>`;
 
@@ -309,7 +315,7 @@ function recipeHtml(name) {
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown at ${r.scale}x`)],
     ['Cost', price.line(r)], ['Macros', food.line(r)], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
-    ['Tags', tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
+    ['Tags', person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
   const steps = r.directions.split('\n').filter((l) => l.trim());
   return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden></div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${tag.star(r)}</div>
@@ -456,7 +462,7 @@ function frame(page, arg) {
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
   $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 5).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
     `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
-    `<div class="crumb">${['recipe', 'edit', 'new', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
+    `<div class="crumb">${['recipe', 'edit', 'new', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}${person.button()}`;
   $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
@@ -537,14 +543,15 @@ function settings() {
     <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
     : connectHtml}</section>
     ${store.connected ? person.settings() : ''}
-    ${when.settings()}<section><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">${[['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${t}</button>`).join('')}</div></section>
-    ${store.connected && !testing() ? '<section><h3>Change password</h3><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form><p class="muted">Every other browser has to sign in again.</p></section>' : ''}
+    ${person.guest() || store.own ? '' : when.settings()}<section><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">${[['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${t}</button>`).join('')}</div></section>
+    ${store.connected && !testing() && !person.guest() ? '<section><h3>Change password</h3><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form><p class="muted">Every other browser has to sign in again.</p></section>' : ''}
     <section><button class="btn" data-act="signout">Sign out of this browser</button>${store.waiting ? `<p class="muted">${changes(store.waiting)} not saved to Google Drive yet.</p>` : ''}</section></div>`);
 }
 
 // ---------- signing in ----------
 
-function door(message = '') {
+function door(message = '', who = person.user()) { // on a device that is signed in and has no name yet, it asks for the name alone
+  const known = signedIn() && !person.user();
   bar.close(); $('#side').hidden = true; document.body.classList.remove('docked');
   document.body.classList.add('out');
   $('#tabs').innerHTML = $('#nav').innerHTML = '';
@@ -553,8 +560,8 @@ function door(message = '') {
   $('#main').innerHTML = `<div class="door"><svg viewBox="0 0 340 132" aria-hidden="true"><path d="M20 92 88 40l70 50 74-62 88 58" fill="none" stroke="var(--line)" stroke-width="2.5"/><g stroke="var(--page)" stroke-width="5"><circle cx="20" cy="92" r="11" fill="var(--meatless)"/><circle cx="88" cy="40" r="15" fill="var(--chicken)"/><circle cx="158" cy="90" r="19" fill="var(--accent)"/><circle cx="232" cy="28" r="13" fill="var(--seafood)"/><circle cx="320" cy="86" r="11" fill="var(--beef)"/></g></svg>
     <h1>What’s for dinner?</h1>${store.s.url ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
   if (!store.s.url) return;
-  $('.door').insertAdjacentHTML('beforeend', `<p class="muted" style="margin-top:8px">Sign in to plan the week.</p>
-    <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Password</span><input class="field" type="password" name="password" autocomplete="current-password" required aria-describedby="problem"></label><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label><p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">Sign in</button></form>`);
+  $('.door').insertAdjacentHTML('beforeend', `<p class="muted" style="margin-top:8px">${known ? 'Who is using this device?' : 'Sign in to plan the week.'}</p>
+    <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Username</span><select class="field" name="who" required>${person.options(who)}</select></label>${known ? '' : '<label><span>Password</span><input class="field" type="password" name="password" autocomplete="current-password" required aria-describedby="problem"></label><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label>'}<p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">${known ? 'Continue' : 'Sign in'}</button></form>`);
 }
 
 const WHY = { password: 'That password is not right.', wait: 'Too many wrong tries. Wait ten minutes and try again.' };
@@ -569,16 +576,21 @@ async function readCopy(password) { // what the test data starts from: a copy of
   return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }
 
-async function signIn(how) {
+async function signIn({ who, password }) {
+  if (password === undefined) return person.choose(who);
   const say = (t) => { const p = $('.door .problem'); if (p) p.textContent = t; }, button = $('.door .btn');
+  if (who === GUEST && store.waiting) return say(`${changes(store.waiting)} made on this device ${store.waiting === 1 ? 'is' : 'are'} not saved yet, and a guest cannot save. Sign in with your own name first.`);
   button.disabled = true; button.textContent = 'Signing in'; say('');
   try {
     let r;
-    if (testing()) { const copy = await readCopy(how.password); if (!hasTest()) fillTest(copy); r = { key: TEST }; }
-    else r = await post(store.s.url, { action: 'login', ...how });
+    if (testing()) { const copy = await readCopy(password); if (!hasTest()) fillTest(copy); r = { key: TEST }; }
+    else r = await post(store.s.url, { action: 'login', password, user: who });
     if (r.error) throw new Error(WHY[r.error] ?? r.error);
+    const was = person.user();
+    keep.set('person', who);
     store.change((s) => { s.key = r.key; });
     if (!store.s.synced) { button.textContent = 'Reading your recipes'; await store.sync(); }
+    if (was !== who) return location.reload(); // the page is set up for one person
     start(); warm();
   } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Sign in'; $('.door [name=password]')?.select(); }
 }
@@ -590,12 +602,13 @@ function route() {
   const [, page = '', arg] = location.hash.match(/^#\/(\w+)(?:\/(.*))?$/) ?? [];
   let name; try { name = arg && decodeURIComponent(arg); } catch { name = arg; }
   if (page === 'check') return ['analytics', 'check']; // its address before it moved into Analytics
+  if (page === 'match' ? !person.swipes() : person.guest() && ['new', 'edit'].includes(page)) return ['plan'];
   return pages[page] && (name || !['recipe', 'edit'].includes(page)) ? [page, name] : ['plan'];
 }
 
 let last = null, bookAt = '#/recipes', fromHave = false; // where the list of recipes was left
 function start() {
-  if (!signedIn()) return door();
+  if (!signedIn() || !person.user()) return door();
   document.body.classList.remove('out');
   const [page, arg] = route();
   if (dirty && last !== location.hash) {
@@ -624,7 +637,7 @@ function start() {
 function refresh() {
   if (document.body.classList.contains('out')) return;
   if (!signedIn()) return door(store.s.url ? 'Sign in again to carry on. Nothing was lost.' : '');
-  person.check();
+  swipes.check();
   const [page, arg] = route();
   for (const el of document.querySelectorAll('[data-part]')) {
     const part = el.dataset.part;
@@ -635,14 +648,14 @@ function refresh() {
     el.innerHTML = html; el.was = html;
     if (key) [...el.querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
   }
-  person.paint(); showImages(); diary.paint();
+  swipes.paint(); showImages(); diary.paint();
 }
 
 // ---------- events ----------
 
 const acts = {
   day: (b) => openDay(Number(b.dataset.row)),
-  choose: (b) => choose(b.dataset.name, true),
+  choose: (b) => (person.guest() ? acts.went(b) : choose(b.dataset.name, true)),
   text: (b) => choose(b.dataset.name, false),
   clear: () => { const row = sel, d = planDay(row, ''); if (!wide.matches) $('#sheet').close(); else openDay(row); toast(`${fullDay(d.day)} cleared.`, ['Undo', () => { planDay(row, d.name, !!recipe(d.name), d); if (wide.matches) openDay(row); }], 8000); },
   cooked: (b) => { const row = b.dataset.row; markCooked(recipe(b.dataset.name), row === undefined ? undefined : Number(row)); },
@@ -698,8 +711,8 @@ document.addEventListener('keydown', (e) => { // Go on a phone keyboard moves on
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target, d = new FormData(f), say = (t) => { $('.problem', f).textContent = t; };
-  if (f.dataset.form === 'login') signIn({ password: String(d.get('password')) });
-  if (f.dataset.form === 'recipe') saveRecipe(f);
+  if (f.dataset.form === 'login') signIn({ who: String(d.get('who')), password: d.get('password') ?? undefined });
+  if (f.dataset.form === 'recipe' && !person.guest()) saveRecipe(f);
   forms[f.dataset.form]?.(f, d, say);
   if (f.dataset.form === 'connect') {
     const url = String(d.get('url')).trim();
@@ -716,12 +729,12 @@ document.addEventListener('submit', async (e) => {
 });
 addEventListener('hashchange', start);
 addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
-addEventListener('storage', (e) => { if (e.key === 'recipes' && !store.busy) { store.read(); refresh(); } });
+addEventListener('storage', (e) => { if (e.key === 'site:person') return location.reload(); if (e.key === 'recipes' && !store.busy) { store.read(); refresh(); } });
 wide.addEventListener('change', () => { if (signedIn() && route()[0] === 'plan') start(); });
 
 // Obsidian's changes: on opening, on coming back to the page, and every half minute while it is in view
-const pull = () => { if (store.connected && document.visibilityState === 'visible') store.sync().then(() => { warm(); return when.begin(); }).catch(() => {}); };
-const warm = () => pictures.warm(recipes().map((r) => r.image).filter(Boolean), person.soon().map((r) => r.image).filter(Boolean));
+const pull = () => { if (store.connected && document.visibilityState === 'visible') store.sync().then(() => { warm(); if (!person.guest()) return when.begin(); }).catch(() => {}); };
+const warm = () => pictures.warm(recipes().map((r) => r.image).filter(Boolean), swipes.soon().map((r) => r.image).filter(Boolean));
 document.addEventListener('visibilitychange', pull);
 addEventListener('online', pull);
 setInterval(pull, 30000);
@@ -729,11 +742,11 @@ setInterval(pull, 30000);
 // ---------- the parts in their own files ----------
 
 const forms = {}, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
-const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
+const person = profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door });
+const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 const missed = missing({ ...app, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, ask, picture, mainOf });
-app.person = person; // who uses this device: me(), all(), pick()
+const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, picture, mainOf });
 const price = costs(app), food = macros(app);
 const factsHtml = facts({ ...app, when, missed, price, food });
 const fromLink = importing(app), photo = photos({ ...app, pictures });
@@ -747,7 +760,8 @@ const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) =
 const sorter = reorder({ ...app, redrawPlan: () => redrawPlan() });
 suggest({ ...app, redrawPlan, nearby, picture }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool }); shop({ ...app, items: () => shopAll().items, fresh });
 roulette({ ...app, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: food.brief }) });
-setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
+setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
+person.guard();
 
 setTheme();
 start();

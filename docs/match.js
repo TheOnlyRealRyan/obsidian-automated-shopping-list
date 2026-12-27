@@ -1,6 +1,6 @@
-// Who uses this device, and "Swipe to match": everyone swipes on dinners, and one that all of them like is a match.
+// "Swipe to match": Ryan and Micaela swipe on dinners, and one that both like is a match.
 import { norm } from './vault.js';
-import { agreed, cleanPerson, dayOf, readPeople, recent } from './people.js';
+import { MATCHERS, agreed, dayOf, readPeople, recent } from './people.js';
 import { rank } from './suggest.js';
 import { gone } from './dates.js';
 import { confetti } from './confetti.js';
@@ -32,42 +32,13 @@ const AHEAD = 5; // cards in the pile, so that the next photos are there before 
 
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
-export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, mainOf, picture }) {
+export function match({ $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, mainOf, picture }) {
   let saved = {}, deck = null, last = null, leaving = false;
   const today = () => dayOf(new Date());
   const note = () => { const text = store.view().people; if (saved.text !== text) saved = { text, ...readPeople(text) }; return saved; };
-  const all = () => note().people;
-  const me = () => all().find((p) => norm(p) === norm(keep.get('person', ''))) ?? '';
-  const others = () => all().filter((p) => p !== me());
+  const me = () => (person.swipes() ? person.me() : ''), others = () => MATCHERS.filter((p) => p !== me());
   const twoWeeks = () => [...plan(0), ...plan(1)]; // this week and the next
   const put = (op) => store.add({ doc: 'people', ...op });
-  const head = (title) => `<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div>`;
-
-  // ---------- who is who ----------
-
-  const nameForm = (label, button) => `<form data-form="person" class="add"><input class="field" name="who" maxlength="30" autocomplete="off" aria-label="${label}" placeholder="${label}" required><button class="btn main">${button}</button><p class="problem" role="alert"></p></form>`;
-  const whoHtml = () => `<div class="who-are">${all().length ? `<p class="muted">Who uses this device?</p><div class="row">${all().map((p) => `<button class="btn" data-act="person" data-who="${esc(p)}" aria-pressed="${p === me()}">${esc(p)}</button>`).join('')}</div><p class="muted">Or add someone.</p>` : '<p class="muted">Start with your own name. The other person adds theirs on their phone, with the same password.</p>'}${nameForm('Name', 'Add')}</div>`;
-  const settings = () => `<section><h3>People</h3>${me() ? `<p>This device is used by ${esc(me())}.</p>` : '<p class="muted">Nobody is chosen on this device yet.</p>'}<button class="btn" data-act="people">${me() ? 'Change person' : 'Choose person'}</button></section>`;
-  const pick = () => sheet(`${head('People')}<div class="in stack">${whoHtml()}${all().length ? `<div><p class="muted">Removing someone also removes their swipes.</p><div class="row">${all().map((p) => `<button class="btn" data-act="person-gone" data-who="${esc(p)}">Remove ${esc(p)}</button>`).join('')}</div></div><div><p class="muted">Clearing all swipes also clears the matches, and starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>` : ''}</div>`);
-  const be = (who) => { keep.set('person', who); deck = last = null; if ($('#sheet').open) $('#sheet').close(); refresh(); };
-
-  acts.people = pick;
-  acts.person = (b) => be(b.dataset.who);
-  acts['person-gone'] = (b) => {
-    const who = b.dataset.who;
-    put({ do: 'person', who, on: false });
-    deck = last = null; $('#sheet').close();
-    toast(`${who} removed.`, ['Undo', () => put({ do: 'person', who, on: true })], 8000);
-  };
-  forms.person = (f, d, say) => {
-    const who = cleanPerson(d.get('who'));
-    if (!who) return say('Type a name.');
-    if (all().some((p) => norm(p) === norm(who))) return say(`${who} is already here. Choose the name above.`);
-    if (!me() || route()[0] !== 'match' || $('#sheet').open) keep.set('person', who);
-    put({ do: 'person', who, on: true });
-    be(who);
-  };
-
   // ---------- swiping ----------
 
   function cards() { // kept while swiping, so that the card behind does not change
@@ -78,7 +49,7 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     return deck;
   }
   const dealt = () => deckFor({ recipes: recipes(), days: twoWeeks(), season: DEFAULTS.season, me: me(), note: note(), today: today() });
-  const soon = () => (deck?.length ? deck : dealt()).slice(0, AHEAD); // the first cards, so that their photos can be there before the page is opened
+  const soon = () => (!me() ? [] : deck?.length ? deck : dealt()).slice(0, AHEAD); // the first cards, so that their photos can be there before the page is opened
 
   const tint = (r) => (r.types[0] ? ` style="--c:var(--${r.types[0]})"` : '');
   const card = (r) => `<div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-photo="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><h2>${node(r)}${esc(r.name)}</h2>
@@ -113,7 +84,7 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   }
 
   function deckHtml() {
-    if (!me()) return whoHtml();
+    if (!me()) return '';
     if (!cards().length) return `<p>That was every dinner for now. A “not now” comes back after two weeks.</p><div class="row" style="margin-top:14px"><button class="btn" data-act="swipe-again">Clear my swipes and start again</button></div>`;
     return `<div class="swipes"></div>
       <div class="swipe-do"><button class="btn" data-act="swipe" data-yes="">Not now</button><button class="btn main" data-act="swipe" data-yes="1">Yes</button></div>`;
@@ -132,10 +103,7 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
 
   function topHtml() {
     if (!me()) return '';
-    const with_ = others();
-    return `<p class="muted">Swiping as ${esc(me())}. <button class="link" data-act="people">Change</button> <button class="link apart" data-act="swipe-again">Clear my swipes</button></p>${with_.length
-      ? `<p class="muted">A dinner that ${esc(listed(['you', ...with_]))} ${all().length > 2 ? 'all' : 'both'} like is a match. Then you choose a day for it.</p>`
-      : '<p class="callout">You are the only one here so far. The other person opens this page on their phone and adds their name. You can swipe already.</p>'}`;
+    return `<p class="muted">Swiping as ${esc(me())}. <button class="link" data-act="people">Switch profile</button> <button class="link apart" data-act="swipe-again">Clear my swipes</button></p><p class="muted">A dinner that you and ${esc(others()[0])} both like is a match. Then you choose a day for it.</p>`;
   }
 
   function madeHtml() {
@@ -176,10 +144,10 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   async function clear(who) { // the swipes of one person, or of everyone, and the matches made with them
     const votes = recent(note().votes, today()).filter((v) => !who || norm(v.who) === norm(who)), n = votes.length, m = recent(note().matches, today()).length;
     if (!n && !m) return toast(who ? 'You have no swipes to clear.' : 'There are no swipes to clear.');
-    const what = [n && `${n} ${n === 1 ? 'swipe' : 'swipes'} by ${who ? 'you' : listed([...new Set(votes.map((v) => v.who))])}`, m && (m === 1 ? '1 match' : `all ${m} matches`)].filter(Boolean).join(' and ');
-    if (!await ask(who ? 'Clear your swipes and the matches?' : 'Clear all swipes and matches?', `This removes ${what}, and those dinners can come up again. Dinners on the plan stay there. This cannot be undone.`, who ? 'Clear my swipes' : 'Clear all swipes', 'Keep them')) return;
+    const what = [n && `${n} ${n === 1 ? 'swipe' : 'swipes'} by ${who ? 'you' : listed([...new Set(votes.map((v) => v.who))])}`, m && (m === 1 ? '1 match' : `${m} matches`)].filter(Boolean).join(' and ');
+    if (!await ask(who ? 'Clear your swipes and matches?' : 'Clear all swipes and matches?', `This removes ${what}, and those dinners can come up again. Dinners on the plan stay there. This cannot be undone.`, who ? 'Clear my swipes' : 'Clear all swipes', 'Keep them')) return;
     deck = last = null; put({ do: 'unvote', ...(who ? { who } : {}) });
-    toast(who ? 'Your swipes and the matches are cleared.' : 'All swipes and matches are cleared.');
+    toast(who ? 'Your swipes and matches are cleared.' : 'All swipes and matches are cleared.');
   }
   acts['swipe-again'] = () => clear(me());
   acts['swipe-clear-all'] = () => clear('');
@@ -243,19 +211,19 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
 
   const sound = player(), loud = () => keep.get('roulette sound', true); // one switch for both celebrations
   let showing = null; // the match in the window
-  const settles = (name) => others().length > 0 && others().every((p) => recent(note().votes, today()).some((v) => v.yes && norm(v.who) === norm(p) && norm(v.name) === norm(name)));
+  const settles = (name) => others().every((p) => recent(note().votes, today()).some((v) => v.yes && norm(v.who) === norm(p) && norm(v.name) === norm(name)));
   const onPlan = (name) => twoWeeks().find((d) => norm(d.name) === norm(name));
   const freeDays = () => [0, 1].flatMap((week) => plan(week).map((d, row) => ({ d, week, row }))).filter(({ d }) => !d.name && !gone(d));
 
-  // What everyone likes becomes a match. Whichever device sees it first notes it, and doing it twice changes nothing.
+  // What both like becomes a match. Whichever device sees it first notes it, and doing it twice changes nothing.
   // Then each device celebrates it once, at once: it goes before the next swipe, even one that has begun
   function check() {
-    if (!store.s.synced) return;
+    if (!store.s.synced || !me()) return;
     const names = agreed(note().text ?? '', today()).filter((n) => recipe(n));
     if (names.length) return store.add(...names.map((name) => ({ doc: 'people', do: 'match', name, at: today() })));
     if (showing && onPlan(showing) && $('#sheet[open] [data-match]')) return windowFor(showing); // the other person was quicker
     const now = recent(note().matches, today()), key = (m) => norm(m.name) + ' ' + m.at, seen = keep.get('matches', null);
-    const news = seen && me() ? now.filter((m) => !seen.includes(key(m)) && recipe(m.name)) : [];
+    const news = seen ? now.filter((m) => !seen.includes(key(m)) && recipe(m.name)) : [];
     if (!news.length) { if (seen?.length !== now.length) keep.set('matches', now.map(key)); return; }
     if ($('dialog[open]') || leaving || ['edit', 'new'].includes(route()[0])) return;
     const m = news[0], d = onPlan(m.name);
@@ -271,7 +239,7 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     const r = recipe(name), d = onPlan(name), days = freeDays();
     showing = name;
     sheet(`<div class="shut"><h2>It’s a match</h2><button type="button" class="chip" data-act="match-sound" aria-pressed="${loud()}">Sound</button></div><div class="in matched" data-match><div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-photo="${esc(r.image)}" alt="" hidden>` : ''}</div><div class="burst" aria-hidden="true"></div>
-      <h3>${esc(r.name)}</h3><p class="muted">${esc(listed(['You', ...others()]))} ${all().length > 2 ? 'all' : 'both'} said yes.</p>
+      <h3>${esc(r.name)}</h3><p class="muted">${esc(listed(['You', ...others()]))} both said yes.</p>
       ${d ? `<p>Planned for ${esc(fullDay(d.day))}.</p><div class="row"><button class="btn main" data-act="close">Done</button></div>`
         : `${days.length ? `<label><span>Day</span><select class="field" data-match-day>${days.map((x) => `<option value="${x.week}:${x.row}">${esc(fullDay(x.d.day))}${x.week && !/\d/.test(fullDay(x.d.day)) ? ', next week' : ''}</option>`).join('')}</select></label>` : '<p>Every day of this week and the next has a dinner.</p>'}
       <div class="row"><button class="btn main" data-act="${days.length ? 'match-plan' : 'planit'}" data-name="${esc(r.name)}">${days.length ? 'Plan it' : 'Replace a dinner'}</button><button class="btn" data-act="close">Plan later</button></div><p class="muted">Later, you find it under Swipe to match.</p>`}</div>`, '', () => { showing = null; sound.hush(); setTimeout(check, 300); });
@@ -296,5 +264,5 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     toast(`${name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, '', true, d)], 8000);
   };
 
-  return { me, all, pick, settings, check, paint, soon };
+  return { check, paint, soon };
 }

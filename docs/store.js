@@ -15,13 +15,21 @@ const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
 const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS }; // notes the vault may not have yet, and what they start as
+// Someone with a plan of their own has their own copy of these notes, such as "Dinner Plan Abby" with the kind "plan-abby".
+// The rest of the site asks for "plan" and gets the right one. Recipes are everyone's
+const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history'];
+const base = (doc) => (/^recipe\//.test(doc) ? doc : doc.split('-')[0]);
+const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tue |  |\n| Wed |  |\n| Thu |  |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n';
+const PORTIONS = 'portions of ';
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS };
+const startOf = (doc) => STARTS[doc] ?? (doc.startsWith('recipe/') ? undefined : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => ['history', 'kitchen', 'people', 'weeks'].includes(op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => (['history', 'kitchen', 'people', 'weeks'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
 function apply(op, text) {
+  if (base(op.doc) !== op.doc) op = { ...op, doc: base(op.doc) };
   if (op.doc === 'weeks') return applyWeeks(op, text);
   if (op.do === 'plan') {
     const r = V.setPlan(text, op);
@@ -33,7 +41,7 @@ function apply(op, text) {
     const r = V.swapPlan(text, op);
     return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
   }
-  if (op.do === 'person') return { text: P.setPerson(text, op) };
+  if (op.do === 'like') return { text: P.setFavourite(text, op) };
   if (op.do === 'vote') return { text: P.setVote(text, op) };
   if (op.do === 'unvote') return { text: P.clearSwipes(text, op) };
   if (op.do === 'match') return { text: P.setMatch(text, op) };
@@ -53,7 +61,7 @@ function apply(op, text) {
 
 export class Store {
   constructor({ storage, post, notice = () => {}, changed = () => {} }) {
-    Object.assign(this, { storage, post, notice, changed, busy: null, error: '' });
+    Object.assign(this, { storage, post, notice, changed, busy: null, error: '', mayChange: () => true, own: '' });
     this.read();
   }
 
@@ -84,27 +92,40 @@ export class Store {
   get connected() { return !!(this.s.url && this.s.key); }
   get waiting() { return this.s.ops.length; }
   get held() { return this.s.ops.filter((op) => held(this.s, op)).length; }
+  mine(doc) { return this.own && OWN.includes(doc) ? doc + '-' + this.own : doc; } // the note that this person has for it
+  knows(kind) { return !!this.s.kinds?.includes(this.mine(kind)); }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
+
+  portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 1; } // for someone with a plan of their own
 
   view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, macros }
     if (this.shown) return this.shown;
     const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', macros: '' };
+    const shown = (kind) => (this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
+    if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {
       if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
-      else v[f.kind] = f.text;
+      else if (shown(f.kind)) v[shown(f.kind)] = f.text;
     }
     for (const op of this.s.ops) {
       if (op.do === 'new') { v.recipes.set(V.norm(op.name), { name: op.name, text: op.text }); continue; }
-      const r = op.doc.startsWith('recipe/') ? v.recipes.get(op.doc.slice(7)) : null;
-      const out = apply(op, r ? r.text : v[op.doc] ?? '');
+      const r = op.doc.startsWith('recipe/') ? v.recipes.get(op.doc.slice(7)) : null, doc = r ? op.doc : shown(op.doc);
+      if (!r && !(doc in v)) continue;
+      const out = apply(op, r ? r.text : v[doc]);
       if (out.text === undefined) continue;
-      if (r) r.text = out.text; else if (op.doc in v) v[op.doc] = out.text;
+      if (r) r.text = out.text; else v[doc] = out.text;
     }
     return (this.shown = v);
   }
 
   add(...ops) {
+    if (!this.mayChange()) return;
     ops = ops.map((op) => (op.doc === 'plan' && isDate(op.day) ? { ...op, doc: 'weeks' } : op)); // a day of another week
+    if (this.own) ops = ops.flatMap((op) => { // what a recipe says about being cooked and its portions is about the shared plan
+      if (op.do !== 'prop' || !op.doc.startsWith('recipe/') || !['last made', 'scale'].includes(op.key)) return [{ ...op, doc: this.mine(op.doc) }];
+      return op.key === 'scale' ? [{ ...op, doc: this.mine('weeks'), key: PORTIONS + op.doc.slice(7) }] : [];
+    });
+    if (!ops.length) return;
     this.change((s) => s.ops.push(...ops.map((op) => ({ id: newId(), ...op }))));
     if (this.connected) this.sync({ pull: false }).catch(() => {});
   }
@@ -157,8 +178,8 @@ export class Store {
 
       const ops = this.s.ops.filter((o) => o.doc === first.doc && o.do !== 'new'), file = this.file(first.doc);
       const drop = (then) => this.change((s) => { s.ops = s.ops.filter((o) => !ops.some((d) => d.id === o.id)); then?.(s); });
-      if (!file && STARTS[first.doc]) {
-        const kind = first.doc, r = await this.ask('create', { kind, text: STARTS[kind] });
+      if (!file && startOf(first.doc)) {
+        const kind = first.doc, r = await this.ask('create', { kind, text: startOf(kind) });
         this.change((s) => { s.files[r.id] = { id: r.id, name: r.name, kind, ver: r.ver, text: r.text }; });
         continue;
       }

@@ -68,7 +68,7 @@ export function example(recipes, today) {
 
 const SECTIONS = [['', 'Overview'], ['time', 'Over time'], ['dishes', 'Dishes'], ['book', 'Recipe book']];
 
-export function analytics({ journal, check, esc, keep, store, recipes, recipe, recipeDoc, node, link, pages, acts, forms, sheet, toast, refresh, $ }) {
+export function analytics({ person, journal, check, esc, keep, store, recipes, recipe, recipeDoc, node, link, pages, acts, forms, sheet, toast, refresh, $ }) {
   const today = () => dayOf(new Date()), thisYear = () => today().slice(0, 4);
   let range = null, saved = {}, made = null, sort = 'most', more = false; // made: the example dates while they are shown
   const own = () => { const text = store.view().history; if (saved.text !== text) saved = { text, rows: readCooks(text) }; return saved.rows; };
@@ -245,6 +245,7 @@ export function analytics({ journal, check, esc, keep, store, recipes, recipe, r
 
   return {
     line(r) { // for the recipe's own page
+      if (person.guest() && !datesOf(r.name).length) return '';
       const all = datesOf(r.name), y = thisYear(), mine = all.filter((x) => x.day.startsWith(y));
       return `${all.length ? `${count(mine.length, 'time')} in ${y}${mine.length ? ` (${mine.slice(-4).map((x) => short(x.day)).join(', ')}${mine.length > 4 ? ' and before' : ''})` : ''} ` : ''}<button class="link" style="padding:0" data-act="dates" data-name="${esc(r.name)}">${all.length ? 'All dates' : 'Add a past date'}</button>`;
     },

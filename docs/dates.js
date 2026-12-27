@@ -156,7 +156,7 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
   // Puts the week of today in the Dinner Plan, once a week has ended. The dates are written first, so that no other device does it again.
   // Without a start date the days are a guess that moves along with today, so that is written down too
   function begin() {
-    if (!store.connected || !store.s.synced || !store.s.kinds?.includes('weeks') || !known() || $('#sheet').open) return;
+    if (!store.connected || !store.s.synced || !store.knows('weeks') || !known() || $('#sheet').open) return;
     const from = weeks().start, next = roll({ plan: plan0(), weeks: weeks(), cooked: cooked() });
     if (!next) { if (from !== days(0)[0].date) store.add({ doc: 'weeks', do: 'start', from, date: days(0)[0].date }); return; }
     store.add(...next.old.map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, to: d.name, link: !!recipe(d.name), said: d.said })), { doc: 'weeks', do: 'start', from, date: next.start },
@@ -168,7 +168,7 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
   // ---------- the calendar, which the script fills in (backend/Calendar.gs) ----------
 
   function settings() {
-    if (!store.s.kinds?.includes('weeks')) return '';
+    if (!store.knows('weeks')) return '';
     const text = store.view().weeks, get = (k, d) => getProp(text, k) || d, on = (k) => (norm(get(k, 'on')) === 'off' ? '' : ' checked');
     return `<section><h3>Google Calendar</h3><p class="muted">Dinners go in a calendar of their own, called Dinners, within ten minutes of a change.</p><form data-form="calendar">
       <label class="check"><input type="checkbox" name="calendar"${on('calendar')}><span>Put dinners in the calendar</span></label>

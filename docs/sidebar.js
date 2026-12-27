@@ -1,8 +1,8 @@
 // The sidebar: favourites, the recipes in groups, and the ideas. Docked on a wide screen, a drawer on a narrow one.
-import { FAVOURITE, SEASONS, TYPES, norm, ownTags } from './vault.js';
+import { SEASONS, TYPES, norm, ownTags } from './vault.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-export const isFavourite = (r) => r.tags.some((t) => norm(t) === FAVOURITE);
+export const isFavourite = (r) => !!r.liked; // by whoever uses this device, see recipes() in app.js
 
 const DAY = 86400000;
 const TIMES = [['30', '30 min or less'], ['60', '30 min to 1 hour'], ['more', 'Over 1 hour'], ['', 'No time given']];
@@ -41,7 +41,7 @@ export const groupLink = (id) => '#/recipes/' + encodeURIComponent(id);
 
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
-export function sidebar({ $, esc, keep, recipes, recipe, node, link, acts, shared, ideas, refresh }) {
+export function sidebar({ $, esc, keep, person, recipes, recipe, node, link, acts, shared, ideas, refresh }) {
   const dock = matchMedia('(min-width: 1150px)');
   const side = $('#side'), drawer = $('#drawer');
   let opened = new Set(keep.get('folds', ['favourites', 'ideas'])), by = keep.get('by', 'type');
@@ -59,7 +59,7 @@ export function sidebar({ $, esc, keep, recipes, recipe, node, link, acts, share
     const all = recipes(), list = ideas(), was = [all, list, by, opened, location.hash];
     if (was.every((x, i) => x === drawn.was[i])) return drawn.html;
     const favourites = all.filter(isFavourite), groups = groupsBy(all, by);
-    drawn = { was, html: `<section>${fold('favourites', 'Favourites', favourites.length, () => (favourites.length ? files(favourites) : '<p class="muted">Star a recipe and it shows up here.</p>'), groupLink('favourites'))}</section>
+    drawn = { was, html: `${person.guest() ? '' : `<section>${fold('favourites', 'Favourites', favourites.length, () => (favourites.length ? files(favourites) : '<p class="muted">Star a recipe and it shows up here.</p>'), groupLink('favourites'))}</section>`}
       <section><div class="by"><h2>Recipes</h2><label><span>by</span><select class="field" data-by aria-label="Group recipes by">${Object.entries(WAYS).map(([k, [label]]) => `<option value="${k}"${k === by ? ' selected' : ''}>${label.toLowerCase()}</option>`).join('')}</select></label></div>
       ${groups.map((g) => fold(g.id, g.label, g.list.length, () => files(g.list), groupLink(g.id))).join('') || '<p class="muted">Tags you add to a recipe show up here.</p>'}</section>
       <section>${fold('ideas', 'Ideas to try', list.length, () => `${list.length ? `<ul>${list.map((i, n) => `<li><button data-act="idea" data-n="${n}">${node(null, 'empty')}<span>${esc(i.name)}</span></button></li>`).join('')}</ul>` : ''}<button class="link" data-act="idea-new">Add idea</button>`)}</section>` };

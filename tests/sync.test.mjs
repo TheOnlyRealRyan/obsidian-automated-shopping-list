@@ -50,7 +50,8 @@ export function world({ old = false } = {}) {
   });
   const code = fs.readFileSync(new URL('../backend/Code.gs', import.meta.url), 'utf8')
     .replace("RECIPES: ''", "RECIPES: 'R'").replace("LISTS: ''", "LISTS: 'L'").replace("IMAGES: ''", "IMAGES: 'I'")
-    .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`);
+    .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`)
+    .replace("GUEST_PASSWORD: ''", `GUEST_PASSWORD: 'salt:${sha('saltlook-only')}'`);
   if (old) assert.ok(code.includes(", history: 'Cooking History.md'") && code.includes(', kinds: Object.keys(LISTS_USED)'));
   const drop = (c) => c.replace(", history: 'Cooking History.md'", '').replace(', kinds: Object.keys(LISTS_USED)', ''); // the script from before the history
   const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);

@@ -534,7 +534,7 @@ body:has(.save) #toasts { bottom: 84px; }
 /* Swipe to match */
 main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must not make the page wider: phones then zoom out and lose the menu */
 .swiping.pad { max-width: 560px; } .swiping .apart { margin-left: 12px; } [data-part=match-deck] { position: relative; } .swiping .intro { display: grid; gap: 6px; margin: 6px 0 16px; } .swiping .intro .link { padding: 0; } .swiping section { margin-top: 28px; }
-.who-are > * + * { margin-top: 10px; } .who-are .problem { grid-column: 1 / -1; } .who-are [aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
+.who-are [aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
 .swipes { display: grid; } .swipes > * { grid-area: 1 / 1; }
 .swipe-card { position: relative; display: flex; flex-direction: column; height: clamp(320px, 100svh - 410px, 430px); min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--page); box-shadow: 0 4px 18px rgb(0 0 0 / .08); }
 .swipe-card[data-swipe] { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
@@ -576,3 +576,9 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
   .cheer svg { animation: cheer .75s both; } @keyframes cheer { 0% { transform: scale(.3); opacity: 0; } 30% { transform: scale(1.15); opacity: 1; } 45%, 70% { transform: none; opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
   .matched.new .pic, .matched.new h3 { animation: matched .6s cubic-bezier(.2, 1.8, .4, 1) both; } .matched.new h3 { animation-delay: .12s; } @keyframes matched { from { transform: scale(.7); opacity: 0; } }
 }
+#tabs .icon.me { margin: 0 -4px 6px 0; } #tabs .icon.me[aria-expanded=true] { background: var(--raise); }
+#me { position: fixed; inset: 0 auto auto auto; margin: 0; padding: 6px; min-width: 200px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--text); box-shadow: 0 10px 34px rgb(0 0 0 / .22); }
+#me p { display: grid; padding: 6px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); } #me small { font-size: .8125rem; color: var(--muted); }
+#me button, #me a { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
+@media (hover: hover) { #me :is(button, a):hover { background: var(--raise); } }
+@media (max-width: 860px) { #tabs .icon.me { margin: 0; } }

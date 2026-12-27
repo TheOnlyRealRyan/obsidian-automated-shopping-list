@@ -1,0 +1,90 @@
+// Who uses this device. Ryan, Micaela and Abby sign in with the same password, so a name says who someone is and does not prove it.
+// Guest has a password of its own, and gets a key that the script lets read and not write.
+import { norm } from './vault.js';
+import { MATCHERS, MEMBERS, PLANNERS } from './people.js';
+import { groupLink } from './sidebar.js';
+
+export const GUEST = 'Guest';
+export const USERS = [...MEMBERS, GUEST];
+
+// What changes something in Drive. A guest does not see these, and they do nothing if one is reached anyway
+const EDITS = ['text', 'clear', 'cooked', 'scale', 'planit', 'planon', 'reset', 'reset-ask', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
+  'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
+  'was-it', 'was-cooked', 'was-skipped', 'was-moved', 'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'extra-off',
+  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'move', 'move-to', 'tags', 'tag', 'favourite', 'clear-plan'];
+const FORMS = ['date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password'];
+const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view
+
+const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
+
+export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door }) {
+  const user = () => USERS.find((u) => norm(u) === norm(keep.get('person', ''))) ?? '';
+  const guest = () => user() === GUEST;
+  const me = () => (guest() ? '' : user()); // '' for a guest, who has no swipes, scores or favourites
+  const swipes = () => MATCHERS.includes(user());
+  const refuse = () => toast('Guests can look around, but not change anything.');
+
+  const options = (chosen = user()) => `<option value="">Choose your name</option>${USERS.map((u) => `<option${u === chosen ? ' selected' : ''}>${u}</option>`).join('')}`;
+  const button = () => `<button class="icon me" data-act="me" aria-haspopup="menu" aria-expanded="false" title="${esc(user())}" aria-label="Profile: ${esc(user())}">${ICON}</button>`;
+
+  // Everything on the page belongs to one person, so another one starts with a fresh page
+  function become(who) {
+    keep.set('person', who);
+    const { fav, ...rest } = keep.get('find', {}); keep.set('find', rest);
+    if (who === GUEST || /favourites$/.test(location.hash)) history.replaceState(null, '', '#/plan');
+    location.reload();
+  }
+  async function choose(who) { // for a device that is signed in
+    if (who === user()) return $('#sheet').open && $('#sheet').close();
+    if (guest()) { if ($('#sheet').open) $('#sheet').close(); return door('', who); } // the guest key is all this device has, so it takes the password
+    if (who !== GUEST) return become(who);
+    if (store.waiting) await store.sync().catch(() => {});
+    if (store.waiting) return toast('Some changes on this device are not saved yet. Connect to the internet first, then switch to Guest.', null, 7000);
+    try { const { key } = await store.ask('guest'); store.change((s) => { s.key = key; }); become(GUEST); } catch (e) { toast(e.message, null, 7000); }
+  }
+
+  const pick = () => sheet(`<div class="shut"><h2>Switch profile</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><div class="row who-are">${USERS.map((u) => `<button class="btn" data-act="profile" data-who="${u}" aria-pressed="${u === user()}">${u}</button>`).join('')}</div>
+    <p class="muted">${guest() ? 'Leaving Guest asks for the password.' : 'A guest can look at everything and change nothing. Going back from Guest asks for the password.'}</p>
+    ${!swipes() ? '' : '<div><p class="muted">Clearing all swipes also clears the matches, and starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>'}</div>`);
+  const settings = () => `<section><h3>Profile</h3><p>This device is used by ${esc(user())}.</p><button class="btn" data-act="people">Switch profile</button></section>`;
+
+  acts.people = () => { shut(); pick(); };
+  acts.profile = (b) => choose(b.dataset.who);
+
+  // ---------- the menu under the icon ----------
+
+  const menu = document.createElement('div');
+  menu.id = 'me'; menu.popover = 'auto';
+  document.body.append(menu);
+  const shut = () => { if (menu.matches(':popover-open')) menu.hidePopover(); };
+  let shutAt = -1000;
+  menu.addEventListener('toggle', (e) => { const open = e.newState === 'open'; if (!open) shutAt = performance.now(); $('[data-act=me]')?.setAttribute('aria-expanded', open); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('a')) shut(); });
+  acts.me = (b) => {
+    if (performance.now() - shutAt < 300) return; // the press on the icon has just closed it
+    const at = b.getBoundingClientRect();
+    menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a>`}`;
+    menu.style.top = at.bottom + 4 + 'px'; menu.style.right = Math.max(8, document.documentElement.clientWidth - at.right) + 'px';
+    menu.showPopover(); $('button', menu).focus({ preventScroll: true });
+  };
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const all = [...menu.querySelectorAll('button, a')]; all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
+  });
+
+  // ---------- guests ----------
+
+  function guard() { // once every part of the site has added its actions
+    for (const k of EDITS) { const run = acts[k]; acts[k] = (b, ...rest) => { if (!guest()) return run(b, ...rest); if (b?.type === 'checkbox') b.checked = !b.checked; refuse(); }; }
+    for (const k of FORMS) { const run = forms[k]; if (run) forms[k] = (...a) => (guest() ? refuse() : run(...a)); }
+    const hide = [...EDITS.filter((k) => !LOCKED.includes(k)).map((k) => `[data-act="${k}"]`), ...FORMS.filter((k) => !['have', 'extra'].includes(k)).map((k) => `[data-form="${k}"]`), '[data-form="extra"] [name]', '[data-form="extra"] .btn', 'a[href^="#/new"]', 'a[href^="#/edit"]', 'a[href="#/recipes/favourites"]', '[data-k="fav"]', '[data-act="tool"][data-v="none"]', '[data-act="dates"]:not([data-name])', '.fill'];
+    const style = document.createElement('style'); style.textContent = `body.guest :is(${hide.join(', ')}) { display: none !important; } body.unmatched a[href="#/match"] { display: none; }`; document.head.append(style);
+    document.body.classList.toggle('guest', guest()); document.body.classList.toggle('unmatched', !swipes());
+  }
+  const edits = (act) => EDITS.includes(act);
+  store.own = PLANNERS[user()] ?? '';
+  store.mayChange = () => !guest() || (refuse(), false);
+
+  return { user, guest, me, swipes, options, button, choose, settings, guard, edits };
+}
