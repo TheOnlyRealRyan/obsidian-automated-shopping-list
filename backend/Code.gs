@@ -220,7 +220,7 @@ function images_(q) {
   } while (page);
   names.forEach(name => {
     const f = found.find(x => x.name === name) || found.find(x => x.name.toLowerCase() === name.toLowerCase()); // Drive does not mind capitals
-    if (f && f.thumbnailLink) ask.push({ name, url: f.thumbnailLink.replace(/=s\d+$/, size + '-rj'), plain: f.thumbnailLink.replace(/=s\d+$/, size) }); // -rj: as a JPEG, because a photo scaled as PNG is up to ten times larger
+    if (f && f.thumbnailLink) ask.push({ name, url: f.thumbnailLink.replace(/=s\d+$/, size + (q.small ? '-rj-l70' : '-rj-l80')), plain: f.thumbnailLink.replace(/=s\d+$/, size) }); // -rj: as a JPEG, because a photo scaled as PNG is up to ten times larger. -l: its quality, which without it is far higher than a screen shows
     else if (f && Number(f.size) < 3e6) ask.push({ name, url: API + '/' + f.id + '?alt=media', type: f.mimeType }); // a new photo, which Drive has not scaled down yet
     else images[name] = { missing: true };
   });

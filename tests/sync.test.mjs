@@ -20,7 +20,7 @@ export function world({ old = false } = {}) {
   const answer = (code, body, type = 'application/json') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)), getBlob: () => ({ getContentType: () => type, getBytes: () => Buffer.from(body) }) });
   const fetch = (url, o = {}) => {
     const u = new URL(url), id = u.pathname.split('/files/')[1];
-    if (u.pathname.startsWith('/broken') || /^\/pngonly.*-rj$/.test(u.pathname)) return answer(500, {});
+    if (u.pathname.startsWith('/broken') || /^\/pngonly.*-rj-l\d+$/.test(u.pathname)) return answer(500, {});
     if (u.hostname === 'lh3.example') return answer(200, 'jpeg ' + url, 'image/jpeg');
     if (web[url]) { assert.equal(o.headers.Authorization, undefined); return web[url]; }
     assert.equal(o.headers.Authorization, 'Bearer token');
@@ -185,20 +185,20 @@ test('a recipe removed in Obsidian drops its waiting edit with a message', async
 
 test('pictures', async () => {
   const w = world(), s = await w.browser();
-  assert.match(Buffer.from((await s.ask('image', { name: 'a.png' })).data, 'base64').toString(), /=s1200-rj$/);
+  assert.match(Buffer.from((await s.ask('image', { name: 'a.png' })).data, 'base64').toString(), /=s1200-rj-l80$/);
   assert.equal((await s.ask('image', { name: 'b.png' })).missing, true);
   await assert.rejects(s.ask('image', { name: 'broken.png' }), /did not send/);
   await s.ask('photo', { name: "Mom's pie", data: '/9j/4AA=' });
   const { images } = await s.ask('images', { names: ['a.png', "Mom's pie.jpg", 'b.png', 'broken.png'] });
   assert.deepEqual(Object.keys(images).sort(), ["Mom's pie.jpg", 'a.png', 'b.png']); // the one that failed is left out
-  assert.match(Buffer.from(images['a.png'].data, 'base64').toString(), /=s1200-rj$/);
+  assert.match(Buffer.from(images['a.png'].data, 'base64').toString(), /=s1200-rj-l80$/);
   assert.match(Buffer.from((await s.ask('image', { name: 'png.png' })).data, 'base64').toString(), /=s1200$/); // Drive would not make a JPEG of it
   assert.equal(images["Mom's pie.jpg"].type, 'image/jpeg');
   assert.equal(images['b.png'].missing, true);
   const many = await s.ask('images', { small: true, names: ["Mom's pie.jpg", ...Array.from({ length: 30 }, (_, i) => i + '.png')] }); // too many for the address of one search
   assert.equal(many.images["Mom's pie.jpg"].type, 'image/jpeg');
   assert.equal(Object.values(many.images).filter((x) => x.missing).length, 30);
-  assert.match(Buffer.from((await s.ask('images', { small: true, names: ['a.png'] })).images['a.png'].data, 'base64').toString(), /=s480-rj$/);
+  assert.match(Buffer.from((await s.ask('images', { small: true, names: ['a.png'] })).images['a.png'].data, 'base64').toString(), /=s480-rj-l70$/);
 });
 
 test('a photo: saved under a free name, linked in the note, and shown before Drive has scaled it', async () => {
