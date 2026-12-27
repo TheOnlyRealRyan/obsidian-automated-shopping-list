@@ -55,7 +55,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
     return `<svg class="spin" viewBox="-108 -108 216 216" aria-hidden="true" style="transform:rotate(${g.angle}deg)">${g.list.map((r, i) => {
       const mid = (i + 0.5) * size, fill = `fill:color-mix(in srgb, var(--${r.types[0] ?? 'none'}) 34%, var(--page))`;
       const shape = n === 1 ? `<circle r="100" style="${fill}"/>` : `<path d="M0 0L${point(i * size, 100)}A100 100 0 ${size > 180 ? 1 : 0} 1 ${point((i + 1) * size, 100)}Z" style="${fill}"/>`;
-      return `<g class="slice" data-peek="${esc(r.name)}">${shape}<text transform="rotate(${mid - 90})" x="95" text-anchor="end" dominant-baseline="central">${esc(short(r.name))}</text></g>`;
+      return `<g class="slice" data-peek="${esc(r.name)}" data-go>${shape}<text transform="rotate(${mid - 90})" x="95" text-anchor="end" dominant-baseline="central">${esc(short(r.name))}</text></g>`;
     }).join('')}${Array.from({ length: pegs(n) }, (_, i) => `<circle class="peg" r="1.7" transform="translate(${point(i * 360 / pegs(n), 97)})"/>`).join('')}<circle r="9" class="hub"/></svg><svg class="flap" viewBox="-12 -2 24 24" aria-hidden="true"><path class="pointer" d="M-8 0H8L0 18Z"/></svg>`;
   }
 
