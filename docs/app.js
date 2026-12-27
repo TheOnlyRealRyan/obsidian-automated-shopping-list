@@ -330,12 +330,11 @@ function recipeHtml(name) {
     ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
 }
 
-const pictures = photoStore({ store }), picture = pictures.get; // a promise of a photo's address
+const pictures = photoStore({ store }), picture = pictures.card; // a promise of the address of a photo for a card
 async function showImages() {
   for (const img of document.querySelectorAll('img[data-image]')) {
-    const src = await picture(img.dataset.image);
+    const src = await pictures.draw(img.dataset.image, (to) => { if (img.isConnected) { img.src = to; img.hidden = false; } });
     if (!img.isConnected) continue;
-    if (src) { img.src = src; img.hidden = false; }
     const box = img.closest('.photo'); if (box) box.hidden = !src; // its space is kept while the photo loads
   }
 }
@@ -752,7 +751,7 @@ const person = profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, do
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 const missed = missing({ ...app, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, picture, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 const price = costs(app), food = macros(app);
 const factsHtml = facts({ ...app, when, missed, price, food });
 const fromLink = importing(app), photo = photos({ ...app, pictures });

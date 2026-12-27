@@ -1,109 +1,131 @@
 // The recipes' photos, kept in the browser so that they show at once and without a signal. After a sync the ones it does not
-// have yet are fetched from Drive in the background, first the ones named in `first`: the cards that Swipe to match opens with.
-// Every request to the script takes over a second before it does anything, so it is asked for ten photos at a time.
-const PLACE = 'dinners-photos', WEEK = 7 * 864e5, AT_ONCE = 7, TOGETHER = 10;
-// Google allows 30 requests at once for all devices together
+// have yet are fetched from Drive in the background: first a small copy of every photo, which takes a few seconds and is
+// enough for the cards, and then the sharp ones, starting with those in `first`: the cards that Swipe to match opens with.
+// Every request to the script takes over a second before it does anything, so it is asked for many photos at a time.
+const WEEK = 7 * 864e5, SMALL = 16, SHARP = 10, AT_ONCE = 3; // photos in one request, and requests for sharp ones at once
 const key = (name) => './photo/' + encodeURIComponent(name);
 
-export function photoStore({ store, disk = globalThis.caches, now = Date.now }) {
-  const held = new Map(); // name -> a promise of its address, for this visit
-  const failed = new Set(); // not asked for again until the next visit
-  const coming = new Map(); // name -> a promise of its address, while the background fetches it
-  let kept = null, known = new Map(), queue = [], busy = 0, turn = 0, together = true; // kept: name -> when it was fetched. turn goes up at signing out
-  const open = () => disk?.open(PLACE);
-
+// One place in the browser with photos: name -> address
+function shelf(place, disk, now) {
+  let kept = null, known = new Map(), turn = 0; // known: name -> when it was fetched. turn goes up at signing out
+  const open = () => disk?.open(place);
   const list = () => (kept ??= (async () => {
     const all = new Map(), box = await open();
     for (const q of (await box?.keys()) ?? []) all.set(decodeURIComponent(q.url.split('/photo/')[1]), Number((await box.match(q)).headers.get('x-at')));
     return (known = all);
   })().catch(() => new Map())); // no room or a private window: photos then last for this visit
+  return {
+    list, has: (name) => known.has(name),
+    read: async (name) => ((await list()).has(name) ? open().then((box) => box.match(key(name))).then((r) => r?.text()).catch(() => '') : ''),
+    async save(name, data) {
+      const mine = turn, all = await list(), at = now();
+      try {
+        const box = await open();
+        if (!box || mine !== turn) return;
+        await box.put(key(name), new Response(data, { headers: { 'x-at': String(at) } }));
+        if (mine === turn) all.set(name, at); else await disk.delete(place);
+      } catch { /* full */ }
+    },
+    async only(names) { // takes the rest out
+      const all = await list();
+      for (const name of [...all.keys()]) if (!names.has(name)) { all.delete(name); open().then((box) => box.delete(key(name))).catch(() => {}); }
+    },
+    clear() { turn++; kept = null; known = new Map(); return Promise.resolve(disk?.delete(place)).catch(() => {}); },
+  };
+}
 
-  async function save(name, data) {
-    const mine = turn, all = await list(), at = now();
-    try {
-      const box = await open();
-      if (!box || mine !== turn) return;
-      await box.put(key(name), new Response(data, { headers: { 'x-at': String(at) } }));
-      if (mine === turn) all.set(name, at); else await disk.delete(PLACE);
-    } catch { /* full */ }
-  }
+export function photoStore({ store, disk = globalThis.caches, now = Date.now }) {
+  const sharp = shelf('dinners-photos', disk, now), little = shelf('dinners-previews', disk, now);
+  const held = new Map(), heldSmall = new Map(); // name -> a promise of its address, for this visit
+  const coming = new Map(), comingSmall = new Map(); // the same, while the background fetches it
+  const failed = new Set(), failedSmall = new Set(); // not asked for again until the next visit
+  let queue = [], busy = 0, turn = 0;
 
   const address = (r) => (r?.data ? `data:${r.type};base64,${r.data}` : '');
-  async function fetched(name) {
-    const mine = turn, data = address(await store.ask('image', { name }));
-    if (data && mine === turn) await save(name, data);
-    return data;
+
+  // Several photos in one request. on: where they are noted while they are on their way. Map(name -> address, '' when there is none)
+  async function fetched(names, on, place, small) {
+    const mine = turn, it = store.ask('images', small ? { names, small } : { names }).then((r) => new Map(names.map((n) => [n, address(r.images?.[n])])));
+    for (const n of names) { const one = it.then((got) => got.get(n)); one.catch(() => {}); on.set(n, one); }
+    try {
+      const got = await it;
+      if (mine === turn) await Promise.all([...got].map(([n, data]) => data && place.save(n, data)));
+      return got;
+    } finally { if (mine === turn) names.forEach((n) => on.delete(n)); }
   }
 
-  // Several photos in one request: Map(name -> address, '' when there is none). null: the script is from before `images`
-  async function fetchedAll(names) {
-    const mine = turn;
-    let r;
-    try { r = await store.ask('images', { names }); } catch (e) { if (e.message !== 'unknown request') throw e; together = false; return null; }
-    const got = new Map(names.map((n) => [n, address(r.images?.[n])]));
-    if (mine === turn) await Promise.all([...got].map(([n, data]) => data && save(n, data)));
-    return got;
-  }
-
-  function get(name) { // '' when there is none, or no way to get it now
-    if (held.has(name)) return held.get(name);
-    const it = (async () => {
-      if ((await list()).has(name)) {
-        const text = await open().then((box) => box.match(key(name))).then((r) => r?.text()).catch(() => '');
-        if (text) return text;
-      }
-      if (store.s.images?.[name]) return store.s.images[name]; // where the last six were kept before
-      const data = await coming.get(name)?.catch(() => ''); // the background has it on its way
-      if (data) return data;
-      if (store.connected) return fetched(name);
-      held.delete(name);
-      return '';
-    })().catch(() => { if (held.get(name) === it) held.delete(name); return ''; });
-    held.set(name, it);
+  const once = (map, name, find) => { // one search for each name. A search that found nothing may be done again
+    if (map.has(name)) return map.get(name);
+    const it = find().catch(() => '').then((data) => { if (!data && map.get(name) === it) map.delete(name); return data; });
+    map.set(name, it);
     return it;
+  };
+
+  const get = (name) => once(held, name, async () => { // the sharp one. '' when there is none, or no way to get it now
+    const data = (await sharp.read(name)) || store.s.images?.[name] || await coming.get(name)?.catch(() => ''); // images: where the last six were kept before
+    if (data || !store.connected || failed.has(name)) return data || '';
+    const mine = turn, one = address(await store.ask('image', { name }));
+    if (mine !== turn) return '';
+    if (one) await sharp.save(name, one); else failed.add(name);
+    return one;
+  });
+
+  const small = (name) => once(heldSmall, name, async () => (await little.read(name)) || (await comingSmall.get(name)?.catch(() => '')) || get(name));
+  const card = async (name) => { await sharp.list(); return sharp.has(name) ? get(name) : small(name); }; // for a small picture: whichever is here first
+
+  async function draw(name, show) { // the small one until the sharp one is here
+    await sharp.list();
+    const first = sharp.has(name) ? '' : await small(name);
+    if (first) await show(first);
+    const data = await get(name);
+    if (data && data !== first) await show(data);
+    return data || first;
   }
 
-  function put(name, data) { held.set(name, Promise.resolve(data)); save(name, data); }
+  function put(name, data) { for (const [map, place] of [[held, sharp], [heldSmall, little]]) { map.set(name, Promise.resolve(data)); place.save(name, data); } }
 
   async function next() {
     if (busy >= AT_ONCE || !queue.length) return;
-    const names = queue.splice(0, together ? TOGETHER : 1), mine = turn;
+    const mine = turn, names = queue.splice(0, SHARP);
     busy++;
     try {
-      const all = await list(), wait = names.filter((n) => held.has(n) && !all.has(n)), ask = names.filter((n) => !wait.includes(n));
-      await Promise.all(wait.map((n) => held.get(n))); // a card is already waiting for these
-      if (ask.length) {
-        const it = together ? fetchedAll(ask) : fetched(ask[0]).then((data) => new Map([[ask[0], data]]));
-        for (const n of ask) { const one = it.then((got) => got?.get(n) ?? ''); one.catch(() => {}); coming.set(n, one); }
-        const got = await it.finally(() => ask.forEach((n) => coming.delete(n)));
-        if (mine === turn) {
-          if (!got) { queue.unshift(...ask); for (let i = 1; i < AT_ONCE; i++) next(); }
-          else for (const [n, data] of got) { if (!data) failed.add(n); else if (held.has(n)) held.set(n, Promise.resolve(data)); }
-        }
-      }
-    } catch (e) { if (e.offline || e.signedOut) queue = []; else names.forEach((n) => failed.add(n)); }
+      const got = await fetched(names, coming, sharp);
+      if (mine === turn) for (const [n, data] of got) { if (!data) failed.add(n); else if (held.has(n)) held.set(n, Promise.resolve(data)); }
+    } catch (e) { if (mine === turn) { if (e.offline || e.signedOut) queue = []; else names.forEach((n) => failed.add(n)); } }
     busy--;
     next();
   }
 
+  async function previews(names) { // all at once, because together they are no larger than a few sharp ones
+    const all = await little.list(), mine = turn;
+    const ask = names.filter((n) => !failedSmall.has(n) && !comingSmall.has(n) && !(all.get(n) > now() - WEEK)), parts = [];
+    for (let i = 0; i < ask.length; i += SMALL) parts.push(ask.slice(i, i + SMALL));
+    await Promise.all(parts.map((part) => fetched(part, comingSmall, little, true).then((got) => {
+      if (mine === turn) for (const [n, data] of got) { if (!data) failedSmall.add(n); else if (heldSmall.has(n)) heldSmall.set(n, Promise.resolve(data)); }
+    }, (e) => { if (mine === turn && !e.offline && !e.signedOut) part.forEach((n) => failedSmall.add(n)); })));
+  }
+
   // names: every photo the recipes have. The rest is taken out, and a week-old one is fetched again in case it was replaced
   async function warm(names, first = []) {
-    const mine = turn, all = await list(), wanted = new Set(names);
+    const mine = turn, all = await sharp.list(), wanted = new Set(names);
     if (mine !== turn || !store.connected) return;
     if (store.s.images) store.change((s) => { delete s.images; });
-    if (wanted.size) for (const name of [...all.keys()]) if (!wanted.has(name)) { all.delete(name); open().then((box) => box.delete(key(name))).catch(() => {}); }
+    if (wanted.size) { sharp.only(wanted); little.only(wanted); }
     for (const name of first) if (all.has(name)) get(name); // off the disk, ready to show
-    if (globalThis.navigator?.connection?.saveData) { first.forEach(get); return; }
-    const order = [...new Set([...first, ...names])].filter((n) => !failed.has(n));
-    queue = [...order.filter((n) => !all.has(n)), ...order.filter((n) => all.get(n) < now() - WEEK)];
+    const order = [...new Set([...first, ...names])], save = globalThis.navigator?.connection?.saveData;
+    await previews(save ? first : order);
+    if (mine !== turn || save) return;
+    const ask = order.filter((n) => !failed.has(n) && !coming.has(n));
+    queue = [...ask.filter((n) => !all.has(n) && !held.has(n)), ...ask.filter((n) => all.get(n) < now() - WEEK)];
     for (let i = 0; i < AT_ONCE; i++) next();
   }
 
   function clear() { // signing out leaves nothing behind
-    turn++; queue = []; held.clear(); coming.clear(); failed.clear(); kept = null; known = new Map();
-    return Promise.resolve(disk?.delete(PLACE)).catch(() => {});
+    turn++; queue = [];
+    for (const x of [held, heldSmall, coming, comingSmall, failed, failedSmall]) x.clear();
+    return Promise.all([sharp.clear(), little.clear()]);
   }
 
-  list(); // so that has() knows from the start
-  return { get, put, warm, clear, has: (name) => held.has(name) || known.has(name) }; // here already, or on its way
+  sharp.list(); little.list(); // so that has() knows from the start
+  return { get, card, draw, put, warm, clear, has: (name) => sharp.has(name) || little.has(name) }; // here already
 }

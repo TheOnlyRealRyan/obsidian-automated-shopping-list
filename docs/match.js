@@ -32,7 +32,7 @@ const AHEAD = 5; // cards in the pile, so that the next photos are there before 
 
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
-export function match({ $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, mainOf, picture }) {
+export function match({ $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, mainOf, draw }) {
   let saved = {}, deck = null, last = null, leaving = 0;
   const today = () => dayOf(new Date());
   const note = () => { const text = store.view().people; if (saved.text !== text) saved = { text, ...readPeople(text) }; return saved; };
@@ -78,8 +78,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
     const img = $('[data-photo]', card);
     if (!img?.hidden || img.busy) return;
     img.busy = true;
-    const src = await picture(img.dataset.photo);
-    if (src) { img.src = src; await img.decode().catch(() => {}); img.hidden = false; } // shown when it is ready to draw
+    await draw(img.dataset.photo, async (src) => { img.src = src; await img.decode().catch(() => {}); img.hidden = false; }); // shown when it is ready to draw
     img.busy = false;
   }
 
