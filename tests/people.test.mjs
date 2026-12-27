@@ -63,13 +63,13 @@ test('the deck leaves out what is voted on, planned or matched', () => {
   assert.ok(deck({ ...note, votes: [vote('Ryan', 'B', false, '2026-12-01')] }).includes('B'));
 });
 
-test('clearing swipes: one person’s or everyone’s, and matches stay', () => {
+test('clearing swipes: one person’s or everyone’s, and the matches go with them', () => {
   let text = P.PEOPLE;
   for (const who of ['Ryan', 'Sam']) text = P.setPerson(text, { who, on: true });
   for (const who of ['Ryan', 'Sam']) text = P.setVote(text, { who, name: 'Curry', yes: true, at });
   text = P.setMatch(text, { name: 'Curry', at });
   for (const who of ['Ryan', 'Sam']) text = P.setVote(text, { who, name: 'Soup', yes: false, at });
-  assert.deepEqual(P.readPeople(P.clearVotes(text, { who: 'Ryan' })).votes.map((v) => v.who), ['Sam']);
-  const none = P.readPeople(P.clearVotes(text, {}));
-  assert.deepEqual([none.votes.length, none.people.length, none.matches.length], [0, 2, 1]);
+  const one = P.readPeople(P.clearSwipes(text, { who: 'Ryan' })), none = P.readPeople(P.clearSwipes(text, {}));
+  assert.deepEqual([one.votes.map((v) => v.who), one.matches.length], [['Sam'], 0]);
+  assert.deepEqual([none.votes.length, none.people.length, none.matches.length], [0, 2, 0]);
 });

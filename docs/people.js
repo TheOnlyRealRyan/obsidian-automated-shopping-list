@@ -69,8 +69,8 @@ export function setVote(text, { who, name, yes, at }) {
   return edit(text, 'Votes', old, yes === null ? '' : `[[${name}]]: ${who} ${yes ? 'yes' : 'no'} ${at}`);
 }
 
-// One person's votes, or everyone's when nobody is named. Matches stay
-export const clearVotes = (text, { who }) => edit(text, 'Votes', (b) => VOTE.test(b) && (!who || norm(b.match(VOTE)[2]) === norm(who)));
+// One person's votes, or everyone's when nobody is named. Every match goes too, as it stood on a yes from each of them
+export const clearSwipes = (text, { who }) => edit(edit(text, 'Votes', (b) => VOTE.test(b) && (!who || norm(b.match(VOTE)[2]) === norm(who))), 'Matches', (b) => MATCH.test(b));
 
 export function agreed(text, today) { // the dinners that everyone said yes to, in the order they were settled
   const { people, votes } = readPeople(text), yes = new Map();

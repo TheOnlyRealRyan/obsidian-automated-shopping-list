@@ -48,7 +48,7 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   const nameForm = (label, button) => `<form data-form="person" class="add"><input class="field" name="who" maxlength="30" autocomplete="off" aria-label="${label}" placeholder="${label}" required><button class="btn main">${button}</button><p class="problem" role="alert"></p></form>`;
   const whoHtml = () => `<div class="who-are">${all().length ? `<p class="muted">Who uses this device?</p><div class="row">${all().map((p) => `<button class="btn" data-act="person" data-who="${esc(p)}" aria-pressed="${p === me()}">${esc(p)}</button>`).join('')}</div><p class="muted">Or add someone.</p>` : '<p class="muted">Start with your own name. The other person adds theirs on their phone, with the same password.</p>'}${nameForm('Name', 'Add')}</div>`;
   const settings = () => `<section><h3>People</h3>${me() ? `<p>This device is used by ${esc(me())}.</p>` : '<p class="muted">Nobody is chosen on this device yet.</p>'}<button class="btn" data-act="people">${me() ? 'Change person' : 'Choose person'}</button></section>`;
-  const pick = () => sheet(`${head('People')}<div class="in stack">${whoHtml()}${all().length ? `<div><p class="muted">Removing someone also removes their swipes.</p><div class="row">${all().map((p) => `<button class="btn" data-act="person-gone" data-who="${esc(p)}">Remove ${esc(p)}</button>`).join('')}</div></div><div><p class="muted">Clearing all swipes starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>` : ''}</div>`);
+  const pick = () => sheet(`${head('People')}<div class="in stack">${whoHtml()}${all().length ? `<div><p class="muted">Removing someone also removes their swipes.</p><div class="row">${all().map((p) => `<button class="btn" data-act="person-gone" data-who="${esc(p)}">Remove ${esc(p)}</button>`).join('')}</div></div><div><p class="muted">Clearing all swipes also clears the matches, and starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>` : ''}</div>`);
   const be = (who) => { keep.set('person', who); deck = last = null; if ($('#sheet').open) $('#sheet').close(); refresh(); };
 
   acts.people = pick;
@@ -172,13 +172,13 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   }
   acts.swipe = (b) => fly(!!b.dataset.yes);
   acts['swipe-undo'] = () => { const r = last; last = null; if (!r) return; put({ do: 'vote', who: me(), name: r.name, yes: null, at: today() }); deck = [r, ...(deck ?? []).filter((x) => x.name !== r.name)]; refresh(); };
-  const swipes = (who) => recent(note().votes, today()).filter((v) => !who || norm(v.who) === norm(who)).length;
-  async function clear(who) { // the swipes of one person, or of everyone
-    const n = swipes(who);
-    if (!n) return toast(who ? 'You have no swipes to clear.' : 'There are no swipes to clear.');
-    if (!await ask(who ? 'Clear your swipes?' : 'Clear all swipes?', `${n === 1 ? 'One swipe' : `${n} swipes`} by ${who ? 'you' : listed([...new Set(recent(note().votes, today()).map((v) => v.who))])} will be removed, and ${n === 1 ? 'that dinner comes' : 'those dinners come'} up again. Matches and the plan stay. This cannot be undone.`, who ? 'Clear my swipes' : 'Clear all swipes', 'Keep them')) return;
+  async function clear(who) { // the swipes of one person, or of everyone, and the matches made with them
+    const votes = recent(note().votes, today()).filter((v) => !who || norm(v.who) === norm(who)), n = votes.length, m = recent(note().matches, today()).length;
+    if (!n && !m) return toast(who ? 'You have no swipes to clear.' : 'There are no swipes to clear.');
+    const what = [n && `${n} ${n === 1 ? 'swipe' : 'swipes'} by ${who ? 'you' : listed([...new Set(votes.map((v) => v.who))])}`, m && (m === 1 ? '1 match' : `all ${m} matches`)].filter(Boolean).join(' and ');
+    if (!await ask(who ? 'Clear your swipes and the matches?' : 'Clear all swipes and matches?', `This removes ${what}, and those dinners can come up again. Dinners on the plan stay there. This cannot be undone.`, who ? 'Clear my swipes' : 'Clear all swipes', 'Keep them')) return;
     deck = last = null; put({ do: 'unvote', ...(who ? { who } : {}) });
-    toast(who ? 'Your swipes are cleared.' : 'All swipes are cleared.');
+    toast(who ? 'Your swipes and the matches are cleared.' : 'All swipes and matches are cleared.');
   }
   acts['swipe-again'] = () => clear(me());
   acts['swipe-clear-all'] = () => clear('');

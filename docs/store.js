@@ -34,7 +34,7 @@ function apply(op, text) {
   }
   if (op.do === 'person') return { text: P.setPerson(text, op) };
   if (op.do === 'vote') return { text: P.setVote(text, op) };
-  if (op.do === 'unvote') return { text: P.clearVotes(text, op) };
+  if (op.do === 'unvote') return { text: P.clearSwipes(text, op) };
   if (op.do === 'match') return { text: P.setMatch(text, op) };
   if (op.doc === 'shop' && shopOps[op.do]) return { text: shopOps[op.do](text, op) };
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
