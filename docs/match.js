@@ -152,8 +152,8 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   function fly(yes) { // the card leaves to the side it was swiped to, then the vote counts
     const el = $('[data-swipe]');
     if (!el || leaving) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return vote(yes);
-    leaving = true; el.classList.add('go'); el.dataset.to = yes ? 'yes' : 'no';
+    if (still()) return vote(yes);
+    leaving = true; el.pull?.stop(); el.classList.remove('held'); el.dataset.to = yes ? 'yes' : 'no';
     el.style.transform = `translateX(${(yes ? 1 : -1) * (innerWidth / 2 + el.offsetWidth)}px) rotate(${yes ? 14 : -14}deg)`;
     setTimeout(() => { leaving = false; if (route()[0] === 'match') vote(yes); }, 200);
   }
@@ -161,23 +161,43 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   acts['swipe-undo'] = () => { const r = last; last = null; if (!r) return; put({ do: 'vote', who: me(), name: r.name, yes: null, at: today() }); deck = [r, ...(deck ?? []).filter((x) => x.name !== r.name)]; refresh(); };
   acts['swipe-again'] = () => { deck = last = null; put({ do: 'unvote', who: me() }); };
 
+  // The card on a spring. Under the finger it has three places: the middle, Yes and Not now. It gives a little within each
+  // and jumps to the next one, so what letting go will do is always what the card shows
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function spring(el) {
+    let x = 0, speed = 0, to = 0, then = 0, frame = 0;
+    const show = () => { el.style.transform = `translateX(${x}px) rotate(${x / 24}deg)`; };
+    const step = (now) => {
+      for (let left = Math.min(now - then, 32) / 1000; left > 0; left -= .004) { speed += ((to - x) * 620 - speed * 27) * Math.min(left, .004); x += speed * Math.min(left, .004); }
+      then = now;
+      if (Math.abs(to - x) < .3 && Math.abs(speed) < 4) { x = to; speed = frame = 0; } else frame = requestAnimationFrame(step);
+      if (!frame && !x && from?.el !== el) { el.style.transform = ''; el.classList.remove('held'); } else show();
+    };
+    return {
+      pull(place) { to = place; if (still()) { x = to; show(); } else if (!frame) { then = performance.now(); frame = requestAnimationFrame(step); } },
+      stop() { cancelAnimationFrame(frame); frame = 0; },
+    };
+  }
+
   let from = null;
-  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-swipe]'); if (el && e.isPrimary && !e.button && !leaving) from = { el, id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, by: 0, on: false }; });
+  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-swipe]'); if (el && e.isPrimary && !e.button && !leaving) from = { el, id: e.pointerId, x: e.clientX, y: e.clientY, side: 0, on: false }; });
   document.addEventListener('pointermove', (e) => {
     if (e.pointerId !== from?.id) return;
-    const x = e.clientX - from.x;
-    if (!from.on) { if (Math.abs(x) < 8 || Math.abs(x) < Math.abs(e.clientY - from.y)) return; from.on = true; from.el.setPointerCapture(e.pointerId); from.el.classList.add('held'); }
-    from.by = x; from.el.dataset.to = x > 40 ? 'yes' : x < -40 ? 'no' : '';
-    from.el.style.transform = `translateX(${x}px) rotate(${x / 24}deg)`;
+    const { el } = from, x = e.clientX - from.x;
+    if (!from.on) { if (Math.abs(x) < 8 || Math.abs(x) < Math.abs(e.clientY - from.y)) return; from.on = true; el.setPointerCapture(e.pointerId); el.classList.add('held'); el.pull ??= spring(el); }
+    const out = Math.min(90, el.offsetWidth * .24), way = Math.sign(x), rest = Math.min(170, el.offsetWidth * .38);
+    const side = Math.abs(x) > (from.side === way ? out * .6 : out) ? way : 0; // the way back is longer, so that a shaky finger does not make it flicker
+    if (side !== from.side) { from.side = side; el.dataset.to = side > 0 ? 'yes' : side ? 'no' : ''; if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(side ? 12 : 6); }
+    el.pull.pull(side ? side * rest + (x - side * out) * .12 : x * .35);
   });
   const drop = (e) => {
     if (e.pointerId !== from?.id) return;
-    const { el, on, by, at } = from; from = null;
+    const { el, on, side } = from; from = null;
     if (!on) return;
-    el.classList.remove('held');
     el.addEventListener('click', (c) => { c.preventDefault(); c.stopPropagation(); }, { capture: true, once: true }); // letting go over the link does not open it
-    if (e.type === 'pointerup' && el.isConnected && (Math.abs(by) > 100 || (Math.abs(by) > 30 && Math.abs(by) / Math.max(1, e.timeStamp - at) > .5))) return fly(by > 0);
-    el.style.transform = ''; el.dataset.to = '';
+    if (e.type === 'pointerup' && side && el.isConnected) return fly(side > 0);
+    el.dataset.to = ''; el.pull.pull(0);
+    if (still()) { el.style.transform = ''; el.classList.remove('held'); }
   };
   document.addEventListener('pointerup', drop);
   document.addEventListener('pointercancel', drop);
