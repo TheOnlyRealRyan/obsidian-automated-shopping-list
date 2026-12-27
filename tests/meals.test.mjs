@@ -110,3 +110,12 @@ test('my dinner is a row of its own, beside the dinner of the plan', async () =>
   assert.deepEqual(readMeals(swapMeals(both, { date: '2026-12-28', date2: '2026-12-30' })).map((m) => [m.date, m.meal]), [['2026-12-28', 'my dinner'], ['2026-12-30', 'dinner']]);
   assert.deepEqual(scaled({ kcal: 600, protein: 30, carbs: null, fat: 27, own: false }, 1.5), { kcal: 900, protein: 45, carbs: null, fat: 41, own: false });
 });
+
+test('a dinner that Ryan sets to takeaways leaves out the soup that was cooked that day', async () => {
+  const { partsOf } = await import('../docs/meals.js');
+  const day = [{ name: 'Chicken Noodle Soup' }, { name: 'Takeaways' }], names = (name) => partsOf(name, day).map((d) => d.name);
+  assert.deepEqual(names('Takeaways'), ['Takeaways']);
+  assert.deepEqual(names('Chicken Noodle Soup and Takeaways'), ['Chicken Noodle Soup', 'Takeaways']);
+  assert.deepEqual(names('Pizza'), ['Takeaways']);
+  assert.deepEqual(partsOf('Pizza', [day[0]]), []);
+});

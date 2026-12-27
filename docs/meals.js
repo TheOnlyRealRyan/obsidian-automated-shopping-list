@@ -77,6 +77,10 @@ export function dinnersOn(date, { cooked, plan, weeks, isRecipe, today }) {
   return [...names.values()];
 }
 
+// Of the dinners recorded for a day, those that Ryan's own dinner names. With another name altogether it still stands for what was
+// bought, so a takeaway called "Pizza" keeps its place and cost, but a recipe that was not eaten does not count
+export const partsOf = (name, dinners) => { const same = dinners.filter((d) => norm(name).includes(norm(d.name))); return same.length ? same : dinners.filter((d) => isSold(d.name)); };
+
 const SUB = ['breakfast', 'lunch', 'dinner'];
 const labelOf = (meal) => (meal === MY_DINNER ? 'dinner' : meal);
 export const servingsOf = (e) => Number(e?.details.match(/^(\d+(?:\.\d+)?) servings?$/)?.[1] ?? 1);
@@ -114,8 +118,8 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     return dinnersOn(date, known).map((d) => { const r = recipe(d.name) ?? null; return { ...d, date, meal: 'dinner', r, e: r ? null : entry(date, d.name), v: r ? food.serving(r) : macros(date, d.name), cost: r ? price.of(r) : cost(date, d.name) }; });
   }
 
-  function fromPlan(date) { // the dinners of the plan as one meal, or null: { name, v, missing: names without macros, was }
-    const was = dinners(date), some = was.filter((d) => d.v);
+  function fromPlan(date, only = '') { // the dinners of the plan as one meal, or null: { name, v, missing: names without macros, was }
+    const was = dinners(date).filter((d) => !only || norm(d.name) === norm(only)), some = was.filter((d) => d.v);
     return was.length ? { name: was.map((d) => d.name).join(' and '), v: some.length ? total(some.map((d) => d.v)) : null, missing: was.filter((d) => !d.v).map((d) => d.name), was } : null;
   }
 
@@ -127,8 +131,8 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     const now = meal === 'dinner' ? entry(date, name) : get(date, meal), t = norm(text), sold = meal === 'dinner' && isSold(name);
     if (now?.est && norm(textOf(now)) === t && norm(now.from) === norm(from) && (meal !== MY_DINNER || servingsOf(now) === n)) return { v: macrosOf(now), why: 'Estimated before. Type over it to change it.' };
     if (!t && (meal !== 'dinner' || sold || norm(name) === 'leftovers')) return { v: null, why: '' };
-    const p = meal === MY_DINNER && fromPlan(date), amount = n === 1 ? '' : ` for ${n} servings`;
-    if (p && norm(p.name) === t && (p.v || p.missing.some((x) => !recipe(x)))) return p.v ? { v: scaled(p.v, n), why: `From the dinner plan${amount}.${p.missing.length ? ` ${p.missing.join(' and ')} has no macros yet.` : ''}` } : { v: null, why: `${p.name} has no macros yet, so type them here.` };
+    const whole = meal === MY_DINNER && fromPlan(date), p = whole && norm(whole.name) !== t ? fromPlan(date, text) : whole, amount = n === 1 ? '' : ` for ${n} servings`;
+    if (p && norm(p.name) === t && (p.v || p.missing.some((x) => !recipe(x)))) return p.v ? { v: scaled(p.v, n), why: `${p.was.length > 1 ? 'Everything recorded for this day' : 'From the dinner plan'}${amount}.${p.missing.length ? ` ${p.missing.join(' and ')} has no macros yet.` : ''}` } : { v: null, why: `${p.name} has no macros yet, so type them here.` };
     const r = recipe(text), serving = r && food.serving(r);
     if (serving && !sold) return { v: scaled(serving, n), why: `${n === 1 ? 'One serving' : n + ' servings'} of ${r.name}.` };
     const before = all().list.filter((m) => m.date !== date && m.kcal !== null && (meal === 'dinner') === (m.meal === 'dinner') && norm(textOf(m)) === t && (meal !== 'dinner' || (norm(m.name) === norm(name) && norm(m.from) === norm(from)))).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
@@ -201,7 +205,7 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
   function had(date) { // dinner as Ryan changed it, in place of what is on the plan, or null
     const e = get(date, MY_DINNER);
     if (!e) return null;
-    const was = dinners(date), costs = was.map((d) => d.cost).filter(Boolean);
+    const was = partsOf(e.name, dinners(date)), costs = was.map((d) => d.cost).filter(Boolean);
     return [{ date, meal: 'dinner', name: e.name, r: recipe(e.name) ?? null, e, v: macrosOf(e), was, cost: costs.length ? { n: costs.reduce((n, c) => n + c.n, 0), own: costs.every((c) => c.own) } : null }];
   }
 
