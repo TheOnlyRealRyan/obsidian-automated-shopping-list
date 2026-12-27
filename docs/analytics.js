@@ -1,7 +1,7 @@
 // The Analytics tab: how often each recipe was cooked and when, and what the recipe book is made up of.
 // The dates come from the note "Cooking History"; everything else from the recipes' properties.
 import { history } from './vault-scripts.js';
-import { norm } from './vault.js';
+import { ANY_SEASON, norm } from './vault.js';
 import { groupLink, groupsBy } from './sidebar.js';
 import { bars, columns, dial, donut, legend, line, tooltips } from './charts.js';
 
@@ -47,12 +47,12 @@ export function running(rows, first, last) {
   return out;
 }
 
-const DETAILS = [['type', (r) => r.types.length], ['season', (r) => r.season.length || r.types.some((t) => t === 'side' || t === 'spice')], ['cuisine', (r) => r.cuisine], ['total time', (r) => r.time], ['servings', (r) => r.servings], ['source', (r) => r.source]];
+const DETAILS = [['type', (r) => r.types.length], ['season', (r) => r.season.length || r.types.some((t) => ANY_SEASON.includes(t))], ['cuisine', (r) => r.cuisine], ['total time', (r) => r.time], ['servings', (r) => r.servings], ['source', (r) => r.source]];
 export const missing = (recipes) => recipes.map((r) => ({ r, gaps: DETAILS.filter(([, has]) => !has(r)).map(([name]) => name) })).filter((x) => x.gaps.length);
 
 // Two years of made-up dinners from the real recipes, to see the charts before there is much history
 export function example(recipes, today) {
-  const list = recipes.filter((r) => !r.types.some((t) => ['side', 'spice'].includes(t))), out = [];
+  const list = recipes.filter((r) => !r.types.some((t) => ANY_SEASON.includes(t))), out = [];
   if (!list.length) return out;
   let seed = 11; const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const d = dateOf(`${Number(today.slice(0, 4)) - 1}-01-03`);
@@ -135,7 +135,7 @@ export function analytics({ esc, keep, store, recipes, recipe, recipeDoc, node, 
       const length = number(f.last) - number(f.first) + 1, whole = range ? number(range + '-12-31') - number(f.first) + 1 : length;
       const lastOf = (x) => at(x.dates.at(-1)), sorted = { most: (a) => a, last: (a) => a.sort((p, q) => lastOf(q).localeCompare(lastOf(p))), name: (a) => a.sort((p, q) => p.name.localeCompare(q.name)) }[sort]([...t.cooked]), list = more ? sorted : sorted.slice(0, 12);
       const lines = range ? MONTHS.map((m, i) => [(number(`${range}-${two(i + 1)}-01`) - number(f.first)) / whole, m]) : [[0, f.date(f.first)], [1, f.date(f.last)]];
-      const wait = tally(all, book).cooked.filter((x) => x.r && !x.r.types.some((k) => ['side', 'spice'].includes(k))).map((x) => ({ x, days: number(today()) - number(x.dates.at(-1).day) })).filter((w) => w.days >= 30).sort((a, b) => b.days - a.days).slice(0, 6);
+      const wait = tally(all, book).cooked.filter((x) => x.r && !x.r.types.some((k) => ANY_SEASON.includes(k))).map((x) => ({ x, days: number(today()) - number(x.dates.at(-1).day) })).filter((w) => w.days >= 30).sort((a, b) => b.days - a.days).slice(0, 6);
       const row = (x) => `<li><div class="who">${x.r ? `<a href="${esc(link(x.name))}">${node(x.r)}<span>${esc(x.name)}</span></a>` : `<span class="gone">${esc(x.name)}</span>`}<p>${x.dates.map((d) => `<span>${f.date(d.day)}</span>`).join(', ')}</p></div>
         <div class="strip" aria-hidden="true">${lines.map(([p]) => `<i style="left:${p * 100}%"></i>`).join('')}${x.dates.map((d) => `<b style="left:${((number(d.day) - number(f.first)) / Math.max(1, whole - 1)) * 100}%" data-tip="${esc(f.date(d.day) + '\n' + x.name)}"></b>`).join('')}</div>
         <strong aria-label="${count(x.dates.length, 'time')}">${x.dates.length}</strong>${made ? '' : `<button class="link" data-act="dates" data-name="${esc(x.name)}" aria-label="Change the dates of ${esc(x.name)}">Change</button>`}</li>`;

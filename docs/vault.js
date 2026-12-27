@@ -143,7 +143,9 @@ function writeSteps(typed) {
 }
 
 export const SEASONS = ['summer', 'winter'];
-export const TYPES = ['chicken', 'beef', 'lamb', 'pork', 'seafood', 'meatless', 'dessert', 'side', 'spice'];
+export const TYPES = ['chicken', 'beef', 'lamb', 'pork', 'seafood', 'meatless', 'dessert', 'side', 'spice', 'drink'];
+export const PARTS = ['dessert', 'side', 'spice', 'drink']; // not a dinner on their own, so never suggested as one
+export const ANY_SEASON = ['side', 'spice', 'drink']; // fine without a season
 
 export function readRecipe(name, text) {
   const all = lines(text);

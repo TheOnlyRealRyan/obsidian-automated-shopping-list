@@ -7,6 +7,8 @@ import { sidebar, groupOf, isFavourite } from './sidebar.js';
 import { tags } from './tags.js';
 import { ideas } from './ideas.js';
 import { suggest } from './suggest.js';
+import { roulette } from './roulette.js';
+import { check } from './check.js';
 import { switcher } from './switcher.js';
 import { week, sendWord } from './week.js';
 import { have, mainOf, sharing } from './have.js';
@@ -95,7 +97,7 @@ const find = {
   plan: { ...DEFAULTS, ...keep.get('find', {}), q: '' },
   book: { season: '', type: '', time: '', fav: '', sort: 'name', q: '', group: '' },
 };
-const PARTS = ['dessert', 'side', 'spice']; // not a dinner on their own, so the planner lists them only when asked
+const PARTS = V.PARTS; // the planner lists these only when asked
 
 let common = {};
 function shares() { // what a recipe has in common with the other planned days; kept until the plan or a recipe changes
@@ -146,7 +148,7 @@ function weekHtml() {
 // What can be done with the plan as a whole
 function fillHtml() {
   const all = plan().length, n = plan().filter((d) => !d.name).length;
-  return `${n ? `<button class="btn" data-act="offer">Suggest ${n === 1 ? 'a dinner' : n + ' dinners'}</button>` : ''}<a class="btn" href="#/match">Swipe to match</a>${n < all ? `<button class="btn" data-act="new-week">Start a new week</button><button class="btn" data-act="send-plan">${sendWord} plan</button>` : ''}`;
+  return `${n ? `<button class="btn" data-act="offer">Suggest ${n === 1 ? 'a dinner' : n + ' dinners'}</button>` : ''}<a class="btn" href="#/match">Swipe to match</a>${all ? '<button class="btn" data-act="roulette">Dinner roulette</button>' : ''}${n < all ? `<button class="btn" data-act="new-week">Start a new week</button><button class="btn" data-act="send-plan">${sendWord} plan</button>` : ''}`;
 }
 
 const scaleSeg = (r) => `<div class="seg" role="group" aria-label="Portions">${[...new Set([1, 2, 3, 4, r.scale])].sort((a, b) => a - b).map((n) => `<button type="button" data-act="scale" data-name="${esc(r.name)}" data-n="${n}" aria-pressed="${r.scale === n}">${n}x</button>`).join('')}</div>`;
@@ -217,7 +219,7 @@ const bookHtml = () => {
 };
 pages.recipes = {
   title: 'Recipes',
-  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/have">What can I make?</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`),
+  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/have">What can I make?</a><a class="btn" href="#/check">Check recipes</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book', 'Search recipes or ingredients')}<div data-part="book" style="margin-top:14px">${bookHtml()}</div></div>`),
   parts: { book: bookHtml },
 };
 
@@ -401,9 +403,9 @@ function frame(page, arg) {
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
   $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 4).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
-    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'have', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
-    `<div class="crumb">${['recipe', 'edit', 'new', 'have', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
-  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit', 'have'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'have', 'check', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
+    `<div class="crumb">${['recipe', 'edit', 'new', 'have', 'check', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}`;
+  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit', 'have', 'check'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }
@@ -689,6 +691,7 @@ const redrawPlan = (row) => { // after several days changed at once
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
 suggest({ ...app, redrawPlan }); week({ ...app, redrawPlan, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
+roulette({ ...app, redrawPlan }); check(app);
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, ingredients: ingredientsHtml, finish: (r) => ask('Finished cooking?', `Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); }) });
 
 setTheme();

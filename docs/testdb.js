@@ -51,7 +51,7 @@ export async function testPost(q) {
 export function editAsObsidian() {
   const db = read(), plan = db.notes.find((n) => n.kind === 'plan'), days = V.readPlan(plan.text) ?? [];
   const planned = new Set(days.map((d) => V.norm(d.name)));
-  const pool = db.notes.filter((n) => n.kind === 'recipe' && !planned.has(V.norm(n.name)) && !V.readRecipe('', n.text).types.some((t) => ['dessert', 'side', 'spice'].includes(t)));
+  const pool = db.notes.filter((n) => n.kind === 'recipe' && !planned.has(V.norm(n.name)) && !V.readRecipe('', n.text).types.some((t) => V.PARTS.includes(t)));
   const row = Math.max(0, days.findIndex((d) => !d.name)), pick = pool[Math.floor(Math.random() * pool.length)];
   plan.text = V.setPlan(plan.text, { row, day: days[row].day, from: days[row].name, to: pick.name, link: true }).text;
   write(db);

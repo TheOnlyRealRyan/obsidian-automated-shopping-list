@@ -15,7 +15,7 @@
   --edge: light-dark(#85858f, #74747c);
   --none: light-dark(#b4b4bc, #6c6c73);
   --chicken: light-dark(#dc9a28, #d08f1c); --beef: light-dark(#c9473c, #d1483c); --lamb: light-dark(#8a4b1f, #a8622b); --pork: light-dark(#e2849b, #d97491); --seafood: #3d8fd1;
-  --meatless: #4ea25a; --dessert: #b368cf; --side: #8b9b59; --spice: #db7230;
+  --meatless: #4ea25a; --dessert: #b368cf; --side: #8b9b59; --spice: #db7230; --drink: #2aa198;
   --bar: 44px;
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -191,6 +191,17 @@ dialog#drawer { width: min(320px, 88vw); height: 100dvh; max-height: none; margi
 .check.done { min-height: 56px; gap: 12px; } .done > span:last-child { display: grid; font-weight: 400; } .done b { font-weight: 600; line-height: 1.3; }
 .foot { position: sticky; bottom: 0; margin: 0 -24px -28px; padding: 12px 24px calc(16px + env(safe-area-inset-bottom)); background: var(--page); border-top: 1px solid var(--line); }
 .foot .btn { width: 100%; min-height: 44px; }
+.gap { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 0; min-height: 62px; }
+.gap a { color: var(--text); font-weight: 600; text-decoration: none; } @media (hover: hover) { .gap a:hover { color: var(--accent); } }
+.gap small { display: block; font-size: .875rem; color: var(--muted); line-height: 1.35; }
+@media (max-width: 560px) { .gap .row { grid-column: 2 / -1; } }
+.roulette { display: grid; gap: 14px; justify-items: center; text-align: center; }
+.roulette label { display: grid; gap: 4px; justify-self: stretch; text-align: left; } .roulette select.field { width: 100%; }
+.wheel { width: min(400px, 100%, 52dvh); overflow: hidden; } .wheel svg { display: block; width: 100%; }
+.wheel path, .wheel circle { stroke: var(--page); stroke-width: 1; } .wheel text { font-size: 8.4px; font-weight: 550; fill: var(--text); }
+.wheel .hub { fill: var(--page); } .wheel .pointer { fill: var(--accent); stroke-width: 2; }
+.roulette .says { min-height: 54px; align-content: center; } .roulette h3 { font-size: 1.2rem; } .roulette .turns { justify-content: center; min-height: 44px; }
+@media (prefers-reduced-motion: no-preference) { .spin { transition: transform 4.2s cubic-bezier(.12, .7, .1, 1); } }
 dialog.jump { overflow: hidden; } dialog.jump[open] { display: flex; flex-direction: column; }
 .ask { flex: none; display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
 .jumps { flex: 1; overflow: auto; list-style: none; padding: 6px; }

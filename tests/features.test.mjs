@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groupOf, groupsBy } from '../docs/sidebar.js';
-import { fillDays, isWeekday, rank } from '../docs/suggest.js';
+import { fillDays, isWeekday, rank, thrift } from '../docs/suggest.js';
+import { deal, turnTo } from '../docs/roulette.js';
+import { gapsOf, unhealthy } from '../docs/check.js';
+import { readRecipe } from '../docs/vault.js';
 import { cookedDates, planText } from '../docs/week.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { score } from '../docs/switcher.js';
@@ -89,4 +92,39 @@ test('cooking: the times in a step', () => {
 test('shared ingredients leave out staples and the recipe itself', () => {
   const a = R('A', { ingredients: '1 egg\n1 celery stick\nsalt' }), b = R('B', { ingredients: '2 eggs\nsalt\n200 g rice' }), of = sharing([a]);
   assert.deepEqual([of(b), of(a)], [['eggs'], []]);
+});
+
+test('a drink is never offered as a dinner', () => {
+  const r = { ...readRecipe('Daiquiri', '---\ntags:\n  - recipe\n  - drink\n  - summer\ncook time: 10 min\n---\n### Ingredients\n- 250 g frozen strawberries\n'), minutes: 10, madeAt: null };
+  assert.deepEqual([r.types, r.ingredients], [['drink'], '250 g frozen strawberries']);
+  assert.deepEqual(rank({ recipes: [r], days: days(), names: [], row: 0, season: 'summer', now: NOW }), []);
+  assert.deepEqual(deal({ recipes: [r], names: [], season: 'summer' }), []);
+});
+
+test('suggestions favour the kitchen and what the week already needs', () => {
+  const S = (name, ingredients) => D(name, [], 30, { ingredients });
+  const all = [S('Curry', '1 celery stick\n1 onion'), S('Soup', '2 celery sticks\n1 onion'), S('Tart', '1 leek\n1 onion'), S('Tacos', '200 g prawns\n1 onion'), S('Rice', '1 cup rice')];
+  const names = ['Curry', ''], o = { recipes: all, days: days('Curry'), names, row: 1, season: 'summer', now: NOW };
+  assert.equal(rank(o)[0].name, 'Soup');
+  assert.equal(rank({ ...o, kitchen: ['prawns'] })[0].name, 'Tacos');
+  const of = thrift({ recipes: all, names, row: 1, kitchen: ['prawns', 'onion'] });
+  assert.deepEqual(of(all[3]).mine.length, 1); // the onion is spoken for by the curry
+  assert.equal(of(all[1]).shared[0].name, 'Curry');
+  assert.ok(of(all[2]).worth < of(all[1]).worth);
+});
+
+test('the wheel stops on the chosen dinner, after at least five turns', () => {
+  for (const n of [1, 2, 9, 10]) for (let i = 0; i < n; i++) for (const [now, off] of [[0, 0], [1234.5, 0.5], [77, -0.5]]) {
+    const end = turnTo(now, i, n, off), under = (((-end % 360) + 360) % 360) / (360 / n);
+    assert.equal(Math.floor(under), i); assert.ok(end - now >= 1800 && end - now < 2160.001);
+  }
+  assert.deepEqual(deal({ recipes: POOL, names: ['steak', ''], season: 'summer' }).map((r) => r.name).sort(), ['Dhal', 'Fish', 'Fresh', 'Pie', 'Ribs', 'Roast', 'Wrap']);
+});
+
+test('the recipe check names what is missing', () => {
+  const full = { season: ['summer'], minutes: 20, servings: '4', ingredients: '1 egg' };
+  assert.deepEqual(gapsOf(R('A', full)), []);
+  assert.deepEqual(gapsOf(R('B', { ...full, season: [], types: ['spice'] })), []);
+  assert.deepEqual(gapsOf(R('C', { time: 'a while' })), ['season', 'time', 'servings', 'ingredients']);
+  assert.deepEqual(unhealthy([R('Cake', { types: ['dessert'] }), R('A', full), R('One', { ...full, servings: '' }), R('Two', { ...full, servings: '', minutes: null })]).map((x) => x.r.name), ['Two', 'One', 'Cake']);
 });

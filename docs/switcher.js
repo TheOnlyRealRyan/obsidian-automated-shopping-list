@@ -25,8 +25,8 @@ export function switcher({ $, esc, recipes, node, link, acts, shared, ideas, she
   function all() {
     const page = (name, href) => ({ name, sub: 'Page', run: go(href) }), action = (name, act) => ({ name, sub: 'Action', run: () => acts[act]({ dataset: {} }) });
     return [
-      page('Dinner plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping', '#/shopping'), page('Analytics', '#/analytics'), page('What can I make', '#/have'),
-      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Suggest dinners', 'offer'), action('Start a new week', 'new-week'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Sync and settings', 'settings'),
+      page('Dinner plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping', '#/shopping'), page('Analytics', '#/analytics'), page('What can I make', '#/have'), page('Recipe check', '#/check'),
+      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Suggest dinners', 'offer'), action('Dinner roulette', 'roulette'), action('Start a new week', 'new-week'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Sync and settings', 'settings'),
       ...recipes().map((r) => ({ name: r.name, r, run: go(link(r.name)) })),
       { name: 'Favourites', sub: 'Group', run: go(groupLink('favourites')) },
       ...['type', 'cuisine', 'tag'].flatMap((by) => groupsBy(recipes(), by).filter((g) => g.key).map((g) => ({ name: g.label, sub: 'Group', run: go(groupLink(g.id)) }))),
