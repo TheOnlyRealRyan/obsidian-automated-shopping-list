@@ -8,22 +8,30 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Site | Note in the vault |
 | --- | --- |
 | Dinner plan | the table in `Personal/Food/Lists/Dinner Plan.md` |
+| Dinners in later and past weeks | the table in `Personal/Food/Lists/Dinner Weeks.md`, by date. Its `start` property is the date of the first day in Dinner Plan, which itself names only days. Start a new week moves next week's dinners into Dinner Plan and keeps the old ones here |
 | Recipes | `Personal/Food/Recipes/*.md`. New ones follow `Media/Templates/Template-Recipe.md` |
 | Portions, last made | `scale` and `last made` in the recipe's properties |
 | Favourites and your own tags | `tags` in the recipe's properties. A favourite has the tag `favourite` |
 | Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | What is in the kitchen (What can I make) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
+| The people, their swipes and their matches | `Personal/Food/Lists/Dinner People.md`, made with the first name |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
+| Extra shopping items, and items moved to another shop section | the "Extra shopping items" and "Shop sections" callouts in the same note. Items in the kitchen note count as ticked on the site; one unticked there goes under "Needed anyway" until the next reset |
 
 ## Parts
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
-- `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; add a word to its lists when something lands in the wrong section.
-- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the five notes above from the Lists folder, nothing else in Drive.
+- `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; an item can be moved on the site, which is remembered in the vault. `docs/shop.js` adds the extra items, the moved ones and the kitchen to the list.
+- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the seven notes above from the Lists folder, nothing else in Drive.
+- `docs/suggest.js` picks dinners for the empty days, `docs/roulette.js` is the wheel, and `docs/check.js` lists recipes with no season, time, servings or ingredients. Recipes tagged `drink`, `dessert`, `side` or `spice` are never offered as a dinner.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
+- `docs/match.js` is Swipe to match. Everyone signs in with the same password and picks their name once on each device. A dinner that all of them say yes to goes on the first free day. A swipe counts for two weeks. `docs/people.js` reads and writes the note.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
+- `docs/dates.js` gives the plan its dates and reads the other weeks.
+- `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for the password.
+- `docs/sw.js` keeps a copy of the site's files in the browser, so it opens without a signal. With a signal the newest version always comes first. It follows the stamps in `index.html`, so a release needs no change to it.
 - `docs/testdb.js` stands in for Drive when `DRIVE_URL` is empty. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
 - `Food/` and `Media/` are an old copy of the vault. The site does not use them.
 
@@ -35,6 +43,7 @@ This repository is public. Keep passwords, folder IDs and email addresses out of
 2. Fill in `CONFIG` in that copy: the three folder IDs (the last part of each folder's address in Drive) and `FIRST_PASSWORD`, made with
    `python3 -c "import hashlib,base64,getpass,secrets;s=secrets.token_hex(8);print(s+':'+base64.b64encode(hashlib.sha256((s+getpass.getpass()).encode()).digest()).decode())"`
 3. Run `test` once and allow access. The log should list the number of recipes.
+   For the calendar, add `backend/Calendar.gs` as a second file called Calendar, run `startCalendar` once and allow access.
 4. Deploy, New deployment, Web app, run as you, access for anyone. "Anyone" is what lets the site reach it; the script itself asks for the password.
 5. Put the address in `DRIVE_URL` in `docs/config.js`, delete `docs/copy.json`, and push. To try it in one browser first, paste it under the status at the top right of the site.
 

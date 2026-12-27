@@ -1,13 +1,15 @@
 // Where an item is in the shop, worked out from its name. The first rule that fits wins, so the
 // kinds that borrow another food's name (coconut milk, tomato paste, garlic powder) come first.
 
-export const AISLES = ['Fruit and vegetables', 'Meat and fish', 'Dairy and eggs', 'Bakery', 'Pantry', 'Spices', 'Frozen', 'Other'];
+export const AISLES = ['Fruit and vegetables', 'Meat and fish', 'Dairy and eggs', 'Bakery', 'Pantry', 'Spices', 'Frozen', 'Household', 'Other'];
 
 const word = (list) => new RegExp('\\b(?:' + list.trim().replace(/\s*\n\s*/g, '|') + ')\\b', 'i');
 const RULES = [
+  ['Household', word(`dishwash(?:ing|er).*|washing (?:powder|liquid|up liquid)|laundry.*|detergent|fabric softener|bleach|cleaner|disinfectant|soap|hand ?wash|shampoo|conditioner|toothpaste|toothbrush(?:es)?|deodorant
+    toilet (?:paper|rolls?)|kitchen (?:roll|towel|foil)|paper towels?|tissues|serviettes|sponges?|scourers?|bin (?:bags|liners)|refuse bags|foil|tinfoil|cling ?(?:film|wrap)|baking paper|ziploc.*|batteries|light ?bulbs?`)],
   ['Frozen', word(`frozen|ice cream|rostis?|hash browns?|puff pastry|phyllo|filo`)],
   // Tins, jars and bottles named after something fresh
-  ['Pantry', word(`tinned|canned|tins?|pickles?|pickled|gherkins?|capers?|olives|sun-?dried|dried (?:brown |red |green )?(?:lentils|beans|peas|fruit|apricots)
+  ['Pantry', word(`tinned|canned|tins?|pickles?|pickled|gherkins?|capers?|olives|sun-?dried|butter beans|dried (?:brown |red |green )?(?:lentils|beans|peas|fruit|apricots)
     paste|passata|salsa|puree|pesto|sauce|jam|chutney|ketchup|mustard|mayonnaise|vinegar|oil|stock|stock cubes?|broth|bouillon
     coconut (?:milk|cream|aminos|water)|desiccated coconut|condensed milk|evaporated milk|peanut butter|nut butter|pasta|noodles|extract|vanilla
     corn chips|tortilla chips|breadcrumbs?|crumbs|biscuits?|crackers|baking powder|bicarbonate|cornflour|maizena|flour(?! tortillas?)|yeast|cocoa|chocolate`)],
@@ -30,9 +32,10 @@ const RULES = [
 
 export const aisle = (name) => RULES.find(([, re]) => re.test(name))?.[0] ?? 'Other';
 
-export function byAisle(items) { // [[aisle, items]], in the order of a walk through the shop, without empty ones
+export function byAisle(items) { // an item with `aisle` was given its section already
+  // [[aisle, items]], in the order of a walk through the shop, without empty ones
   const groups = new Map(AISLES.map((a) => [a, []]));
-  for (const i of items) groups.get(aisle(i.name)).push(i);
+  for (const i of items) groups.get(i.aisle ?? aisle(i.name)).push(i);
   return [...groups].filter(([, list]) => list.length);
 }
 
