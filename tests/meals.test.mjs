@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MEAL_NOTE, numberOf, readMeals, setMeal, swapMeals } from '../docs/mealnote.js';
-import { dinnersOn, foods, isSold, settle, weigh } from '../docs/meals.js';
+import { dinnersOn, isSold, settle } from '../docs/meals.js';
 import { energyShare, spread, total } from '../docs/tally.js';
 import { factsOf } from '../docs/facts.js';
 import { world } from './sync.test.mjs';
@@ -31,17 +31,6 @@ test('details go along when two days trade dinners, and back again', () => {
   const t = setMeal(MEAL_NOTE, { date: '2026-12-28', meal: 'dinner', to: TAKE }), swap = { date: '2026-12-28', date2: '2026-12-30' };
   assert.deepEqual(readMeals(swapMeals(t, swap)).map((m) => [m.date, m.from]), [['2026-12-30', 'Pizza | Co']]);
   assert.deepEqual(readMeals(swapMeals(swapMeals(t, swap), swap)), readMeals(t));
-});
-
-test('amounts give an estimate, and anything unknown gives none', () => {
-  const list = foods('');
-  assert.deepEqual(weigh('2 eggs, 1 slice toast and 10 g butter', list).v, { kcal: 300, protein: 15, carbs: 17, fat: 19 });
-  assert.equal(weigh('200 g cooked rice', list).v.kcal, 260);
-  assert.equal(weigh('a banana', list).v.kcal, 110);
-  assert.deepEqual([weigh('2 eggs with milk', list).v, weigh('2 eggs with milk', list).loose], [null, ['milk']]);
-  assert.deepEqual(weigh('1 dragon', list).unknown, ['dragon']);
-  assert.equal(weigh('', list).v, null);
-  assert.equal(weigh('1 slice toast', foods('| Ingredient | kcal | Protein | Carbs | Fat | Weights |\n| --- | --- | --- | --- | --- | --- |\n| toast | 1000 | 0 | 0 | 0 | slice 30 |')).v.kcal, 300);
 });
 
 test('typed macros win over the suggestion', () => {
@@ -101,14 +90,13 @@ test('a meal with only its kcal leaves the other figures open', async () => {
 });
 
 test('my dinner is a row of its own, beside the dinner of the plan', async () => {
-  const { scaled, servingsOf } = await import('../docs/meals.js');
+  const { servingsIn } = await import('../docs/intake.js');
   const put = (text, meal, to) => setMeal(text, { date: '2026-12-28', meal, to }), mine = { name: 'Lasagna', from: '', details: '1.5 servings', cost: null, kcal: 900, protein: 45, carbs: 80, fat: 40, est: true };
   const both = put(put('', 'my dinner', mine), 'dinner', TAKE), list = readMeals(both);
   assert.deepEqual(list.map((m) => m.meal), ['dinner', 'my dinner']);
-  assert.equal(servingsOf(list[1]), 1.5);
+  assert.equal(servingsIn(list[1].details), 1.5);
   assert.deepEqual(readMeals(put(both, 'my dinner', null)), [list[0]]);
   assert.deepEqual(readMeals(swapMeals(both, { date: '2026-12-28', date2: '2026-12-30' })).map((m) => [m.date, m.meal]), [['2026-12-28', 'my dinner'], ['2026-12-30', 'dinner']]);
-  assert.deepEqual(scaled({ kcal: 600, protein: 30, carbs: null, fat: 27, own: false }, 1.5), { kcal: 900, protein: 45, carbs: null, fat: 41, own: false });
 });
 
 test('a dinner that Ryan sets to takeaways leaves out the soup that was cooked that day', async () => {

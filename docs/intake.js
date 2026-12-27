@@ -130,7 +130,7 @@ export function weighOne(chunk, ctx) {
 
   if (rec) {
     const weight = ['g', 'kg', 'ml', 'l'].includes(r.unit), n = r.qty === null ? 1 : weight ? (rec.pot ? (inG(r) / rec.pot.grams) * rec.pot.servings : null) : r.qty;
-    if (n === null) return out({ food: rec.name, kind: 'recipe', ask: 'pot', grams: inG(r) });
+    if (n === null) return out({ text: rec.name, food: rec.name, kind: 'recipe', ask: 'pot', grams: inG(r) });
     const share = Math.round(n * 100) / 100;
     return out({ text: rec.name, food: rec.name, kind: 'recipe', servings: share, v: rec.v && times(rec.v, share), est: !rec.own, details: servingsText(share, weight ? { plate: inG(r), pot: rec.pot.grams } : null), ...(rec.v ? {} : { ask: 'macros' }) });
   }
@@ -193,7 +193,7 @@ export function complete(text, ctx, meal, names = [], limit = 6) {
   const typed = (food) => written({ ...last, food });
   for (const h of ctx.habits.by.values()) {
     const s = fits(h.food), u = usual(h);
-    if (s) put(h.food, 40 + s * 5 + Math.min(h.n, 20) + (h.meals[meal] ? 8 : 0), last.qty !== null ? typed(h.food) : u ? written({ ...u, food: h.food }) : h.food, u && last.qty === null ? 'usual' : 'had before');
+    if (s) put(h.food, 40 + s * 5 + Math.min(h.n, 20) + (h.meals[meal] ? 8 : 0), last.qty !== null ? typed(h.food) : u ? written({ ...u, food: h.food }) : h.food, u?.n > 1 && last.qty === null ? 'usual' : 'had before');
   }
   for (const f of ctx.mine) { const s = fits(f.name); if (s) put(f.name, (found.has(keyOf(f.name)) ? 0 : 30) + s * 5, last.qty !== null ? typed(f.name) : f.each || !f.portion ? (f.each ? '1 ' : '') + f.name : written({ qty: f.portion, unit: f.liquid ? 'ml' : 'g', food: f.name }), 'My foods'); }
   if (!fresh) {

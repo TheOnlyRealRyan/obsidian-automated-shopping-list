@@ -20,7 +20,7 @@ export function macrosOf(r, text, list) { // { sum, now: the estimate, own: type
 const FIELDS = [...M.KEYS, 'macros'];
 export const noteOps = (doc, values) => FIELDS.map((key) => ({ doc, do: 'prop', key, value: values ? String(values[key] ?? '') : null }));
 
-export function macros({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, acts, forms, sheet, toast }) {
+export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, recipeDoc, acts, forms, sheet, toast }) {
   let list = null, from = null, known = new Map();
   const of = (r) => {
     const note = store.view().macros ?? '';
@@ -43,6 +43,8 @@ export function macros({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, a
 
   const serving = (r) => { const m = of(r); return m.v && m.per === 'serving' ? { ...m.v, own: !!m.own } : null; };
 
+  const portion = (r) => { const m = of(r); return m.v ? { ...m.v, own: !!m.own } : null; }; // one serving or one piece
+
   // For the order of a list: a figure per piece says nothing about a plate of food, so those come last
   const value = (r, key) => { const m = of(r); return m.v && m.per === 'serving' ? m.v[key] ?? null : null; };
   const order = (key, down) => (a, b) => { const x = value(a, key), y = value(b, key); return x === null || y === null ? (x === null) - (y === null) : down ? y - x : x - y; };
@@ -59,11 +61,11 @@ export function macros({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, a
       <p class="muted">${m.own ? `You set ${esc(M.text(m.own))}. The estimate for ${what} is below.` : `Estimated for ${what}${y ? ` of ${y.n}` : '. Fill in the servings to see them per serving'}.`} It counts every ingredient in full, also a marinade or fat that stays in the pan.</p>
       <div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Ingredient</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${big.map((i) => row(cap(i.name), M.divide(i, n))).join('')}${small.length ? row(`${small.length} small ${small.length === 1 ? 'item' : 'items'}`, add(small), true) : ''}</tbody><tfoot><tr><th scope="row">Total</th>${M.KEYS.map((k) => `<td>${M.round(per)[k]}</td>`).join('')}</tr></tfoot></table></div>
       ${m.sum.unknown.length ? `<p class="muted">Not counted: ${esc(m.sum.unknown.join(', '))}. Add a row for ${m.sum.unknown.length === 1 ? 'it' : 'each'} to the note Ingredient Macros in Obsidian.</p>` : ''}
-      <form data-form="macros" data-name="${esc(r.name)}" novalidate><p>Your own figures, for one serving</p><div class="four">${M.KEYS.map((k) => `<label><span>${k === 'kcal' ? k : cap(k) + ', g'}</span><input class="field" name="${k}" inputmode="decimal" autocomplete="off" value="${m.own?.[k] ?? ''}" placeholder="${m.now?.[k] ?? ''}"></label>`).join('')}</div><small class="muted">Used in place of the estimate. Empty them all to go back to the estimate.</small><p class="problem" role="alert"></p><div><button class="btn">Save</button></div></form>
+      <form data-form="macros" data-name="${esc(r.name)}" novalidate><p>Your own figures, for one serving</p>${energy.field(m.own?.kcal, m.now?.kcal)}<div class="four">${M.KEYS.slice(1).map((k) => `<label><span>${cap(k)}, g</span><input class="field" name="${k}" inputmode="decimal" autocomplete="off" value="${m.own?.[k] ?? ''}" placeholder="${m.now?.[k] ?? ''}"></label>`).join('')}</div><small class="muted">Used in place of the estimate. Empty them all to go back to the estimate.</small><p class="problem" role="alert"></p><div><button class="btn">Save</button></div></form>
       ${old.length ? `<section class="fill"><p class="muted">${old.length === 1 ? '1 recipe note does' : old.length + ' recipe notes do'} not have the latest estimate, which is what the planner in Obsidian shows.</p><button class="btn" data-act="macro-notes">Add estimates to the notes</button></section>` : ''}</div>`);
   };
   forms.macros = (f, d, wrong) => {
-    const r = recipe(f.dataset.name), typed = Object.fromEntries(M.KEYS.map((k) => [k, String(d.get(k)).trim().replace(',', '.')]));
+    const r = recipe(f.dataset.name), typed = Object.fromEntries(M.KEYS.map((k) => [k, (k === 'kcal' ? energy.read(f) : String(d.get(k)).trim()).replace(',', '.')]));
     const any = Object.values(typed).some(Boolean);
     if (any && (!typed.kcal || Object.values(typed).some((v) => v && !/^\d+(\.\d+)?$/.test(v)))) return wrong('Type numbers only, and at least the kcal.');
     store.add(...noteOps(recipeDoc(r.name), any ? { ...typed, macros: 'own' } : of(r).now));
@@ -80,5 +82,5 @@ export function macros({ $, esc, cap, store, plan, recipes, recipe, recipeDoc, a
     toast(`Estimates added to ${put.length === 1 ? '1 note' : put.length + ' notes'}. Saving takes a minute or two.`, null, 8000);
   };
   const keepNote = (name) => { const r = recipe(name), m = r && of(r); if (m?.stale) store.add(...noteOps(recipeDoc(r.name), m.now)); }; // a recipe added or changed here
-  return { line, short, brief, serving, sorts, keepNote };
+  return { line, short, brief, serving, portion, sorts, keepNote };
 }

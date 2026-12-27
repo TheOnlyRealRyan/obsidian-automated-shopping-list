@@ -587,7 +587,7 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 @media (hover: hover) { #me > :is(button, a):hover { background: var(--raise); } }
 @media (max-width: 860px) { #tabs .icon.me { margin: 0; } }
 /* Dinner, breakfast and lunch, and the macros of what was eaten */
-.meal-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 10px; background: var(--rail); }
+.meal-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 10px; background: var(--rail); }
 .meal-nav a { display: grid; place-items: center; min-height: 38px; border-radius: 7px; color: var(--muted); font-weight: 550; text-decoration: none; } .meal-nav a[aria-current] { background: var(--page); color: var(--accent); font-weight: 650; box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 @media (hover: hover) { .meal-nav a:hover { color: var(--text); } }
 .week:has(.meal-nav) .top { min-height: 44px; } .only { margin-top: 16px; font-size: .875rem; }
@@ -616,6 +616,19 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 .leaders a { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; line-height: 1.3; } .leaders small { display: block; font-size: .875rem; color: var(--muted); line-height: 1.4; } .leaders i { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--tint); } .leaders i b { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .leaders + .btn { margin-bottom: 4px; } @media (hover: hover) { .leaders a:hover { color: var(--accent); } } @media (max-width: 860px) { .leaders a { min-height: 32px; } }
 .roulette > .seg button { padding: 0 10px; } .roulette > .seg button:disabled { opacity: .55; }
+/* The Macros page: a meal as separate foods */
+.eat { grid-template: "head panel" auto "rest panel" 1fr / minmax(330px, 5fr) 8fr; } .eat .head { grid-area: head; padding-bottom: 0; } .eat .rest { grid-area: rest; padding-top: 0; } .eat .panel { grid-area: panel; }
+.eaten { list-style: none; } .eaten li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .eaten li + li { border-top: 1px solid var(--line); } .eaten .icon { width: 44px; height: 44px; margin-right: -10px; }
+.line[data-act] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-radius: 6px; background: none; text-align: left; } @media (hover: hover) { .line[data-act]:hover b { color: var(--accent); } }
+.eaten b { font-weight: 600; } .eaten small, .foods small, .sum small { display: block; font-size: .875rem; color: var(--muted); line-height: 1.4; } .eaten .n, .sum b { text-align: right; white-space: nowrap; } .eaten .n.ask b { color: var(--accent); }
+.sum { display: flex; justify-content: space-between; gap: 14px; padding: 10px 34px 4px 0; border-top: 1px solid var(--line); font-weight: 600; } .sum small { font-weight: 400; } .see + .sum { padding-right: 0; }
+[data-part=eat-lines] .nothing { padding: 0; text-align: left; } .small { font-size: .875rem; } [data-part=eat-lines] { margin: 10px 0 20px; } [data-part=eat-lines] > .muted { margin-top: 8px; }
+[data-form=eat] { gap: 12px; } [data-form=eat] :is([data-part], .problem):empty { display: none; } .see li { gap: 14px; padding: 8px 0; } .see .ask small { color: var(--accent); } .again { margin: 0; } .again .chip small { font-size: .8125rem; color: var(--muted); }
+.again-day { margin-top: 14px; } .again-day:empty { display: none; } .same { height: auto; padding: 8px 14px; white-space: normal; text-align: left; } .same small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .875rem; font-weight: 400; color: var(--muted); } .whole > .btn { white-space: normal; height: auto; padding: 8px 14px; text-align: left; }
+.energy { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; margin-bottom: 12px; } .energy label { flex: 0 1 150px; } .energy .field { width: 100%; } .energy .seg button[aria-pressed=true] { background: var(--tint); color: var(--accent); font-weight: 600; } .energy small { font-size: .875rem; padding-bottom: 9px; }
+.pot summary { padding: 8px 0; color: var(--accent); cursor: pointer; } .pot .four { margin-top: 10px; align-items: end; } [data-form=food] i { font-style: normal; } .foods li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+@media (max-width: 860px) { .eat .panel { display: block; padding: 20px 16px 8px; border: 0; background: none; scroll-margin-top: 60px; } .eat .rest { border-top: 1px solid var(--line); margin-top: 20px; } }
+.eat .day .what { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* What fits tonight, on the Dinner page of the Macros tab */
 .fits { margin-top: 24px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; } .fits h2 { font-size: 1.0625rem; } .fits > .btn { margin-top: 12px; } .fits ol { list-style: none; margin-top: 6px; }
 .fits li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; } .fits li + li { border-top: 1px solid var(--line); } .fits li a { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; line-height: 1.3; } .fits small { display: block; font-size: .875rem; color: var(--muted); line-height: 1.4; } .fits .why { color: var(--accent); }

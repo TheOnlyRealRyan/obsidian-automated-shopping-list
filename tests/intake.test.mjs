@@ -114,3 +114,13 @@ test('foods and lines reach Drive once, also when an answer gets lost', async ()
   w.server.lose = 1; s.add({ ...on, to: line, have: 0 }); await settled(); await s.sync().catch(() => {}); await settled();
   assert.equal(readMeals(w.obsidian.text('Meals')).filter((m) => m.name === '75 g nut').length, 1);
 });
+
+test('everyday foods stay out of everything a dinner is picked from', async () => {
+  const fs = await import('node:fs');
+  for (const f of fs.readdirSync(new URL('../docs/', import.meta.url)).filter((x) => x.endsWith('.js') && x !== 'intake.js')) assert.doesNotMatch(fs.readFileSync(new URL('../docs/' + f, import.meta.url), 'utf8'), /from '\.\/everyday\.js/, f);
+});
+
+test('the page opens on the meal of the time', async () => {
+  const { mealAt } = await import('../docs/eating.js'), at = (h, m = 0) => mealAt(new Date(2026, 11, 28, h, m));
+  assert.deepEqual([at(7), at(10, 29), at(10, 30), at(14, 59), at(15), at(17), at(23)], ['breakfast', 'breakfast', 'lunch', 'lunch', 'snacks', 'dinner', 'dinner']);
+});

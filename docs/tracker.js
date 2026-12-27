@@ -1,5 +1,5 @@
 // The Macros section of Analytics: what was eaten each day, from cooked recipes, the details of dinners without one, and Ryan's
-// breakfasts and lunches (meals.js). Everyone else sees the dinners only. Recipe macros are those of the recipe as it is now.
+// other meals (meals.js). Everyone else sees the dinners only. Recipe macros are those of the recipe as it is now.
 import { M_KEYS, average, energyShare, spread, total } from './tally.js';
 import { completeDays, isSkipped } from './goalsums.js';
 import { bars, columns, donut, legend } from './charts.js';
@@ -9,7 +9,7 @@ import { iso, plus, shortDay, spoken } from './dates.js';
 import { norm } from './vault.js';
 
 const SPANS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['365', 'Last 12 months'], ['', 'All time']];
-const COLOUR = { breakfast: 'var(--step3)', lunch: 'var(--step2)', dinner: 'var(--step1)' };
+const COLOUR = { breakfast: 'var(--step3)', lunch: 'var(--step2)', dinner: 'var(--step1)', snacks: 'var(--chicken)' };
 const WHAT = { kcal: 'kcal', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
@@ -25,6 +25,7 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
       const date = plus(now, -i), n = (i * 7919) % 97, r = pool[n % pool.length];
       if (mine() && n % 6) put(date, 'breakfast', n % 2 ? '2 eggs, 2 slices toast' : '1 cup oats, 200 ml milk', { kcal: 310 + n * 2, protein: 16 + n % 9, carbs: 34 + n % 20, fat: 11 + n % 6 });
       if (mine() && n % 7) put(date, 'lunch', n % 3 ? 'Chicken wrap' : 'Leftover curry', { kcal: 480 + n * 2, protein: 30 + n % 14, carbs: 45 + n % 21, fat: 17 + n % 9 });
+      if (mine() && n % 3) put(date, 'snacks', n % 2 ? '1 cappuccino, 1 rusk' : '40 g biltong', { kcal: 110 + n, protein: 6 + n % 9, carbs: 12 + n % 8, fat: 4 + n % 4 });
       if (n % 5 === 0) put(date, 'dinner', 'Takeaways', { kcal: 780 + n * 3, protein: 38 + n % 12, carbs: 80 + n % 20, fat: 34 + n % 11 }, { e: { from: ['Pizza place', 'Burger place', 'Curry house'][n % 3], details: '' }, cost: { n: 180 + n * 2, own: true } });
       else put(date, 'dinner', r.name, food.serving(r), { r, cost: price.of(r) });
     }
@@ -45,14 +46,14 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
     const days = [...new Set(list.map((x) => x.date))].reverse(), shown = more ? days.slice(0, 400) : days.slice(0, 7);
     const row = (x) => {
       const sub = [...(x.was ?? []).flatMap((d) => [d.e?.from, d.e?.details]), x.e?.from, x.meal === 'dinner' && x.e?.details, x.cost && (x.cost.own ? '' : '~') + price.rand(x.cost.n)].filter(Boolean).join(', '), edit = !made && (mine() || !x.r);
-      return `<li>${mine() ? `<span class="meal">${cap(x.meal)}</span>` : ''}<div><b>${x.r ? `<a href="${esc(link(x.r.name))}">${esc(x.name)}</a>` : esc(x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<p>${x.v ? line(x.v) : x.r ? `<a href="${esc(link(x.r.name))}">This recipe has no macros per serving</a>` : 'No macros yet'}</p></div>${edit ? `<button class="btn" data-act="meal" data-date="${x.date}" data-meal="${mine() && x.meal === 'dinner' ? MY_DINNER : x.meal}" data-name="${esc(x.name)}" aria-label="${x.v ? 'Change' : 'Add macros to'} ${esc(x.name)}, ${esc(spoken(x.date))}">${x.v ? 'Change' : 'Add macros'}</button>` : ''}</li>`;
+      return `<li>${mine() ? `<span class="meal">${cap(x.meal)}</span>` : ''}<div><b>${x.r ? `<a href="${esc(link(x.r.name))}">${esc(x.name)}</a>` : esc(x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<p>${x.v ? line(x.v) + (x.missing?.length ? `. No macros yet for ${esc(x.missing.join(', '))}` : '') : x.r ? `<a href="${esc(link(x.r.name))}">This recipe has no macros per serving</a>` : 'No macros yet'}</p></div>${edit ? `<button class="btn" data-act="meal" data-date="${x.date}" data-meal="${mine() && x.meal === 'dinner' ? MY_DINNER : x.meal}" data-name="${esc(x.name)}" aria-label="${x.v ? 'Change' : 'Add macros to'} ${esc(x.name)}, ${esc(spoken(x.date))}">${x.v ? 'Change' : 'Add macros'}</button>` : ''}</li>`;
     };
     return `<div class="log">${shown.map((date) => { const all = list.filter((x) => x.date === date), v = all.filter((x) => x.v).map((x) => x.v); return `<section><h3><span>${esc(spoken(date))}${date.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + date.slice(0, 4)}</span>${v.length ? `<span>${say(total(v))}${total(v).protein === null ? '' : `, ${Math.round(total(v).protein)} g protein`}</span>` : ''}</h3><ul>${all.map(row).join('')}</ul></section>`; }).join('')}</div>${days.length > 7 ? `<button class="btn" data-act="macro-more">${more ? 'Show fewer' : days.length > 400 ? 'Show the last 400 days' : `Show all ${days.length} days`}</button>` : ''}`;
   }
 
   function html(rows, made) {
     const every = made ? example() : meal.eaten(), from = span ? plus(today(), 1 - Number(span)) : every[0]?.date ?? today(), list = every.filter((x) => x.date >= from && x.date <= today()), known = list.filter((x) => x.v);
-    if (!list.length) return `<div class="cards">${card('Macros', `<p class="nothing">${every.length ? 'Nothing is recorded in this period.' : `Nothing is recorded yet. Cooked dinners show here by themselves${mine() ? ', and <a href="#/meals/breakfast">breakfast and lunch</a> once you add them' : ''}.`}</p>`, { cls: 'full' })}</div>`;
+    if (!list.length) return `<div class="cards">${card('Macros', `<p class="nothing">${every.length ? 'Nothing is recorded in this period.' : `Nothing is recorded yet. Cooked dinners show here by themselves${mine() ? ', and <a href="#/meals">your other meals</a> once you add them' : ''}.`}</p>`, { cls: 'full' })}</div>`;
     const done = mine() ? completeDays(list) : null, full = done ? known.filter((x) => done.has(x.date)) : known, half = done ? new Set(list.map((x) => x.date)).size - done.size : 0; // a half-logged day would pull the averages down
     const sum = total((full.length ? full : known).map((x) => x.v)), sign = sum.own ? '' : '~', each = (k) => average(full, k, mine()), unknown = list.length - known.length, per = mine() ? 'a day' : 'a dinner';
     const share = energyShare(sum), sold = list.flatMap((x) => x.was ?? x).filter((x) => x.meal === 'dinner' && isSold(x.name)), spent = sold.reduce((n, x) => n + (x.cost?.n ?? 0), 0), places = new Map();

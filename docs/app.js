@@ -28,6 +28,7 @@ import { costs } from './costs.js';
 import { macros } from './macros.js';
 import { journal } from './journal.js';
 import { meals } from './meals.js';
+import { energy } from './energy.js';
 import { goals } from './goals.js';
 import { tracker } from './tracker.js';
 import { pastlog } from './pastlog.js';
@@ -125,10 +126,10 @@ const month = new Date().getMonth(); // South African seasons, October to March 
 const DEFAULTS = { season: month >= 9 || month <= 2 ? 'summer' : 'winter', type: '', time: '', fav: '', sort: 'oldest' };
 const find = {
   plan: { ...DEFAULTS, ...keep.get('find', {}), q: '' },
-  book: { season: '', type: '', time: '', fav: '', sort: 'name', q: '', group: '' },
+  book: { season: '', type: '', time: '', fav: '', sort: 'name', q: '', group: '', all: '' },
 };
 if (find.plan.type === 'meatless') find.plan.type = 'vegetarian'; // the tag's name until 27 December 2026, may still be saved as a filter
-const PARTS = V.PARTS; // the planner lists these only when asked
+const PARTS = V.PARTS; // the lists show these only when asked
 
 let common = {};
 function shares() { // what a recipe has in common with the other planned days; kept until the plan or a recipe changes
@@ -137,6 +138,8 @@ function shares() { // what a recipe has in common with the other planned days; 
   return common.of;
 }
 
+const dinners = (where) => !find[where].type && (where === 'plan' || (!find[where].group && !find[where].all)); // desserts, sides, spices and drinks only when asked
+
 function search(where) {
   const f = find[where], words = V.norm(f.q).split(/\s+/).filter(Boolean);
   const out = (groupOf(recipes(), f.group)?.list ?? recipes()).filter((r) => {
@@ -144,7 +147,7 @@ function search(where) {
     if (words.length) return words.every((w) => text.includes(w)); // a search looks through everything
     if (f.fav && !isFavourite(r)) return false;
     if (f.season && !r.season.includes(f.season)) return false;
-    if (f.type ? !r.types.includes(f.type) : where === 'plan' && r.types.some((t) => PARTS.includes(t))) return false;
+    if (f.type ? !r.types.includes(f.type) : dinners(where) && r.types.some((t) => PARTS.includes(t))) return false;
     return !f.time || (r.minutes !== null && r.minutes <= Number(f.time));
   });
   if (words.length) { const q = V.norm(f.q); return out.sort((a, b) => V.norm(b.name).includes(q) - V.norm(a.name).includes(q)); }
@@ -160,7 +163,7 @@ function filterBar(where) {
   return `<div class="line"><div class="seg" role="group" aria-label="Season">${[['', 'All'], ['summer', 'Summer'], ['winter', 'Winter']].map(([v, t]) => `<button type="button" ${on('season', v)}>${t}</button>`).join('')}</div>
     ${pick('time', 'Total time', [['', 'Any time'], ['30', '30 min or less'], ['60', '1 hour or less']])}
     ${pick('sort', 'Order', [['oldest', 'Not had lately'], ...(where === 'plan' ? [['shared', 'Shares items']] : []), ['protein', 'Most protein'], ['light', 'Fewest kcal'], ['name', 'A to Z']])}</div>
-    <div class="line scroll">${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
+    <div class="line scroll">${where === 'book' && !f.group ? `<button type="button" class="chip" data-act="filter" data-where="book" data-k="all" data-v="yes" aria-pressed="${dinners(where)}">Dinners only</button>` : ''}${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
 }
 
 // A list of recipes shows only its search. The filters, and beside the plan the dinners without a recipe, open from a button
@@ -170,7 +173,7 @@ const toolsHtml = (where) => filtersButton(where, tool[where] === 'filters', act
 const SORTS = { oldest: 'Not had lately', shared: 'Shares items', protein: 'Most protein', light: 'Fewest kcal', name: 'A to Z' }, PLAIN = { plan: 'oldest', book: 'name' };
 function active(where) { // the filters that are on: [key, the value that takes it off, label]
   const f = find[where];
-  return [f.season && ['season', '', cap(f.season)], f.time && ['time', f.time, f.time === '30' ? '30 min or less' : '1 hour or less'], f.fav && f.group !== 'favourites' && ['fav', f.fav, 'Favourites'], f.type && ['type', f.type, cap(f.type)], f.sort !== PLAIN[where] && ['sort', PLAIN[where], SORTS[f.sort] + (f.sort === 'name' ? '' : ' first')]].filter(Boolean);
+  return [where === 'book' && dinners(where) && ['all', 'yes', 'Dinners only'], f.season && ['season', '', cap(f.season)], f.time && ['time', f.time, f.time === '30' ? '30 min or less' : '1 hour or less'], f.fav && f.group !== 'favourites' && ['fav', f.fav, 'Favourites'], f.type && ['type', f.type, cap(f.type)], f.sort !== PLAIN[where] && ['sort', PLAIN[where], SORTS[f.sort] + (f.sort === 'name' ? '' : ' first')]].filter(Boolean);
 }
 let other = false; // the box for the name of a dinner without a recipe
 const noneHtml = () => `<div class="row" role="group" aria-label="Without a recipe">${[...new Set([...NOT_COOKED, ...idea.all().map((i) => i.name)])].map((n) => `<button type="button" class="btn" data-act="text" data-name="${esc(n)}">${esc(n)}</button>`).join('')}<button type="button" class="btn${other ? ' on' : ''}" data-act="other" aria-expanded="${other}">Other</button></div>${other ? `<form data-form="other" class="add"><input class="field" name="name" maxlength="100" aria-label="Name of the dinner" placeholder="Name of the dinner" autocomplete="off" enterkeyhint="done"><button class="btn main">${over() ? 'Save' : 'Plan it'}</button><p class="problem" role="alert"></p></form><p class="muted">Saved by name only, without a recipe. Once cooked, it counts in Analytics.</p>` : ''}`;
@@ -764,6 +767,7 @@ const forms = {
 const person = profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door, testing });
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
+app.energy = energy(app);
 const price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food }), goal = goals({ ...app, meal });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check({ ...app, missed }), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
