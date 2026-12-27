@@ -612,7 +612,7 @@ function refresh() {
     el.innerHTML = html; el.was = html;
     if (key) [...el.querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
   }
-  showImages(); diary.paint();
+  person.paint(); showImages(); diary.paint();
 }
 
 // ---------- events ----------
@@ -706,7 +706,7 @@ setInterval(pull, 30000);
 const forms = {}, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
 const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check(app) }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check(app) }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, picture, mainOf });
 app.person = person; // who uses this device: me(), all(), pick()
 const price = costs(app), food = macros(app);
 const fromLink = importing(app), photo = photos({ ...app, pictures });

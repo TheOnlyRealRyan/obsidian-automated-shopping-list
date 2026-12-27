@@ -26,9 +26,11 @@ export function deckFor({ recipes, days, season, me, note, today }) {
 // Stands in for a photo: a plate with a knife and a fork, in the colour of the recipe's type
 export const DISH = '<svg viewBox="0 0 120 72" aria-hidden="true"><circle cx="60" cy="36" r="25"/><circle cx="60" cy="36" r="15"/><path d="M18 12v12a6 6 0 0 0 12 0V12M24 12v48M98 60V12c-7 4-9 14-9 24h9"/></svg>';
 
+const AHEAD = 5; // cards in the pile, so that the next photos are there before they are needed
+
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
-export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, refresh, route, DEFAULTS, mainOf }) {
+export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, refresh, route, DEFAULTS, mainOf, picture }) {
   let saved = {}, deck = null, last = null, leaving = false;
   const today = () => dayOf(new Date());
   const note = () => { const text = store.view().people; if (saved.text !== text) saved = { text, ...readPeople(text) }; return saved; };
@@ -75,19 +77,50 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
   }
 
   const tint = (r) => (r.types[0] ? ` style="--c:var(--${r.types[0]})"` : '');
-  const card = (r, top) => `<article class="swipe-card"${top ? ` data-swipe="${esc(r.name)}"` : ' aria-hidden="true" inert'}><div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><h2>${node(r)}${esc(r.name)}</h2>
-    <p class="muted one">${esc([time(r), r.cuisine, made(r)].filter(Boolean).join(', '))}</p><p class="two">${esc(mainOf(r).slice(0, 8).join(', '))}</p>${top ? `<a href="${esc(link(r.name))}" draggable="false">Open recipe</a><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span>` : ''}</div></article>`;
+  const card = (r) => `<div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-photo="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><h2>${node(r)}${esc(r.name)}</h2>
+    <p class="muted one">${esc([time(r), r.cuisine, made(r)].filter(Boolean).join(', '))}</p><p class="two">${esc(mainOf(r).slice(0, 8).join(', '))}</p><a href="${esc(link(r.name))}" draggable="false">Open recipe</a><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span></div>`;
+
+  // The top card and the ones after it. A card stays the same element from the back of the pile to the top, so its photo
+  // is loaded once, while it is still waiting behind the others
+  function paint() {
+    const box = $('.swipes');
+    if (!box) return;
+    const old = new Map([...box.children].map((el) => [el.dataset.name, el])), pile = cards().slice(0, AHEAD);
+    pile.forEach((r, i) => {
+      let el = old.get(r.name);
+      const html = card(r);
+      old.delete(r.name);
+      if (!el) { el = document.createElement('article'); el.className = 'swipe-card'; el.dataset.name = r.name; box.append(el); }
+      if (el.was !== html) { el.innerHTML = html; el.was = html; }
+      el.inert = i > 0; el.style.zIndex = AHEAD - i;
+      if (i) { delete el.dataset.swipe; el.ariaHidden = 'true'; } else { el.dataset.swipe = r.name; el.ariaHidden = null; }
+      el.classList.toggle('later', i > 1);
+      photo(el);
+    });
+    for (const el of old.values()) el.remove();
+  }
+  async function photo(card) {
+    const img = $('[data-photo]', card);
+    if (!img?.hidden || img.busy) return;
+    img.busy = true;
+    const src = await picture(img.dataset.photo);
+    if (src) { img.src = src; await img.decode().catch(() => {}); img.hidden = false; } // shown when it is ready to draw
+    img.busy = false;
+  }
 
   function deckHtml() {
     if (!me()) return whoHtml();
-    const [a, b] = cards();
-    if (!a) return `<p>That was every dinner for now. A “not now” comes back after two weeks.</p><div class="row" style="margin-top:14px"><button class="btn" data-act="swipe-again">Swipe again from the start</button></div>`;
-    return `<div class="swipes">${b ? card(b, false) : ''}${card(a, true)}</div>
-      <div class="swipe-do"><button class="btn" data-act="swipe" data-yes="">Not now</button><button class="btn main" data-act="swipe" data-yes="1">Yes</button></div>
-      <div class="swipe-back"><button class="link" data-act="swipe-undo"${last ? '' : ' style="visibility:hidden"'}>Undo last swipe</button></div>${waiting()}`;
+    if (!cards().length) return `<p>That was every dinner for now. A “not now” comes back after two weeks.</p><div class="row" style="margin-top:14px"><button class="btn" data-act="swipe-again">Swipe again from the start</button></div>`;
+    return `<div class="swipes"></div>
+      <div class="swipe-do"><button class="btn" data-act="swipe" data-yes="">Not now</button><button class="btn main" data-act="swipe" data-yes="1">Yes</button></div>`;
   }
 
-  function waiting() { // under the card, because it changes while swiping
+  function underHtml() { // apart from the cards, because it changes with every swipe
+    if (!me() || !cards().length) return '';
+    return `<div class="swipe-back"><button class="link" data-act="swipe-undo"${last ? '' : ' style="visibility:hidden"'}>Undo last swipe</button></div>${waiting()}`;
+  }
+
+  function waiting() {
     const all = recent(note().votes, today()), of = (p) => all.filter((v) => norm(v.who) === norm(p)), mine = new Set(of(me()).map((v) => norm(v.name)));
     const n = (p) => of(p).filter((v) => !mine.has(norm(v.name))).length; // the ones still to answer
     return `<p class="muted waiting">${esc(others().filter(n).map((p) => `${p} has ${n(p)} ${n(p) === 1 ? 'swipe' : 'swipes'} waiting for you.`).join(' '))}</p>`;
@@ -155,9 +188,9 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
 
   pages.match = {
     title: 'Swipe to match',
-    html: () => `<div class="pad swiping"><h1>Swipe to match</h1><div data-part="match-top" class="intro">${topHtml()}</div><div data-part="match-deck">${deckHtml()}</div><section data-part="match-made">${madeHtml()}</section></div>`,
+    html: () => `<div class="pad swiping"><h1>Swipe to match</h1><div data-part="match-top" class="intro">${topHtml()}</div><div data-part="match-deck">${deckHtml()}</div><div data-part="match-under">${underHtml()}</div><section data-part="match-made">${madeHtml()}</section></div>`,
     after: () => refresh(),
-    parts: { 'match-top': topHtml, 'match-deck': deckHtml, 'match-made': madeHtml },
+    parts: { 'match-top': topHtml, 'match-deck': deckHtml, 'match-under': underHtml, 'match-made': madeHtml },
   };
 
   // ---------- matches ----------
@@ -186,5 +219,5 @@ export function match({ $, esc, keep, store, plan, planDay, recipes, recipe, nod
     }
   }
 
-  return { me, all, pick, settings, check };
+  return { me, all, pick, settings, check, paint };
 }
