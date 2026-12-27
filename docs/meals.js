@@ -225,7 +225,7 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
   acts['meal-day'] = (b) => { day = b.dataset.date; if (wide.matches) refresh(); else open({ date: day, meal: kind() }); };
   pages.meals = {
     title: 'Macros',
-    html: () => `<div class="plan"><section class="week"><div class="top"><h1>Macros</h1><a class="btn" href="#/analytics/macros">See the charts</a></div>${nav()}<div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol><p class="muted only">${kind() === MY_DINNER ? 'Starts from the dinner plan. What you change here counts only in your macros, and the plan stays as it is.' : 'Only on your profile.'}</p></section><section class="panel" aria-label="${cap(labelOf(kind()))}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section></div>`,
+    html: () => `<div class="plan"><section class="week"><div class="top"><h1>Macros</h1><a class="btn" href="#/analytics/macros">See the charts</a></div>${nav()}<div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol><p class="muted only">${kind() === MY_DINNER ? 'Starts from the dinner plan. What you change here counts only in your macros, and the plan stays as it is.' : 'Only on your profile.'}</p>${kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}</section><section class="panel" aria-label="${cap(labelOf(kind()))}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section></div>`,
     after: refresh,
     parts: { weeks: () => when.nav(), 'meal-week': weekHtml, 'meal-day': panelHtml },
   };
