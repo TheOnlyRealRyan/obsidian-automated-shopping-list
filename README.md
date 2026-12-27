@@ -13,6 +13,8 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Portions, last made | `scale` and `last made` in the recipe's properties |
 | Favourites and your own tags | `tags` in the recipe's properties. A favourite has the tag `favourite` |
 | Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table |
+| Scores, minutes and what to change next time | the columns "Rating" (`Ryan 4, Sam 5`), "Minutes" and "Next time" in that same table, made with the first value |
+| Photos | added on a recipe's page, saved in `Media/Images` and linked at the top of the note. A replaced photo stays in the folder |
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | What is in the kitchen (What can I make) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
 | The people, their swipes and their matches | `Personal/Food/Lists/Dinner People.md`, made with the first name |
@@ -23,10 +25,13 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
 - `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; an item can be moved on the site, which is remembered in the vault. `docs/shop.js` adds the extra items, the moved ones and the kitchen to the list.
-- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the seven notes above from the Lists folder, nothing else in Drive.
+- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the notes above from the Lists folder, nothing else in Drive except adding photos to `Media/Images`. For a recipe from a link it also reads that web page.
 - `docs/suggest.js` picks dinners for the empty days, `docs/roulette.js` is the wheel, and `docs/check.js` lists recipes with no season, time, servings or ingredients. Recipes tagged `drink`, `dessert`, `side` or `spice` are never offered as a dinner.
+- `docs/costs.js` estimates what a recipe costs, per dinner and per week, from the prices in `docs/prices.js`. Change a price there and every estimate follows. A `cost` in a recipe such as `R180` wins over the estimate; one starting with `~` is an estimate kept for Obsidian.
+- `docs/import.js` finds the recipe in a web page and fills in the form. `docs/photo.js` makes a photo smaller and saves it.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
 - `docs/match.js` is Swipe to match. Everyone signs in with the same password and picks their name once on each device. A dinner that all of them say yes to goes on the first free day. A swipe counts for two weeks. `docs/people.js` reads and writes the note.
+- `docs/journal.js` asks for a score after cooking, runs the cooking clock, shows On this day, and adds the Monthly report and Badges sections to Analytics. `docs/cooks.js` does the counting for it and `docs/story.js` draws the report as pictures. Badges and stamps are worked out from the history each time, so nothing else is stored.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
 - `docs/dates.js` gives the plan its dates and reads the other weeks.
 - `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.

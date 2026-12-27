@@ -13,7 +13,7 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('base64');
 const PLAN = '> | Day | Dinner |\n> | --- | --- |\n> | Fri | [[Lasagna]] |\n> | Sat |  |\n';
 
 export function world({ old = false } = {}) {
-  const drive = new Map(), props = {}, cache = {};
+  const drive = new Map(), props = {}, cache = {}, web = {};
   let n = 0;
   const add = (name, parent, text) => { const id = 'id' + ++n; drive.set(id, { id, name, parents: [parent], text, trashed: false, t: n }); return id; };
   const meta = (f) => ({ id: f.id, name: f.name, parents: f.parents, trashed: f.trashed, md5Checksum: md5(f.text) });
@@ -22,15 +22,16 @@ export function world({ old = false } = {}) {
     const u = new URL(url), id = u.pathname.split('/files/')[1];
     if (u.hostname === 'oauth2.googleapis.com') { const t = JSON.parse(u.searchParams.get('id_token')); return t.bad ? answer(400, {}) : answer(200, t); }
     if (u.hostname === 'lh3.example') return answer(200, 'jpeg ' + url, 'image/jpeg');
+    if (web[url]) { assert.equal(o.headers.Authorization, undefined); return web[url]; }
     assert.equal(o.headers.Authorization, 'Bearer token');
     if (u.pathname.startsWith('/upload/') && !id) {
       const [, m, t] = Buffer.from(o.payload).toString('utf8').split(/--part\w+(?:\r\n|--)/), after = (s) => s.slice(s.indexOf('\r\n\r\n') + 4, -2);
-      const j = JSON.parse(after(m)); return answer(200, meta(drive.get(add(j.name, j.parents[0], after(t)))));
+      const j = JSON.parse(after(m)); return answer(200, meta(drive.get(add(j.name, j.parents[0], /base64/.test(t) ? Buffer.from(after(t), 'base64').toString('latin1') : after(t)))));
     }
     if (u.pathname.startsWith('/upload/')) { const f = drive.get(id); f.text = Buffer.from(o.payload).toString('utf8'); f.t = ++n; return answer(200, meta(f)); }
     if (id) { const f = drive.get(id); if (!f) return answer(404, {}); return answer(200, u.searchParams.get('alt') === 'media' ? f.text : meta(f)); }
     const q = u.searchParams.get('q'), img = q.match(/name = '(.*?)' and/);
-    if (img) return answer(200, { files: img[1] === 'a.png' ? [{ thumbnailLink: 'https://lh3.example/x=s220' }] : [] });
+    if (img) { const f = [...drive.values()].find((x) => x.name === img[1].replace(/\\'/g, "'") && x.parents[0] === 'I'); return answer(200, { files: img[1] === 'a.png' ? [{ thumbnailLink: 'https://lh3.example/x=s220' }] : f ? [{ id: f.id, size: '9', mimeType: 'image/jpeg' }] : [] }); }
     const parents = [...q.matchAll(/'(\w+)' in parents/g)].map((m) => m[1]);
     return answer(200, { files: [...drive.values()].filter((f) => !f.trashed && parents.includes(f.parents[0])).sort((a, b) => b.t - a.t).map(meta) });
   };
@@ -74,7 +75,7 @@ export function world({ old = false } = {}) {
   add('Lasagna.md', 'R', V.newRecipe('Lasagna', { ingredients: '1 egg', directions: 'Bake.', servings: '4' }));
   add('Lasagna (conflict 2026-12-25-22-23-29).md', 'R', 'old');
   add('Dinner Plan.md', 'L', PLAN); add('Master Shopping List.md', 'L', '# Full List\n'); add('Wine List.md', 'L', 'private');
-  return { post, server, browser, obsidian, props, update: () => start(code) };
+  return { post, server, browser, obsidian, props, web, answer, update: () => start(code) };
 }
 const settle = async (s) => { while (s.busy) await s.busy.catch(() => {}); };
 const plan = (row, day, from, to) => ({ doc: 'plan', do: 'plan', row, day, from, to, link: true });
@@ -186,6 +187,28 @@ test('pictures', async () => {
   const w = world(), s = await w.browser();
   assert.match(Buffer.from((await s.ask('image', { name: 'a.png' })).data, 'base64').toString(), /=s1200$/);
   assert.equal((await s.ask('image', { name: 'b.png' })).missing, true);
+});
+
+test('a photo: saved under a free name, linked in the note, and shown before Drive has scaled it', async () => {
+  const w = world(), s = await w.browser(), data = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  assert.deepEqual([(await s.ask('photo', { name: "Mom's pie", data })).name, (await s.ask('photo', { name: "Mom's pie", data })).name], ["Mom's pie.jpg", "Mom's pie 2.jpg"]);
+  assert.equal(Buffer.from([...w.obsidian.drive.values()].find((f) => f.name === "Mom's pie.jpg").text, 'latin1').toString('base64'), data);
+  assert.equal((await s.ask('image', { name: "Mom's pie.jpg" })).type, 'image/jpeg');
+  await assert.rejects(s.ask('photo', { name: 'x', data: 'PHN2Zz4=' }), /not a JPEG/);
+  s.add({ doc: recipeDoc('Lasagna'), do: 'photo', file: 'Lasagna.jpg' }); await settle(s);
+  assert.match(w.obsidian.text('Lasagna'), /---\n!\[\[Lasagna\.jpg\]\]\n### Lasagna/);
+});
+
+test('a web page: only the recipe comes back, and a refusal is told apart', async () => {
+  const w = world(), s = await w.browser();
+  w.web['https://a.example/pie'] = w.answer(200, '<script type="application/ld+json">{"@type":"Recipe"}</script><script type="application/ld+json">{"@type":"Person"}</script>');
+  w.web['https://a.example/old'] = w.answer(200, '<style>x</style><p>Pie</p><script>1</script>');
+  w.web['https://a.example/no'] = w.answer(403, 'no');
+  const ask = async (url) => JSON.parse(JSON.stringify(await s.ask('page', { url })));
+  assert.deepEqual(await ask('https://a.example/pie'), { blocks: ['{"@type":"Recipe"}'] });
+  assert.deepEqual(await ask('https://a.example/old'), { blocks: [], page: '<p>Pie</p>' });
+  assert.match((await ask('https://a.example/no')).refused, /403/);
+  await assert.rejects(s.ask('page', { url: 'file:///etc' }), /not the address/);
 });
 
 test('changes made on the saved copy reach Drive after connecting', async () => {

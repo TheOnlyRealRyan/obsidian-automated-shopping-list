@@ -8,6 +8,7 @@ import * as V from './vault.js';
 import { history } from './vault-scripts.js';
 import * as P from './people.js';
 import { shopOps } from './shop.js';
+import { setCook } from './cooks.js';
 import { WEEKS, applyWeeks, isDate } from './dates.js';
 
 const KEY = 'recipes';
@@ -38,9 +39,11 @@ function apply(op, text) {
   if (op.do === 'match') return { text: P.setMatch(text, op) };
   if (op.doc === 'shop' && shopOps[op.do]) return { text: shopOps[op.do](text, op) };
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
+  if (op.do === 'photo') return { text: V.setImage(text, op.file) };
   if (op.do === 'idea') return { text: V.setIdea(text, op) };
   if (op.do === 'kitchen') return { text: V.setKitchen(text, op) };
   if (op.do === 'cook') return { text: op.on ? history.add(text, op) : history.remove(text, op) };
+  if (op.do === 'rate') return { text: setCook(text, op) }; // the score, minutes and note of one cook
   if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
   if (op.do === 'edit') {
     try { return { text: V.editRecipe(text, op.fields) }; } catch (e) { return { refused: 'Not saved: ' + e.message + '.' }; }
@@ -182,7 +185,7 @@ export class Store {
       s.files[r.id] = { id: r.id, name: r.name, kind: 'recipe', ver: r.ver, text: op.text };
       if (renamed) for (const o of s.ops) {
         if (o.doc === op.doc) o.doc = recipeDoc(r.name);
-        if (o.do === 'cook' && V.norm(o.name) === V.norm(op.name)) o.name = r.name;
+        if ((o.do === 'cook' || o.do === 'rate') && V.norm(o.name) === V.norm(op.name)) o.name = r.name;
         if (o.do === 'plan' || o.do === 'swap') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
       }
     });

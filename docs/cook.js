@@ -64,11 +64,11 @@ export function openCook(r) {
   }
   view.setAttribute('aria-label', 'Cooking ' + r.name);
   view.innerHTML = `<header><button class="btn" data-cook="close">Close</button><b>${kit.esc(r.name)}</b><button class="btn" data-cook="list" aria-expanded="false" aria-controls="cook-list">Ingredients</button></header>
-    <div class="cook-timers"></div>
+    <div class="cook-clock"></div><div class="cook-timers"></div>
     <div class="cook-main"><section class="cook-step" tabindex="-1" aria-live="polite"></section><section id="cook-list" class="cook-list" aria-label="Ingredients"><h2>Ingredients${r.scale === 1 ? '' : ', ' + r.scale + 'x'}</h2>${kit.ingredients(r)}</section></div>
     <footer><button class="btn" data-cook="back">Back</button><button class="btn main" data-cook="next"></button></footer>`;
   document.documentElement.style.overflow = 'hidden';
-  view.showModal(); drawPill();
+  view.showModal(); drawPill(); kit.clock.open(view.querySelector('.cook-clock'), r);
   draw(); drawTimers(); awake();
   view.querySelector('.cook-step').focus({ preventScroll: true });
 }
