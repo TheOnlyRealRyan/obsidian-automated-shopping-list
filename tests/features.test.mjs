@@ -10,7 +10,7 @@ import { readRecipe } from '../docs/vault.js';
 import { cookedDates, planText } from '../docs/week.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { score } from '../docs/switcher.js';
-import { allItems, covers, fridgeItems, mainItems, matching, rankByHave, sharing } from '../docs/have.js';
+import { allItems, covers, fridgeItems, mainItems, matching, rankByHave, sharing, sift } from '../docs/have.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
 const NOW = new Date(2026, 11, 26, 12).getTime(), ago = (days) => new Date(NOW - days * 86400000);
@@ -80,6 +80,17 @@ test('in my fridge: every ingredient once, ticked by what is at home, and filter
   assert.deepEqual([of('chicken thigh').stored, of('chicken thigh').by, of('lime').by, of('red onion').by], [undefined, 'chicken', undefined, undefined]);
   assert.deepEqual(matching(all, 'oni re').map((i) => i.key), ['red onion']);
   assert.equal(matching(all, '').length, all.length);
+});
+
+test('in my fridge: the filters add up', () => {
+  const I = (key, aisle, uses, o) => ({ key, name: key, aisle, uses, ...o });
+  const all = [I('rice', 'Pantry', 9), I('honey', 'Pantry', 1, { stored: 'honey' }), I('leek', 'Fruit and vegetables', 3), I('red onion', 'Fruit and vegetables', 5, { by: 'onion' })];
+  const got = (f, kept) => sift(all, f, { needed: new Set(['honey', 'leek']), kept }).map((i) => i.key).join();
+  assert.equal(got({}), 'rice,honey,leek,red onion');
+  assert.equal(got({ section: 'Pantry' }), 'rice,honey');
+  assert.equal(got({ section: 'Pantry', planned: 'yes' }), 'honey');
+  assert.equal(got({ often: 'yes', lacking: 'yes' }), 'rice,leek');
+  assert.equal(got({ lacking: 'yes' }, new Map([['honey', 'honey']])), 'rice,honey,leek');
 });
 
 test('a new week: the days get their dates, counting back from today', () => {
