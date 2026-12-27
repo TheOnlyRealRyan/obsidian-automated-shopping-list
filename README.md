@@ -15,11 +15,12 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Ideas to try | the list under "To try" in `Personal/Food/Lists/Dinner ideas.md`, made with the first idea if the vault has no such note |
 | What is in the kitchen (What can I make) | the bullets in `Personal/Food/Lists/In the kitchen.md`, made with the first ingredient |
 | Ticks on the shopping list | the "Shopping state" callout in `Personal/Food/Lists/Master Shopping List.md` |
+| Extra shopping items, and items moved to another shop section | the "Extra shopping items" and "Shop sections" callouts in the same note. Items in the kitchen note count as ticked on the site; one unticked there goes under "Needed anyway" until the next reset |
 
 ## Parts
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
-- `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; add a word to its lists when something lands in the wrong section.
+- `docs/cook.js` is the cooking view with its timers. `docs/aisles.js` decides where in the shop an item is; an item can be moved on the site, which is remembered in the vault. `docs/shop.js` adds the extra items, the moved ones and the kitchen to the list.
 - `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder and the five notes above from the Lists folder, nothing else in Drive.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
 - `tools/vault-scripts/` holds exact copies of `Dev/Scripts/recipe-lib` in the vault. After changing one there, copy it here and run `python3 tools/vault_scripts.py`, which makes `docs/vault-scripts.js`.
