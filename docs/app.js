@@ -181,8 +181,8 @@ function tallyHtml(where, text) { // how many there are, and the filters that ar
 
 let sel = null; // the row being planned
 
-// Cost and calories: of a recipe while it is still to come, and of a dinner without one also afterwards
-const detail = (d, name, r, end) => (r ? !end && [price.short(r), food.short(r)].filter(Boolean).join(', ') : name && meal.short(d.date, name));
+// The cost: of a recipe while it is still to come, and of a dinner without one also afterwards
+const detail = (d, name, r, end) => (r ? !end && price.short(r) : name && meal.short(d.date, name));
 
 function weekHtml() {
   const today = iso(new Date());
@@ -262,7 +262,7 @@ const pages = {};
 pages.plan = {
   title: 'Dinner plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><div class="top"><h1>Dinner plan</h1><div class="tools" data-part="copy">${copyHtml()}</div></div>${meal.nav('plan')}<div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="week">${weekHtml()}</ol><section class="facts" data-part="facts">${factsHtml()}</section><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><div class="top"><h1>Dinner plan</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="week">${weekHtml()}</ol><section class="facts" data-part="facts">${factsHtml()}</section><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches || when.at < -BACK) { sel = null; if (wide.matches) drawPanel(); return; }
@@ -450,9 +450,11 @@ const TABS = [
   ['recipes', 'Recipes', 'Recipes', '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5zM5 17.5h14M9 7.5h6"/>'],
   ['shopping', 'Shopping', 'Shopping', '<path d="M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8"/>'],
   ['have', 'In my fridge', 'Fridge', '<path d="M6.5 3h11A1.5 1.5 0 0 1 19 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM5 10h14M8.5 6v1.5M8.5 13v3"/>'],
+  ['meals', 'Macros', 'Macros', '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M16 3.500A8 8 0 0 1 20.500 8H16z"/>'],
   ['analytics', 'Analytics', 'Analytics', '<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>'],
   ['new', '', 'Add', '<path d="M12 5v14M5 12h14"/>'],
 ];
+const tabs = () => TABS.filter(([id]) => id !== 'meals' || meal.mine()); // the macros are only for Ryan
 let open = keep.get('open', []);
 
 function status() {
@@ -468,10 +470,10 @@ function frame(page, arg) {
   const tab = (href, label, on, close) => `<div class="tab ${close ? 'page' : ''} ${on ? 'on' : ''}"><a href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}</a>${close ? `<button data-act="shut" data-name="${esc(close)}" aria-label="Close ${esc(close)}">×</button>` : ''}</div>`;
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
-  $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + TABS.slice(0, 5).map(([id, label]) => tab('#/' + id, label, page === id || (id === 'plan' && page === 'meals'))).join('') +
+  $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + tabs().slice(0, -1).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
     `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
     `<div class="crumb">${['recipe', 'edit', 'new', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Go to (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}${person.button()}`;
-  $('#nav').innerHTML = TABS.map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && ['match', 'meals'].includes(page)) || (id === 'recipes' && ['recipe', 'edit'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+  $('#nav').innerHTML = tabs().map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }

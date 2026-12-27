@@ -76,7 +76,7 @@ test('sums for days and months', () => {
 
 test('the week in numbers counts a dinner without a recipe once it has details', () => {
   const { rows, left } = factsOf([{ date: 'a', name: 'Takeaways', r: null, cost: { n: 240, own: true }, food: { kcal: 900, protein: 40, own: true } }, { date: 'b', name: 'Leftovers', r: null, cost: null, food: null }], { days: 7, rand: (n) => 'R' + n });
-  assert.deepEqual([rows.find((r) => r.label === 'Cost').value, rows.find((r) => r.label === 'Calories a serving').value, left], ['R240', '900 kcal', ['Leftovers']]);
+  assert.deepEqual([rows.find((r) => r.label === 'Cost').value, rows.find((r) => r.label === 'Protein a serving').value, left], ['R240', '40 g', ['Leftovers']]);
 });
 
 test('meals reach their own note in Drive, and wait for a script that does not know it', async () => {
@@ -98,4 +98,15 @@ test('a meal with only its kcal leaves the other figures open', async () => {
   assert.equal(average(list, 'kcal', true), 800);
   assert.equal(average(list, 'protein', true), 30);
   assert.equal(average([list[0]], 'fat', false), null);
+});
+
+test('my dinner is a row of its own, beside the dinner of the plan', async () => {
+  const { scaled, servingsOf } = await import('../docs/meals.js');
+  const put = (text, meal, to) => setMeal(text, { date: '2026-12-28', meal, to }), mine = { name: 'Lasagna', from: '', details: '1.5 servings', cost: null, kcal: 900, protein: 45, carbs: 80, fat: 40, est: true };
+  const both = put(put('', 'my dinner', mine), 'dinner', TAKE), list = readMeals(both);
+  assert.deepEqual(list.map((m) => m.meal), ['dinner', 'my dinner']);
+  assert.equal(servingsOf(list[1]), 1.5);
+  assert.deepEqual(readMeals(put(both, 'my dinner', null)), [list[0]]);
+  assert.deepEqual(readMeals(swapMeals(both, { date: '2026-12-28', date2: '2026-12-30' })).map((m) => [m.date, m.meal]), [['2026-12-28', 'my dinner'], ['2026-12-30', 'dinner']]);
+  assert.deepEqual(scaled({ kcal: 600, protein: 30, carbs: null, fat: 27, own: false }, 1.5), { kcal: 900, protein: 45, carbs: null, fat: 41, own: false });
 });

@@ -5,14 +5,17 @@
 //   | 2026-12-28 | Breakfast | 2 eggs    |         |                     |      | ~140 | 13      | 1     | 10  |
 // "What" of a dinner is its name on the plan. Cost is for the whole table of people, in rand; the macros are for one person,
 // in grams. "~" before the kcal says that they are an estimate. There is one row for each date and meal.
+// "My dinner" is what Ryan had, where that is not the same as the dinner plan. It counts only in Ryan's macros.
 import { eolOf, lines, norm, rebuild, tableWith } from './vault.js';
 
 export const MEALS = ['breakfast', 'lunch', 'dinner'];
+export const MY_DINNER = 'my dinner';
+const KINDS = [...MEALS, MY_DINNER];
 export const MACROS = ['kcal', 'protein', 'carbs', 'fat'];
 const HEAD = ['Date', 'Meal', 'What', 'From', 'Details', 'Cost', 'kcal', 'Protein', 'Carbs', 'Fat'];
 export const MEAL_NOTE = `# Meals
 
-Dinners without a recipe, such as takeaways and leftovers, and Ryan's breakfasts and lunches. The Dinners site keeps this note, and rows can be changed by hand. Cost is for everyone, in rand. Macros are for one person, and ~ marks an estimate.
+Dinners without a recipe, such as takeaways and leftovers, and Ryan's breakfasts and lunches. My dinner is what Ryan had where that differs from the dinner plan. The Dinners site keeps this note, and rows can be changed by hand. Cost is for everyone, in rand. Macros are for one person, and ~ marks an estimate.
 
 | ${HEAD.join(' | ')} |
 |${' --- |'.repeat(HEAD.length)}
@@ -38,10 +41,10 @@ export function readMeals(text) { // [{ date, meal, name, from, details, cost, k
   return (t?.rows.slice(2) ?? []).map(({ cells }) => {
     const get = (k) => cells[t.at[k]] ?? '';
     return { date: get('date'), meal: norm(get('meal')), name: plain(get('what')), from: plain(get('from')), details: plain(get('details')), cost: numberOf(get('cost')), ...Object.fromEntries(MACROS.map((k) => [k, numberOf(get(k))])), est: /^\s*~/.test(get('kcal')) };
-  }).filter((m) => /^\d{4}-\d\d-\d\d$/.test(m.date) && MEALS.includes(m.meal) && m.name);
+  }).filter((m) => /^\d{4}-\d\d-\d\d$/.test(m.date) && KINDS.includes(m.meal) && m.name);
 }
 
-const order = (r, at) => r.cells[at.date] + MEALS.indexOf(norm(r.cells[at.meal]));
+const order = (r, at) => r.cells[at.date] + KINDS.indexOf(norm(r.cells[at.meal]));
 
 export function setMeal(text, { date, meal, to }) { // the row of one date and meal, or none when `to` is null. Columns of your own stay
   if (!table(lines(text))) { if (!to) return text; text = text.trimEnd() + '\n\n' + MEAL_NOTE.split('\n').slice(-3).join('\n'); }

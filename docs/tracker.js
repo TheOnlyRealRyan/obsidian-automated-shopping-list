@@ -2,7 +2,7 @@
 // breakfasts and lunches (meals.js). Everyone else sees the dinners only. Recipe macros are those of the recipe as it is now.
 import { M_KEYS, average, energyShare, spread, total } from './tally.js';
 import { bars, columns, donut, legend } from './charts.js';
-import { MEALS } from './mealnote.js';
+import { MEALS, MY_DINNER } from './mealnote.js';
 import { isSold, say } from './meals.js';
 import { iso, plus, shortDay, spoken } from './dates.js';
 import { norm } from './vault.js';
@@ -43,8 +43,8 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
   function log(list, made) { // every day with what was eaten, the latest first
     const days = [...new Set(list.map((x) => x.date))].reverse(), shown = more ? days.slice(0, 400) : days.slice(0, 7);
     const row = (x) => {
-      const sub = [x.e?.from, x.meal === 'dinner' && x.e?.details, x.cost && (x.cost.own ? '' : '~') + price.rand(x.cost.n)].filter(Boolean).join(', '), edit = !made && !(x.r && x.meal === 'dinner');
-      return `<li>${mine() ? `<span class="meal">${cap(x.meal)}</span>` : ''}<div><b>${x.r ? `<a href="${esc(link(x.r.name))}">${esc(x.name)}</a>` : esc(x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<p>${x.v ? line(x.v) : x.r ? `<a href="${esc(link(x.r.name))}">This recipe has no macros per serving</a>` : 'No macros yet'}</p></div>${edit ? `<button class="btn" data-act="meal" data-date="${x.date}" data-meal="${x.meal}" data-name="${esc(x.name)}" aria-label="${x.v ? 'Change' : 'Add macros to'} ${esc(x.name)}, ${esc(spoken(x.date))}">${x.v ? 'Change' : 'Add macros'}</button>` : ''}</li>`;
+      const plan = x.was?.map((d) => d.name).join(' and '), sub = [plan && norm(plan) !== norm(x.name) && `${plan} on the plan`, x.e?.from, x.meal === 'dinner' && x.e?.details, x.cost && (x.cost.own ? '' : '~') + price.rand(x.cost.n)].filter(Boolean).join(', '), edit = !made && (mine() || !x.r);
+      return `<li>${mine() ? `<span class="meal">${cap(x.meal)}</span>` : ''}<div><b>${x.r ? `<a href="${esc(link(x.r.name))}">${esc(x.name)}</a>` : esc(x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<p>${x.v ? line(x.v) : x.r ? `<a href="${esc(link(x.r.name))}">This recipe has no macros per serving</a>` : 'No macros yet'}</p></div>${edit ? `<button class="btn" data-act="meal" data-date="${x.date}" data-meal="${mine() && x.meal === 'dinner' ? MY_DINNER : x.meal}" data-name="${esc(x.name)}" aria-label="${x.v ? 'Change' : 'Add macros to'} ${esc(x.name)}, ${esc(spoken(x.date))}">${x.v ? 'Change' : 'Add macros'}</button>` : ''}</li>`;
     };
     return `<div class="log">${shown.map((date) => { const all = list.filter((x) => x.date === date), v = all.filter((x) => x.v).map((x) => x.v); return `<section><h3><span>${esc(spoken(date))}${date.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + date.slice(0, 4)}</span>${v.length ? `<span>${say(total(v))}${total(v).protein === null ? '' : `, ${Math.round(total(v).protein)} g protein`}</span>` : ''}</h3><ul>${all.map(row).join('')}</ul></section>`; }).join('')}</div>${days.length > 7 ? `<button class="btn" data-act="macro-more">${more ? 'Show fewer' : days.length > 400 ? 'Show the last 400 days' : `Show all ${days.length} days`}</button>` : ''}`;
   }
@@ -53,7 +53,7 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
     const every = made ? example() : meal.eaten(), from = span ? plus(today(), 1 - Number(span)) : every[0]?.date ?? today(), list = every.filter((x) => x.date >= from && x.date <= today()), known = list.filter((x) => x.v);
     if (!list.length) return `<div class="cards">${card('Macros', `<p class="nothing">${every.length ? 'Nothing is recorded in this period.' : `Nothing is recorded yet. Cooked dinners show here by themselves${mine() ? ', and <a href="#/meals/breakfast">breakfast and lunch</a> once you add them' : ''}.`}</p>`, { cls: 'full' })}</div>`;
     const days = new Set(known.map((x) => x.date)).size, sum = total(known.map((x) => x.v)), sign = sum.own ? '' : '~', each = (k) => average(known, k, mine()), unknown = list.length - known.length, per = mine() ? 'a day' : 'a dinner';
-    const share = energyShare(sum), sold = list.filter((x) => x.meal === 'dinner' && isSold(x.name)), spent = sold.reduce((n, x) => n + (x.cost?.n ?? 0), 0), places = new Map();
+    const share = energyShare(sum), sold = list.flatMap((x) => x.was ?? x).filter((x) => x.meal === 'dinner' && isSold(x.name)), spent = sold.reduce((n, x) => n + (x.cost?.n ?? 0), 0), places = new Map();
     for (const x of sold) { const label = x.e?.from || 'Place not filled in', k = norm(label); places.set(k, { label: places.get(k)?.label ?? label, n: (places.get(k)?.n ?? 0) + 1 }); }
     const averages = MEALS.map((m) => { const l = known.filter((x) => x.meal === m); return { label: cap(m), n: l.length ? Math.round(total(l.map((x) => x.v)).kcal / new Set(l.map((x) => x.date)).size) : 0 }; }).filter((x) => x.n);
     const seg = `<div class="seg" role="group" aria-label="Show">${M_KEYS.map((k) => `<button data-act="macro-key" data-v="${k}" aria-pressed="${key === k}">${WHAT[k]}</button>`).join('')}</div>`;

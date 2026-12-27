@@ -181,7 +181,6 @@ test('the week in numbers', () => {
     { label: 'Days with a dinner', value: '3 of 7', text: '4 days without one' },
     { label: 'Cost', value: '~R300', text: 'About R150 a dinner. Pho costs the most, R200.' },
     { label: 'Time to cook', value: '2 h', text: 'Pho takes the longest, 1 h 30 min.' },
-    { label: 'Calories a serving', value: '600 kcal', text: 'On average. Pho has the most, 700.' },
     { label: 'Protein a serving', value: '40 g', text: '' },
   ]);
 });

@@ -1,10 +1,11 @@
 // What was eaten beside the recipes. A dinner without one (takeaways, leftovers, eating out) can say where it came from, what it
-// was, what it cost and its macros; the plan goes on showing only its name. Ryan also has breakfast and lunch, for the macros.
+// was, what it cost and its macros; the plan goes on showing only its name. The Macros tab is Ryan's: breakfast, lunch, and dinner,
+// which starts from the dinner plan. What is changed there counts only in the macros and never touches the plan.
 // The note is read and written in mealnote.js, and tracker.js adds everything up for Analytics.
 import { norm } from './vault.js';
 import { lib, macros as M } from './vault-scripts.js';
 import { listFrom } from './macros.js';
-import { MACROS, numberOf, readMeals } from './mealnote.js';
+import { MACROS, MY_DINNER, numberOf, readMeals } from './mealnote.js';
 import { iso, shortDay, spoken } from './dates.js';
 import { OWNER } from './people.js';
 import { isDish } from './missed.js';
@@ -76,7 +77,10 @@ export function dinnersOn(date, { cooked, plan, weeks, isRecipe, today }) {
   return [...names.values()];
 }
 
-const SUB = [['plan', 'Dinner'], ['meals/breakfast', 'Breakfast'], ['meals/lunch', 'Lunch']];
+const SUB = ['breakfast', 'lunch', 'dinner'];
+const labelOf = (meal) => (meal === MY_DINNER ? 'dinner' : meal);
+export const servingsOf = (e) => Number(e?.details.match(/^(\d+(?:\.\d+)?) servings?$/)?.[1] ?? 1);
+export const scaled = (v, n) => (n === 1 ? v : { ...v, ...Object.fromEntries(MACROS.map((k) => [k, v[k] === null || v[k] === undefined ? null : Math.round(v[k] * n)])) });
 const g = (n) => Math.round(n ?? 0);
 export const say = (v) => `${v.own ? '' : '~'}${g(v.kcal)} kcal`;
 
@@ -96,10 +100,10 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
 
   // ---------- one dinner ----------
 
-  const about = (e) => (e ? [e.from, e.details, e.cost === null ? '' : price.rand(e.cost), e.kcal === null ? '' : say(macrosOf(e)), e.protein === null ? '' : `${g(e.protein)} g protein`].filter(Boolean).join(', ') : '');
+  const about = (e) => (e ? [e.from, e.details, e.cost === null ? '' : price.rand(e.cost)].filter(Boolean).join(', ') : '');
   const cost = (date, name) => { const e = entry(date, name); return e && e.cost !== null ? { n: e.cost, own: true } : null; };
   const macros = (date, name) => macrosOf(entry(date, name));
-  const short = (date, name) => { const c = cost(date, name), v = macros(date, name); return [c && price.rand(c.n), v && say(v)].filter(Boolean).join(', '); };
+  const short = (date, name) => { const c = cost(date, name); return c ? price.rand(c.n) : ''; };
   const button = (date, name, main) => (date && name && !recipe(name) ? `<button class="btn${main && !entry(date, name) ? ' main' : ''}" data-act="meal" data-date="${date}" data-meal="dinner" data-name="${esc(name)}">${entry(date, name) ? 'Change details' : 'Add details'}</button>` : '');
   // The change that takes the details along when two days of the plan trade dinners. It is its own undo
   const follow = (a, z) => (a?.date && z?.date && a.date !== z.date && (entry(a.date, a.name) || entry(z.date, z.name)) ? [{ doc: 'meals', do: 'meal-swap', date: a.date, date2: z.date }] : []);
@@ -110,27 +114,34 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     return dinnersOn(date, known).map((d) => { const r = recipe(d.name) ?? null; return { ...d, date, meal: 'dinner', r, e: r ? null : entry(date, d.name), v: r ? food.serving(r) : macros(date, d.name), cost: r ? price.of(r) : cost(date, d.name) }; });
   }
 
+  function fromPlan(date) { // the dinners of the plan as one meal, or null: { name, v, missing: names without macros, was }
+    const was = dinners(date), some = was.filter((d) => d.v);
+    return was.length ? { name: was.map((d) => d.name).join(' and '), v: some.length ? total(some.map((d) => d.v)) : null, missing: was.filter((d) => !d.v).map((d) => d.name), was } : null;
+  }
+
   // ---------- the form ----------
 
   const textOf = (e) => (e.meal === 'dinner' ? e.details : e.name);
   // What the macros are likely to be: { v, why }, from the same entry, a recipe, the last time, or the amounts that were typed
-  function suggest({ date, meal, name, text, from }) {
+  function suggest({ date, meal, name, text, from, n = 1 }) {
     const now = meal === 'dinner' ? entry(date, name) : get(date, meal), t = norm(text), sold = meal === 'dinner' && isSold(name);
-    if (now?.est && norm(textOf(now)) === t && norm(now.from) === norm(from)) return { v: macrosOf(now), why: 'Estimated before. Type over it to change it.' };
+    if (now?.est && norm(textOf(now)) === t && norm(now.from) === norm(from) && (meal !== MY_DINNER || servingsOf(now) === n)) return { v: macrosOf(now), why: 'Estimated before. Type over it to change it.' };
     if (!t && (meal !== 'dinner' || sold || norm(name) === 'leftovers')) return { v: null, why: '' };
+    const p = meal === MY_DINNER && fromPlan(date), amount = n === 1 ? '' : ` for ${n} servings`;
+    if (p && norm(p.name) === t && (p.v || p.missing.some((x) => !recipe(x)))) return p.v ? { v: scaled(p.v, n), why: `From the dinner plan${amount}.${p.missing.length ? ` ${p.missing.join(' and ')} has no macros yet.` : ''}` } : { v: null, why: `${p.name} has no macros yet, so type them here.` };
     const r = recipe(text), serving = r && food.serving(r);
-    if (serving && !sold) return { v: serving, why: `One serving of ${r.name}.` };
+    if (serving && !sold) return { v: scaled(serving, n), why: `${n === 1 ? 'One serving' : n + ' servings'} of ${r.name}.` };
     const before = all().list.filter((m) => m.date !== date && m.kcal !== null && (meal === 'dinner') === (m.meal === 'dinner') && norm(textOf(m)) === t && (meal !== 'dinner' || (norm(m.name) === norm(name) && norm(m.from) === norm(from)))).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    if (before) return { v: macrosOf(before), why: `The same as on ${spoken(before.date)}.` };
+    if (before) return { v: scaled(macrosOf(before), n / servingsOf(before)), why: `The same as on ${spoken(before.date)}${amount}.` };
     if (sold || !t) return { v: null, why: '' };
     const w = weigh(text, list());
-    if (w.v) return { v: { ...w.v, own: false }, why: 'Estimated from the amounts.' };
+    if (w.v) return { v: { ...scaled(w.v, n), own: false }, why: `Estimated from the amounts${amount}.` };
     return { v: null, why: w.unknown.length ? `No macros known for ${w.unknown.join(', ')}, so type them here.` : /\d/.test(text) && w.loose.length ? `Give an amount for ${w.loose.join(', ')} to get an estimate.` : 'Give amounts, such as 2 eggs, 1 slice toast, to get an estimate.' };
   }
 
   const LABEL = { takeaways: ['What you ordered', 'Quarter chicken and chips'], 'eating out': ['What you had', 'Ribs and chips'], leftovers: ['What was left over', 'Lasagna'] };
   function formHtml({ date, meal, name = '' }) {
-    const dinner = meal === 'dinner', sold = dinner && isSold(name), e = dinner ? entry(date, name) : get(date, meal), s = suggest({ date, meal, name, text: e ? textOf(e) : '', from: e?.from ?? '' });
+    const dinner = meal === 'dinner', sold = dinner && isSold(name), mineToo = meal === MY_DINNER, e = dinner ? entry(date, name) : get(date, meal), had = e ? textOf(e) : (mineToo && fromPlan(date)?.name) || '', s = suggest({ date, meal, name, text: had, from: e?.from ?? '', n: servingsOf(e) });
     const [label, hint] = dinner ? LABEL[norm(name)] ?? ['What was in it', ''] : ['What you had', '2 eggs, 1 slice toast, 10 g butter'];
     const known = [...new Map(all().list.filter((m) => (m.meal === 'dinner') === dinner && (!dinner || norm(m.name) === norm(name)) && textOf(m)).reverse().map((m) => [norm(textOf(m)), textOf(m)])).values()];
     const options = [...known, ...(sold ? [] : recipes().filter((r) => food.serving(r)).map((r) => r.name))], places = [...new Set(all().list.map((m) => m.from).filter(Boolean))];
@@ -138,69 +149,79 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     const values = (list, id) => `<datalist id="${id}">${list.map((o) => `<option value="${esc(o)}"></option>`).join('')}</datalist>`;
     return `<form data-form="meal" data-date="${date}" data-meal="${meal}" data-name="${esc(name)}" novalidate>
       ${sold ? `<label><span>${norm(name) === 'takeaways' ? 'Where it came from' : 'Where you ate'}</span><input class="field" name="from" maxlength="80" list="meal-places" autocomplete="off" value="${esc(e?.from)}" placeholder="Name of the place"></label>${values(places, 'meal-places')}` : ''}
-      <label><span>${label}</span><input class="field" name="text" maxlength="300" list="meal-had" autocomplete="off" value="${esc(e ? textOf(e) : '')}" placeholder="${esc(hint)}">${dinner ? '' : '<small>Amounts give an estimate. A recipe or an earlier meal fills in its own macros.</small>'}</label>${values(options, 'meal-had')}
+      <label><span>${label}</span><input class="field" name="text" maxlength="300" list="meal-had" autocomplete="off" value="${esc(had)}" placeholder="${esc(hint)}">${dinner ? '' : '<small>Amounts give an estimate. A recipe or an earlier meal fills in its own macros.</small>'}</label>${values(options, 'meal-had')}
       ${again.length ? `<div class="row again" role="group" aria-label="Had before">${again.map((t) => `<button type="button" class="chip" data-act="meal-again" data-text="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
       ${dinner ? `<label><span>Cost for everyone, in rand</span><input class="field short" name="cost" inputmode="decimal" autocomplete="off" value="${e?.cost ?? ''}"></label>` : ''}
+      ${mineToo ? `<label><span>Servings</span><input class="field short" name="servings" inputmode="decimal" autocomplete="off" value="${servingsOf(e)}"></label>` : ''}
       <fieldset><legend>Macros${dinner ? ' for one person' : ''}</legend><div class="four">${MACROS.map((k) => `<label><span>${k === 'kcal' ? k : cap(k) + ', g'}</span><input class="field" name="${k}" inputmode="decimal" autocomplete="off" value="${e && !e.est ? e[k] ?? '' : ''}" placeholder="${s.v?.[k] ?? ''}"></label>`).join('')}</div><small class="muted" data-why role="status">${esc(s.why)}</small></fieldset>
-      <p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${e ? `<button type="button" class="btn" data-act="meal-off" data-date="${date}" data-meal="${meal}">Remove</button>` : ''}</div></form>`;
+      <p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${e ? `<button type="button" class="btn" data-act="meal-off" data-date="${date}" data-meal="${meal}">${mineToo && fromPlan(date) ? 'Undo my changes' : 'Remove'}</button>` : ''}</div></form>`;
   }
-  const read = (f) => ({ date: f.dataset.date, meal: f.dataset.meal, name: f.dataset.name, text: f.elements.text.value.trim(), from: f.elements.from?.value.trim() ?? '' });
+  const read = (f) => ({ date: f.dataset.date, meal: f.dataset.meal, name: f.dataset.name, text: f.elements.text.value.trim(), from: f.elements.from?.value.trim() ?? '', n: numberOf(f.elements.servings?.value) || 1 });
   function hint(f) { // the greyed figures follow what is typed
     const s = suggest(read(f));
     for (const k of MACROS) f.elements[k].placeholder = s.v?.[k] ?? '';
     $('[data-why]', f).textContent = s.why;
   }
-  document.addEventListener('input', (e) => { const f = e.target.closest?.('[data-form=meal]'); if (f && ['text', 'from'].includes(e.target.name)) hint(f); });
+  document.addEventListener('input', (e) => { const f = e.target.closest?.('[data-form=meal]'); if (f && ['text', 'from', 'servings'].includes(e.target.name)) hint(f); });
   acts['meal-again'] = (b) => { b.form.elements.text.value = b.dataset.text; for (const k of MACROS) b.form.elements[k].value = ''; hint(b.form); };
 
-  const title = (date, meal, name) => `<div class="shut"><h2>${esc(meal === 'dinner' ? name : cap(meal))}</h2><button class="btn" data-act="close">Close</button></div>`;
+  const title = (date, meal, name) => `<div class="shut"><h2>${esc(meal === 'dinner' ? name : cap(labelOf(meal)))}</h2><button class="btn" data-act="close">Close</button></div>`;
   function open({ date, meal, name }, then = null) {
     sheet(`${title(date, meal, name)}<div class="in"><p class="muted" style="margin-bottom:14px">${esc(spoken(date))}</p>${formHtml({ date, meal, name })}${meal === 'dinner' ? '' : `<div class="whole">${dayHtml(date)}</div>`}</div>`, '', then);
   }
   acts.meal = (b) => open(b.dataset);
 
   forms.meal = (f, d, wrong) => {
-    const m = read(f), dinner = m.meal === 'dinner', typed = String(d.get('cost') ?? '').trim(), s = suggest(m).v;
-    if (!dinner && !m.text) return wrong(`Say what you had for ${m.meal}.`);
+    const m = read(f), dinner = m.meal === 'dinner', typed = String(d.get('cost') ?? '').trim(), s = suggest(m).v, label = cap(labelOf(m.meal)), mineToo = m.meal === MY_DINNER, times = String(d.get('servings') ?? '').trim();
+    if (!dinner && !m.text) return wrong(`Say what you had for ${label.toLowerCase()}.`);
+    if (times && (!/^\d+([.,]\d+)?$/.test(times) || !numberOf(times) || numberOf(times) > 20)) return wrong('Type the servings as a number, such as 1.5.');
     if (typed && !/^R?\s*\d[\d\s]*([.,]\d{1,2})?$/i.test(typed)) return wrong('Type the cost as an amount in rand, such as 240.');
     const v = settle(Object.fromEntries(MACROS.map((k) => [k, d.get(k)])), s && { ...s, est: !s.own });
     if (v.wrong) return wrong(v.wrong);
     if (dinner && !m.text && !m.from && !typed && v.kcal === null) return wrong('Fill in at least one of these.');
-    store.add({ doc: 'meals', do: 'meal', date: m.date, meal: m.meal, to: { name: dinner ? m.name : m.text, from: m.from, details: dinner ? m.text : '', cost: typed ? numberOf(typed) : null, ...v } });
+    const same = mineToo && m.n === 1 && norm(m.text) === norm(fromPlan(m.date)?.name) && !MACROS.some((k) => String(d.get(k)).trim()); // nothing differs, so the plan goes on counting
+    store.add({ doc: 'meals', do: 'meal', date: m.date, meal: m.meal, to: same ? null : { name: dinner ? m.name : m.text, from: m.from, details: dinner ? m.text : m.n === 1 ? '' : `${m.n} servings`, cost: typed ? numberOf(typed) : null, ...v } });
     if ($('#sheet').open) $('#sheet').close();
-    toast(`${dinner ? m.name : cap(m.meal)} saved${v.kcal === null ? ', without macros' : ''}.`);
+    toast(same ? 'Dinner counts as it is on the dinner plan.' : `${dinner ? m.name : label} saved${v.kcal === null ? ', without macros' : ''}.`);
   };
   acts['meal-off'] = (b) => {
     const { date, meal } = b.dataset, was = get(date, meal), op = (to) => store.add({ doc: 'meals', do: 'meal', date, meal, to });
     if (!was) return;
     op(null); if ($('#sheet').open) $('#sheet').close();
-    toast(meal === 'dinner' ? `Details of ${was.name} removed.` : `${cap(meal)} removed.`, ['Undo', () => op(was)], 8000);
+    toast(meal === 'dinner' ? `Details of ${was.name} removed.` : meal === MY_DINNER && fromPlan(date) ? 'Dinner counts as it is on the dinner plan again.' : `${cap(labelOf(meal))} removed.`, ['Undo', () => op(was)], 8000);
   };
 
-  // ---------- breakfast and lunch, beside the dinner plan ----------
+  // ---------- the Macros tab: breakfast, lunch and dinner ----------
 
-  const nav = (at) => (mine() ? `<nav class="meal-nav" aria-label="Meals">${SUB.map(([to, label]) => `<a href="#/${to}"${to === at ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>` : '');
+  const nav = () => `<nav class="meal-nav" aria-label="Meals">${SUB.map((m) => `<a href="#/meals/${m}"${m === labelOf(kind()) ? ' aria-current="page"' : ''}>${cap(m)}</a>`).join('')}</nav>`;
   let day = null; // the date in the panel
-  const kind = () => (route()[1] === 'lunch' ? 'lunch' : 'breakfast');
+  const kind = () => ({ lunch: 'lunch', dinner: MY_DINNER })[route()[1]] ?? 'breakfast';
   const inView = () => { const days = [...new Set(when.days().map((d) => d.date).filter(Boolean))]; if (!days.includes(day)) day = days.includes(today()) ? today() : days[0] ?? null; return days; };
 
+  function had(date) { // dinner as Ryan changed it, in place of what is on the plan, or null
+    const e = get(date, MY_DINNER);
+    if (!e) return null;
+    const was = dinners(date), costs = was.map((d) => d.cost).filter(Boolean);
+    return [{ date, meal: 'dinner', name: e.name, r: recipe(e.name) ?? null, e, v: macrosOf(e), was, cost: costs.length ? { n: costs.reduce((n, c) => n + c.n, 0), own: costs.every((c) => c.own) } : null }];
+  }
+
   function dayHtml(date) { // all three meals and the total
-    const rows = [...['breakfast', 'lunch'].map((k) => { const e = get(date, k); return { label: cap(k), text: e?.name ?? '', v: macrosOf(e) }; }), ...(dinners(date).length ? dinners(date) : [{ name: '' }]).map((d) => ({ label: 'Dinner', text: d.name + (d.planned ? ', planned' : ''), v: d.v ?? null }))];
+    const rows = [...['breakfast', 'lunch'].map((k) => { const e = get(date, k); return { label: cap(k), text: e?.name ?? '', v: macrosOf(e) }; }), ...(had(date) ?? (dinners(date).length ? dinners(date) : [{ name: '' }])).map((d) => ({ label: 'Dinner', text: d.name + (d.planned ? ', planned' : ''), v: d.v ?? null }))];
     const some = rows.filter((r) => r.v), cells = (v) => MACROS.map((k) => `<td>${v && v[k] !== null ? g(v[k]) : ''}</td>`).join('');
     return `<h3>The whole day</h3><div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.label}<small>${esc(r.text || 'Nothing yet')}</small></td>${cells(r.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((r) => r.v)))}</tr></tfoot>` : ''}</table></div>${rows.some((r) => r.text && !r.v) ? '<p class="muted">A meal without figures has no macros yet and is not in the total.</p>' : ''}`;
   }
   function weekHtml() {
-    const days = inView(), meal = kind();
+    const days = inView(), meal = kind(), label = labelOf(meal);
     return days.map((date) => {
-      const e = get(date, meal), v = macrosOf(e);
-      return `<li class="day${date === today() ? ' today' : ''}"><button data-act="meal-day" data-date="${date}" aria-pressed="${wide.matches && date === day}"${date === today() ? ' aria-current="date"' : ''}><span class="node${e ? '' : ' empty'}"${e ? ' style="--c:var(--accent)"' : ''}></span><span class="when">${esc(shortDay({ day: date }))}</span><span class="what${e ? '' : ' empty'}">${esc(e?.name || `Add ${meal}`)}</span><span class="info">${v ? say(v) + (v.protein === null ? '' : `<small>${g(v.protein)} g protein</small>`) : ''}</span></button></li>`;
+      const e = get(date, meal) ?? (meal === MY_DINNER ? fromPlan(date) : null), v = e?.was ? e.v : macrosOf(e);
+      return `<li class="day${date === today() ? ' today' : ''}"><button data-act="meal-day" data-date="${date}" aria-pressed="${wide.matches && date === day}"${date === today() ? ' aria-current="date"' : ''}><span class="node${e ? '' : ' empty'}"${e ? ' style="--c:var(--accent)"' : ''}></span><span class="when">${esc(shortDay({ day: date }))}</span><span class="what${e ? '' : ' empty'}">${esc(e?.name || `Add ${label}`)}</span><span class="info">${v ? say(v) + (v.protein === null ? '' : `<small>${g(v.protein)} g protein</small>`) : ''}</span></button></li>`;
     }).join('');
   }
-  const panelHtml = () => { inView(); return day ? `<h2>${esc(cap(kind()))}, ${esc(spoken(day))}</h2><div class="slot">${formHtml({ date: day, meal: kind() })}</div>${dayHtml(day)}` : ''; };
+  const panelHtml = () => { inView(); return day ? `<h2>${esc(cap(labelOf(kind())))}, ${esc(spoken(day))}</h2><div class="slot">${formHtml({ date: day, meal: kind() })}</div>${dayHtml(day)}` : ''; };
   acts['meal-day'] = (b) => { day = b.dataset.date; if (wide.matches) refresh(); else open({ date: day, meal: kind() }); };
   pages.meals = {
-    title: (k) => cap(k === 'lunch' ? 'lunch' : 'breakfast'),
-    html: () => `<div class="plan"><section class="week"><div class="top"><h1>${cap(kind())}</h1></div>${nav('meals/' + kind())}<div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol><p class="muted only">Only on your profile. Everyone else sees the dinner plan.</p></section><section class="panel" aria-label="${cap(kind())}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section></div>`,
+    title: 'Macros',
+    html: () => `<div class="plan"><section class="week"><div class="top"><h1>Macros</h1><a class="btn" href="#/analytics/macros">See the charts</a></div>${nav()}<div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol><p class="muted only">${kind() === MY_DINNER ? 'Starts from the dinner plan. What you change here counts only in your macros, and the plan stays as it is.' : 'Only on your profile.'}</p></section><section class="panel" aria-label="${cap(labelOf(kind()))}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section></div>`,
     after: refresh,
     parts: { weeks: () => when.nav(), 'meal-week': weekHtml, 'meal-day': panelHtml },
   };
@@ -212,10 +233,10 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     const v = store.view(), now = today();
     if (history.v === v && history.now === now) return history.list;
     const dates = new Set([...when.cooked().map((c) => c.day), ...when.weeks().days.keys(), ...when.days(0).map((d) => d.date), ...all().list.map((m) => m.date)].filter((d) => d && d <= now));
-    const out = [...dates].sort().flatMap((date) => [...(mine() ? ['breakfast', 'lunch'] : []).map((meal) => get(date, meal)).filter(Boolean).map((e) => ({ date, meal: e.meal, name: e.name, r: recipe(e.name) ?? null, e, v: macrosOf(e), cost: null })), ...dinners(date).filter((d) => !d.planned)]);
+    const out = [...dates].sort().flatMap((date) => [...(mine() ? ['breakfast', 'lunch'] : []).map((meal) => get(date, meal)).filter(Boolean).map((e) => ({ date, meal: e.meal, name: e.name, r: recipe(e.name) ?? null, e, v: macrosOf(e), cost: null })), ...(mine() && had(date) ? had(date) : dinners(date).filter((d) => !d.planned))]);
     history = { v, now, list: out };
     return out;
   }
 
-  return { nav, about, cost, macros, short, button, follow, drop, open, entry, eaten, mine };
+  return { about, cost, macros, short, button, follow, drop, open, entry, eaten, mine };
 }
