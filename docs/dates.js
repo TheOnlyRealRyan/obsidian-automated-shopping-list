@@ -171,5 +171,7 @@ export function dated({ $, esc, store, plan0, acts, forms, redrawPlan, toast }) 
     toast('Calendar settings saved.');
   };
 
-  return { days, weeks, nav, over, pick, begin, settings, get at() { return at; } };
+  const name = () => { const t = title(at); return known() ? `${t.charAt(0).toLowerCase() + t.slice(1)}, ${range(at)},` : 'this week'; };
+
+  return { name, days, weeks, nav, over, pick, begin, settings, get at() { return at; } };
 }

@@ -23,7 +23,7 @@ export function cookedDates(days, today) { // day names in plan order -> a Date 
 const shares = typeof navigator !== 'undefined' && !!navigator.share && globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const sendWord = shares ? 'Send' : 'Copy';
 
-export function week({ when, plan0, $, esc, store, plan, recipe, recipeDoc, fullDay, node, acts, forms, sheet, toast, redrawPlan, listText }) {
+export function week({ ask, when, plan0, $, esc, store, plan, recipe, recipeDoc, fullDay, node, acts, forms, sheet, toast, redrawPlan, listText }) {
   const op = (row, day, from, to, link) => ({ doc: 'plan', do: 'plan', row, day, from, to, link });
 
   // A day that has a date was cooked on it, or today if it is still to come
@@ -65,7 +65,10 @@ export function week({ when, plan0, $, esc, store, plan, recipe, recipeDoc, full
     }], 12000);
   };
 
-  acts['clear-plan'] = () => { // the week in view. Nothing is marked as cooked
+  acts['clear-plan'] = async () => { // the week in view. Nothing is marked as cooked
+    const n = plan().filter((d) => d.name).length;
+    if (!n) return;
+    if (!await ask('Clear all dinners?', `${n === 1 ? 'The dinner' : `All ${n} dinners`} planned for ${when.name()} will be removed. Nothing is marked as cooked.`, 'Clear all dinners', 'Keep them')) return;
     const full = plan().map((d, row) => ({ ...d, row })).filter((d) => d.name);
     const now = (d) => (isDate(d.day) ? when.weeks().days.get(d.day)?.name : plan0()[d.row]?.name) ?? '';
     store.add(...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))));

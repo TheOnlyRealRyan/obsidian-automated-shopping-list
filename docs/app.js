@@ -716,7 +716,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
   if (wide.matches) openDay(row ?? sel ?? 0); else { sel = null; refresh(); }
 };
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
-suggest({ ...app, redrawPlan, nearby }); week({ ...app, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
+suggest({ ...app, redrawPlan, nearby }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have(app); shop({ ...app, items: () => shopAll().items, fresh });
 roulette({ ...app, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, cost: price.short, macros: food.brief }) });
 setupCook({ esc, inline: stepHtml, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 
