@@ -20,7 +20,9 @@ export async function testPost(q) {
   if (!db) return { error: 'key' };
   const out = (n) => ({ id: n.id, name: n.name, kind: n.kind, ver: ver(n.text) });
   if (q.action === 'sync') return { kinds: ['plan', 'shop', 'ideas', 'history', 'kitchen', 'people', 'weeks'], files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
-  if (q.action === 'image') { const m = db.images?.[q.name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; }
+  const picture = (name) => { const m = db.images?.[name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; };
+  if (q.action === 'image') return picture(q.name);
+  if (q.action === 'images') return { images: Object.fromEntries(q.names.map((n) => [n, picture(n)])) };
   if (q.action === 'photo') { const name = `${V.cleanName(q.name)} ${++db.n}.jpg`; (db.images ??= {})[name] = 'data:image/jpeg;base64,' + q.data; write(db); return { name }; }
   if (q.action === 'page') return { error: 'The test data cannot read web pages.' };
   if (q.action === 'write') {
