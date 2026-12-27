@@ -15,6 +15,8 @@ import { have, mainOf, sharing } from './have.js';
 import { match } from './match.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook, begun } from './cook.js';
+import { importing } from './import.js';
+import { photos } from './photo.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
 import { journal } from './journal.js';
@@ -271,6 +273,8 @@ function recipeHtml(name) {
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <div class="row do">${steps.length ? `<button class="btn main" data-act="cook" data-name="${esc(r.name)}">${begun(r.name) ? 'Carry on cooking' : 'Start cooking'}</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button><a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a></div></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}${diary.notes(r)}
+    <div class="row do">${steps.length ? `<button class="btn main" data-act="cook" data-name="${esc(r.name)}">${begun(r.name) ? 'Carry on cooking' : 'Start cooking'}</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button><button class="btn" data-act="cooked" data-name="${esc(r.name)}">Mark as cooked</button>${photo.button(r)}<a class="btn" href="#/edit/${encodeURIComponent(r.name)}">Edit</a></div></div></div>
+    ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}
     <div class="cook"><section><div class="head"><h2>Ingredients</h2>${scaleSeg(r)}</div>${ingredientsHtml(r)}</section>
     <section><div class="head"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${stepHtml(l)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
     ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
@@ -307,7 +311,7 @@ function formHtml(r, isNew) {
   const text = (name, label, hint = '', more = '') => `<label><span>${label}</span><input class="field" name="${name}" value="${esc(r[name])}" ${more}>${hint ? `<small>${hint}</small>` : ''}</label>`;
   const area = (name, label, hint) => `<label><span>${label}</span><small>${hint}</small><textarea class="field" name="${name}" rows="${name === 'notes' ? 3 : 8}">${esc(r[name])}</textarea></label>`;
   const problem = '<p class="problem" id="problem" role="alert"></p>'; // next to what it is about
-  return `<div class="pad"><h1 style="margin-bottom:22px">${isNew ? 'Add recipe' : 'Edit ' + esc(r.name)}</h1><form data-form="recipe" data-name="${isNew ? '' : esc(r.name)}" novalidate>
+  return `<div class="pad"><h1 style="margin-bottom:22px">${isNew ? 'Add recipe' : 'Edit ' + esc(r.name)}</h1>${isNew ? fromLink.html(r.source) : ''}<form data-form="recipe" data-name="${isNew ? '' : esc(r.name)}" novalidate>
     ${isNew ? text('name', 'Name', '', 'maxlength="100" required autocomplete="off" aria-describedby="problem"') + problem : ''}
     <fieldset><legend>Season</legend><div class="row" style="gap:4px 20px">${tick('season', V.SEASONS, isNew)}</div></fieldset>
     <fieldset><legend>Type</legend><div class="row" style="gap:4px 20px">${tick('types', V.TYPES)}</div></fieldset>
@@ -693,6 +697,7 @@ const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, 
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, mainOf });
 app.person = person; // who uses this device: me(), all(), pick()
 const price = costs(app);
+const fromLink = importing(app), photo = photos({ ...app, pictures });
 
 const redrawPlan = (row) => { // after several days changed at once
   if (route()[0] !== 'plan') return refresh();

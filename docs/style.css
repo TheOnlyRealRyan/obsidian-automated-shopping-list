@@ -214,7 +214,8 @@ dialog.jump { overflow: hidden; } dialog.jump[open] { display: flex; flex-direct
 .jumps li[aria-selected=true] { background: var(--tint); }
 .jumps small { font-size: .875rem; color: var(--muted); }
 .none { padding: 0 24px 24px; }
-form.add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.from { margin-bottom: 26px; padding-bottom: 24px; border-bottom: 1px solid var(--line); gap: 8px; } .from label { font-weight: 550; } .from small { color: var(--muted); font-size: .875rem; } .from [role=status]:empty { display: none; } .from .problem { margin-top: 0; }
+form.add, .from .add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .pad > .line.scroll, [data-part=choices] > .line.scroll { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 [data-part=choices] > .line.scroll { margin: 14px 0; } .line .btn { min-height: 36px; background: none; } .line .muted { white-space: nowrap; }
 .pick .node.empty { background: none; border: 2px solid var(--none); }

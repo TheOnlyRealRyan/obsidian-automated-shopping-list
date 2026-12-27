@@ -21,6 +21,8 @@ export async function testPost(q) {
   const out = (n) => ({ id: n.id, name: n.name, kind: n.kind, ver: ver(n.text) });
   if (q.action === 'sync') return { kinds: ['plan', 'shop', 'ideas', 'history', 'kitchen', 'people'], files: db.notes.map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
   if (q.action === 'image') { const m = db.images?.[q.name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; }
+  if (q.action === 'photo') { const name = `${V.cleanName(q.name)} ${++db.n}.jpg`; (db.images ??= {})[name] = 'data:image/jpeg;base64,' + q.data; write(db); return { name }; }
+  if (q.action === 'page') return { error: 'The test data cannot read web pages.' };
   if (q.action === 'write') {
     const n = find(db, q.id);
     if (!n) return { gone: true };

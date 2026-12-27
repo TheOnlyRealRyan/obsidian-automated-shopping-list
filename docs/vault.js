@@ -169,6 +169,18 @@ export function readRecipe(name, text) {
   };
 }
 
+// Links another picture in place of the first one, or where the template says "insert image". No name takes the picture out
+export function setImage(text, file) {
+  const all = lines(text), from = (block(all)?.[1] ?? -1) + 1, put = file ? `![[${file}]]` : 'insert image';
+  const PIC = /!\[\[[^\]|]+\.(?:png|jpe?g|webp|gif)(\|[^\]]*)?\]\]/i;
+  let i = all.findIndex((l, n) => n >= from && PIC.test(l));
+  if (i >= 0) all[i] = all[i].replace(PIC, (_, size) => (file ? `![[${file}${size ?? ''}]]` : put));
+  else if (!file) return text;
+  else if ((i = all.findIndex((l, n) => n >= from && /^\s*insert image\s*$/i.test(l))) >= 0) all[i] = put;
+  else all.splice(from, 0, put);
+  return all.join(eolOf(text));
+}
+
 // Applies only the fields given, and among those only the ones that differ from the note
 export function editRecipe(text, fields) {
   const eol = eolOf(text), now = readRecipe('', text);

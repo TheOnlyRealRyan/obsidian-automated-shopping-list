@@ -1,7 +1,8 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password or an allowed Google account.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen" and "Dinner People", and nothing else.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen" and "Dinner People", and nothing else in Drive.
+ * It adds photos of recipes to Media/Images, and reads the web page of a recipe when the site asks for it.
  *
  * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
  */
@@ -26,7 +27,7 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const run = { sync: sync_, write: write_, create: create_, image: image_, password: password_ }[q.action];
+    const run = { sync: sync_, write: write_, create: create_, image: image_, photo: photo_, page: page_, password: password_ }[q.action];
     if (q.action === 'login') out = login_(q);
     else if (!props_().getProperty('KEY') || q.key !== props_().getProperty('KEY')) out = { error: 'key' };
     else out = run ? run(q) : { error: 'unknown request' };
@@ -191,8 +192,43 @@ function create_(q) {
 /** A picture from Media/Images, scaled down by Drive because the originals are up to 10 MB. */
 function image_(q) {
   const name = String(q.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const found = JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and name = '" + name + "' and trashed = false", fields: 'files(thumbnailLink)' })).getContentText()).files[0];
+  const found = JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and name = '" + name + "' and trashed = false", fields: 'files(id,size,mimeType,thumbnailLink)' })).getContentText()).files[0];
+  if (found && !found.thumbnailLink && Number(found.size) < 3e6) { // a new photo, which Drive has not scaled down yet
+    return { type: found.mimeType, data: Utilities.base64Encode(call_(API + '/' + found.id + '?alt=media').getBlob().getBytes()) };
+  }
   if (!found || !found.thumbnailLink) return { missing: true };
   const r = call_(found.thumbnailLink.replace(/=s\d+$/, '=s1200')), blob = r.getBlob();
   return { type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/** Saves a photo of a recipe in Media/Images, under a name that no picture there has yet. The site links it in the note. */
+function photo_(q) {
+  const wanted = String(q.name || '').replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120), data = String(q.data || '');
+  if (!wanted) return { error: 'The photo needs the name of a recipe.' };
+  if (!/^\/9j\/[A-Za-z0-9+/]+=*$/.test(data) || data.length > 8e6) return { error: 'The photo is not a JPEG or is too large.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const taken = n => JSON.parse(call_(API + query_({ q: "'" + CONFIG.IMAGES + "' in parents and name = '" + n.replace(/'/g, "\\'") + "' and trashed = false", fields: 'files(id)' })).getContentText()).files.length;
+    let name = wanted + '.jpg';
+    for (let n = 2; taken(name); n++) name = wanted + ' ' + n + '.jpg';
+    const edge = 'part' + random_();
+    const body = '--' + edge + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+      JSON.stringify({ name, parents: [CONFIG.IMAGES], mimeType: 'image/jpeg' }) +
+      '\r\n--' + edge + '\r\nContent-Type: image/jpeg\r\nContent-Transfer-Encoding: base64\r\n\r\n' + data + '\r\n--' + edge + '--';
+    call_(UPLOAD + '?uploadType=multipart&fields=id', { method: 'post', contentType: 'multipart/related; boundary=' + edge, payload: Utilities.newBlob(body).getBytes() });
+    return { name };
+  } finally { lock.releaseLock(); }
+}
+
+/** The parts of a web page that describe a recipe, for the site to read. Drive's sign-in never goes along. */
+function page_(q) {
+  const url = String(q.url || '');
+  if (!/^https?:\/\/[^\s/]+\.[^\s/]+/i.test(url) || url.length > 2000) return { error: 'This is not the address of a web page.' };
+  let r;
+  try { r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en' } }); }
+  catch (err) { return { refused: String(err.message || err).slice(0, 200) }; }
+  if (r.getResponseCode() !== 200) return { refused: 'The site answered ' + r.getResponseCode() };
+  const html = r.getContentText(), blocks = [], find = /<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi;
+  for (let m; (m = find.exec(html));) if (/Recipe/.test(m[1]) && m[1].length < 500000) blocks.push(m[1]);
+  return blocks.length ? { blocks } : { blocks, page: html.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, '').slice(0, 800000) };
 }
