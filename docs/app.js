@@ -179,14 +179,16 @@ const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(w
 
 const scaleSeg = (r) => `<div class="seg" role="group" aria-label="Portions">${[...new Set([1, 2, 3, 4, r.scale])].sort((a, b) => a - b).map((n) => `<button type="button" data-act="scale" data-name="${esc(r.name)}" data-n="${n}" aria-pressed="${r.scale === n}">${n}x</button>`).join('')}</div>`;
 
+// The chosen day has a card of its own, as tall when it is empty as when it is full, so the list of recipes under it never moves
+const chosen = ({ name, r, meta, side = '', buttons }) => `<div class="now"><div class="name">${node(r)}<b title="${esc(name)}">${esc(name)}</b></div><p class="muted" title="${esc(meta)}">${esc(meta)}</p>${side}<div class="row">${buttons}</div></div>`;
 function nowHtml() {
-  if (over()) return missed.past(over().d);
-  const d = plan()[sel], r = d?.name && recipe(d.name);
-  if (!d?.name) return '';
-  return `<div class="now"><div class="name">${node(r)}${esc(d.name)}</div>
-    ${r ? `<div class="muted">${esc([typeNames(r), r.time, made(r).toLowerCase()].filter(Boolean).join(', '))}</div>` : '<div class="muted">No recipe for this one, so nothing from it is on the shopping list.</div>'}
-    <div class="row">${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a><button class="btn" data-act="cooked" data-name="${esc(r.name)}" data-row="${sel}">Mark as cooked</button>` : ''}<button class="btn" data-act="move" data-row="${sel}">Move</button><button class="btn" data-act="clear">Clear day</button></div>
-    ${r ? `<div class="row">${scaleSeg(r)}${r.servings ? `<span class="muted">${esc(lib.scaleServings(/^\d+$/.test(r.servings) ? Number(r.servings) : r.servings, r.scale) ?? '')}</span>` : ''}</div>` : ''}</div>`;
+  const d = plan()[sel], full = d && (over() ? missed.past(d) : d.name && planned(d));
+  return full || `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${over() ? 'Choose what you had from the recipes below.' : 'Choose a dinner from the recipes below.'}</p></div>`;
+}
+function planned(d) {
+  const r = recipe(d.name), scaled = r?.servings && lib.scaleServings(/^\d+$/.test(r.servings) ? Number(r.servings) : r.servings, r.scale);
+  return chosen({ name: d.name, r, meta: r ? cap([typeNames(r), r.time, scaled, made(r).toLowerCase()].filter(Boolean).join(', ')) : 'No recipe, so nothing from it is on the shopping list.', side: r ? scaleSeg(r) : '',
+    buttons: `${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a><button class="btn" data-act="cooked" data-name="${esc(r.name)}" data-row="${sel}">Mark as cooked</button>` : ''}<button class="btn" data-act="move" data-row="${sel}">Move</button><button class="btn" data-act="clear">Clear day</button>` });
 }
 
 function choicesHtml() {
@@ -200,18 +202,19 @@ function choicesHtml() {
 }
 
 const over = () => { const d = plan()[sel]; return d && gone(d) ? { d, end: missed.of(d) } : null; }; // the chosen day, if it has passed
-const dayTitle = () => esc(over() ? (over().end.name ? '' : 'What did you have on ') + spoken(over().d.date) + (over().end.name ? '' : '?') : plan()[sel]?.name ? fullDay(plan()[sel].day) : 'Choose dinner for ' + fullDay(plan()[sel]?.day ?? ''));
-const swapTitle = () => (over() ? (over().end.name ? '<h3>Had something else?</h3>' : '') : plan()[sel]?.name ? '<h3>Swap it for</h3>' : '');
+const dayTitle = () => esc(fullDay(over() ? over().d.date : plan()[sel]?.day ?? ''));
+const swapTitle = () => (over() ? (over().end.name ? 'Had something else?' : 'What did you have?') : plan()[sel]?.name ? 'Swap it for' : 'Choose a dinner');
 const panelHtml = () => `<h2 data-part="title">${dayTitle()}</h2>`;
-const panelBody = () => `<div data-part="now">${nowHtml()}</div>${over()?.end.is === 'cooked' ? '' : `<div data-part="swap">${swapTitle()}</div>${finder('plan', 'Search recipes or ingredients')}<div data-part="choices">${choicesHtml()}</div>`}`;
+const panelBody = () => `<div class="slot" data-part="now">${nowHtml()}</div><section class="pickers"><h3 data-part="swap">${swapTitle()}</h3>${finder('plan', 'Search recipes or ingredients')}<div data-part="choices">${choicesHtml()}</div></section>`;
 
 function openDay(row) {
   sel = row; find.plan.q = '';
-  if (wide.matches) drawPanel();
-  else sheet(`<div class="shut">${panelHtml()}<button class="btn" data-act="close">Close</button></div><div class="in" data-day>${panelBody()}</div>`, 'tall', () => { if (!wide.matches) { sel = null; refresh(); } });
+  if (!wide.matches) sheet(`<div class="shut">${panelHtml()}<button class="btn" data-act="close">Close</button></div><div class="in" data-day>${panelBody()}</div>`, 'tall', () => { if (!wide.matches) { sel = null; refresh(); } });
+  else if ($('.panel .pickers')) $('.panel [data-search]').value = ''; // the list is there already, and stays where it is
+  else drawPanel();
   refresh();
 }
-function drawPanel() { const p = $('.panel .inner'); if (p) { p.innerHTML = when.at < 0 && !plan()[sel] ? `<p class="muted">A week that is over. ${when.at < -BACK ? 'Choose a dinner to open its recipe.' : 'Choose a day to add what you had, or to change it.'}</p>` : plan().length ? panelHtml() + panelBody() : ''; $('.panel').scrollTop = 0; } }
+function drawPanel() { const p = $('.panel .inner'); if (p) p.innerHTML = when.at < -BACK ? '<p class="muted">A week that is over. Choose a dinner to open its recipe.</p>' : plan().length ? panelHtml() + panelBody() : ''; }
 
 function choose(name, isRecipe) {
   const row = sel, before = plan()[row]?.name;
@@ -231,8 +234,8 @@ pages.plan = {
     ? `<div class="plan"><section class="week"><div class="top"><h1>Dinner plan</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="week">${weekHtml()}</ol><section class="facts" data-part="facts">${factsHtml()}</section><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Dinner plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
-    if (!wide.matches || when.at < 0) { if (wide.matches && when.at >= -BACK && plan()[sel]) return openDay(sel); sel = null; if (wide.matches) drawPanel(); return; }
-    if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name && !gone(d)));
+    if (!wide.matches || when.at < -BACK) { sel = null; if (wide.matches) drawPanel(); return; }
+    if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name && (when.at < 0 || !gone(d))));
     drawPanel(); refresh();
   },
   parts: { copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: weekHtml, facts: () => factsHtml(), now: nowHtml, choices: choicesHtml },
@@ -711,7 +714,7 @@ setInterval(pull, 30000);
 const forms = {}, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
 const app = { $, esc, cap, keep, store, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
-const missed = missing({ ...app, ask, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
+const missed = missing({ ...app, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, check: check({ ...app, missed }) }), bar = sidebar({ ...app, ideas: idea.all }), person = match({ ...app, ask, picture, mainOf });
 app.person = person; // who uses this device: me(), all(), pick()
 const price = costs(app), food = macros(app);

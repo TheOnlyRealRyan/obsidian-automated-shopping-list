@@ -122,9 +122,13 @@ main:focus { outline: none; }
 .four { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
 .panel { background: var(--rail); border-left: 1px solid var(--line); padding: 32px 28px 48px; min-width: 0; }
 .panel .inner { max-width: 720px; }
-.now { margin: 14px 0 26px; padding-bottom: 22px; border-bottom: 1px solid var(--line); display: grid; gap: 12px; }
-.now .name { font-size: 1.125rem; font-weight: 650; display: flex; gap: 10px; align-items: center; }
-.now .btn { background: var(--page); } .now .btn:hover { background: var(--raise); }
+.slot { container-type: inline-size; margin: 12px 0 22px; }
+.now { display: grid; grid-template: "name side" auto "meta side" 1fr "acts acts" auto / minmax(0, 1fr) auto; gap: 2px 16px; height: 150px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--page); }
+.now .name { grid-area: name; display: flex; gap: 10px; align-items: center; min-width: 0; font-size: 1.125rem; } .now .name b { font-weight: 650; } .now .name b, .now > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now > .muted { grid-area: meta; } .now > .seg { grid-area: side; align-self: start; } .now > .row { grid-area: acts; }
+.now.blank { display: flex; flex-direction: column; align-items: center; justify-content: center; border-style: dashed; border-color: var(--none); background: none; text-align: center; } .now.blank .muted { white-space: normal; }
+@container (max-width: 500px) { .now { grid-template: "name" auto "meta" 1fr "side" auto "acts" auto / minmax(0, 1fr); gap: 2px 0; height: 246px; } .now > .seg { justify-self: start; } .now > .row { margin-top: 10px; } }
+#sheet .now { height: auto; } #sheet .now.blank { display: none; }
 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; background: var(--page); overflow: hidden; }
 .seg button { min-width: 44px; min-height: 38px; padding: 0 12px; border: 0; background: none; color: var(--muted); }
@@ -523,6 +527,7 @@ body:has(.save) #toasts { bottom: 84px; }
 @media (min-width: 861px) and (max-width: 1000px) { .week { padding-left: 14px; padding-right: 12px; } }
 @media (min-width: 861px) {
   .panel { position: sticky; top: var(--bar); height: calc(100dvh - var(--bar)); overflow: auto; }
+  @media (min-height: 640px) and (min-width: 1100px) { .panel { overflow: hidden; padding-bottom: 0; } .panel .inner { display: flex; flex-direction: column; height: 100%; } .panel .pickers { flex: 1; min-height: 0; overflow: auto; margin: 0 -28px; padding: 2px 28px 40px; } }
   .book td.sub { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
