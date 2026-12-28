@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readTicks } from '../docs/vault.js';
 import { byAisle } from '../docs/aisles.js';
 import { shopOps, shopItems, readExtras, readExtra, readSections, readMeals, matchMeals } from '../docs/shop.js';
+import { whole } from '../docs/shopping.js';
+import { lib } from '../docs/vault-scripts.js';
 
 const NOTE = '# Full List\n\n```dataviewjs\nawait dv.view("x");\n```\n\n> [!info]- Shopping state (ticked = already have; managed by the shopping list)\n> - carrot\n';
 const run = (text, ...ops) => ops.reduce((t, op) => shopOps[op.do](t, op), text);
@@ -72,4 +74,11 @@ test('a planned meal moved to another day is still on the list, and one planned 
   const a = m('2026-12-29', 'Stew'), b = m('2027-01-05', 'Stew'), c = m('2026-12-29', 'Soup', 'Ryan');
   const { found, rest } = matchMeals([a, b, c], listed);
   assert.deepEqual([found.has(a), found.has(b), found.has(c), rest.map((x) => x.name)], [true, false, false, ['Soup']]);
+});
+
+test('counted items are rounded up after adding up, weights are not', () => {
+  const entry = (l, n) => lib.parseItems(l, {}).map((i) => ({ ...i, qty: i.qty * n, recipe: 'Stew', day: '' })), amounts = (...e) => lib.aggregate(whole(e.flat())).map((i) => i.amounts.join());
+  assert.deepEqual(amounts(entry('2 carrots', .3), entry('2 carrots', .3)), ['2']);
+  assert.deepEqual(amounts(entry('3 carrots', 1 / 3), entry('6 carrots', 1 / 3)), ['3']);
+  assert.deepEqual(amounts(entry('500 g beef mince', .5)), ['250 g']);
 });

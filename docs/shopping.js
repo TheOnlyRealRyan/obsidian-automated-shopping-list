@@ -13,6 +13,17 @@ const PLUS = '<path d="M12 5v14M5 12h14"/>', FRIDGE = '<path d="M6.500 3h11A1.50
 const SHARE = '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="5.500" r="2.500"/><circle cx="17.500" cy="18.500" r="2.500"/><path d="M8.200 10.800l7.100-4M8.200 13.200l7.100 4"/>', DOWN = '<path d="M7 10l5 5 5-5"/>', CART = '<path d="M3 4h2.500l2.200 10.500h9.800L20 7.500H6.300"/><circle cx="9" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>';
 const DOTS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 
+// Nobody buys 1.2 carrots: what is counted is rounded up to whole ones, once all recipes are added up. Weights and volumes stay as they are
+export function whole(entries) {
+  const sums = new Map(), key = (e) => e.name + '|' + e.dim;
+  for (const e of entries) if (e.qty !== null && e.dim?.startsWith('count:')) sums.set(key(e), (sums.get(key(e)) ?? 0) + e.qty);
+  return entries.map((e) => {
+    if (e.qty === null || !sums.has(key(e))) return e;
+    const n = sums.get(key(e)); sums.delete(key(e)); // the first one takes what is missing
+    return { ...e, qty: e.qty + Math.ceil(n - 1e-6) - n };
+  });
+}
+
 export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals }) {
   const change = (o) => store.add({ doc: 'shop', ...o });
   const order = () => keep.get('shop order', 'aisle');
@@ -27,14 +38,14 @@ export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts
   let read = {};
   function all() { // { meals, items }, kept until something changes
     const v = store.view();
-    if (read.v !== v) { const meals = readMeals(v.shop); read = { v, meals, items: shopItems(lib.aggregate(meals.flatMap(needs)), v.shop, v.kitchen) }; }
+    if (read.v !== v) { const meals = readMeals(v.shop); read = { v, meals, items: shopItems(lib.aggregate(whole(meals.flatMap(needs))), v.shop, v.kitchen) }; }
     return read;
   }
   const items = () => all().items, itemOf = (key) => items().find((i) => i.key === key);
 
   function byRecipe(list) { // an item that two recipes need is under both, each with its own amount
     const { meals } = all(), now = new Map(list.map((i) => [i.key, i])), names = [...new Map(meals.map((m) => [norm(m.name), recipe(m.name)?.name])).values()].filter(Boolean);
-    const groups = names.map((name) => [name, lib.aggregate(meals.filter((m) => norm(m.name) === norm(name)).flatMap(needs)).filter((i) => now.has(i.key)).map((i) => ({ ...now.get(i.key), amounts: i.amounts }))]);
+    const groups = names.map((name) => [name, lib.aggregate(whole(meals.filter((m) => norm(m.name) === norm(name)).flatMap(needs))).filter((i) => now.has(i.key)).map((i) => ({ ...now.get(i.key), amounts: i.amounts }))]);
     const own = list.filter((i) => i.extra).map((i) => ({ ...i, amounts: [readExtra(i.extra).amount].filter(Boolean) }));
     return [...groups, ['Added by hand', own]].filter(([, l]) => l.length);
   }
