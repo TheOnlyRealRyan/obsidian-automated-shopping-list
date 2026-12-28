@@ -22,6 +22,17 @@ export const mainItems = (ingredients) => [...new Set(ingredients.split('\n').fi
 const known = new WeakMap(); // recipe -> its main ingredients
 export function mainOf(r) { if (!known.has(r)) known.set(r, mainItems(r.ingredients)); return known.get(r); }
 
+// The few that say what a dinner is: without what goes in for taste, the meat or fish first, and in short names
+const FLAVOUR = /(?:^|\b)(?:onions?|shallots?|chives|garlic|garlic cloves?|ginger|butter|ghee|milk|honey|syrup|stock|stock cubes?|broth|vinegar|sauce|mustard|ketchup|tomato (?:paste|pur[eé]e)|(?:lemon|lime|orange) (?:juice|zest)|lemons?|limes?|extract|sugar|chill?i(?:es)?|yeast|mirin|sake|sriracha|miso|seeds|herbs?|thyme|oregano|rosemary|parsley|basil|coriander|cilantro|dill|mint|sage|tarragon|marjoram|lemongrass|leaf|leaves)$/i;
+const PLAINER = /^(?:fresh|tinned|canned|frozen|plain|crushed|chopped|cooked|boneless|skinless|ripe) (?=\S)/i;
+export function keyItems(r, max = 5) {
+  const all = mainOf(r).filter((n) => /^\p{L}/u.test(n)), told = all.filter((n) => !FLAVOUR.test(n));
+  const short = (n) => { let s = n; while (PLAINER.test(s)) s = s.replace(PLAINER, ''); return s.replace(/ fillets?$/i, ''); };
+  const meat = (n) => aisle(n) === 'Meat and fish';
+  const list = told.length ? [...told.filter(meat), ...told.filter((n) => !meat(n))] : all;
+  return [...new Set(list.map(short))].slice(0, max);
+}
+
 // What a recipe has in common with the dinners already planned, so that half a bunch of celery gets used
 export function sharing(planned) {
   const items = new Map();

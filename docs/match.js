@@ -1,8 +1,9 @@
 // "Swipe to match": Ryan and Micaela swipe on dinners, and one that both like is a match.
-import { norm } from './vault.js';
+import { norm, ownTags } from './vault.js';
 import { MATCHERS, agreed, dayOf, readPeople, recent } from './people.js';
 import { rank } from './suggest.js';
 import { gone } from './dates.js';
+import { keyItems } from './have.js';
 import { confetti } from './confetti.js';
 import { player } from './sounds.js';
 
@@ -32,7 +33,7 @@ const AHEAD = 5; // cards in the pile, so that the next photos are there before 
 
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
-export function match({ $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, mainOf, draw }) {
+export function match({ $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, draw }) {
   let saved = {}, deck = null, last = null, leaving = 0;
   const today = () => dayOf(new Date());
   const note = () => { const text = store.view().people; if (saved.text !== text) saved = { text, ...readPeople(text) }; return saved; };
@@ -52,8 +53,16 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
   const soon = () => (!me() ? [] : deck?.length ? deck : dealt()).slice(0, AHEAD); // the first cards, so that their photos can be there before the page is opened
 
   const tint = (r) => (r.types[0] ? ` style="--c:var(--${r.types[0]})"` : '');
-  const card = (r) => `<div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-photo="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><h2>${node(r)}${esc(r.name)}</h2>
-    <p class="muted one">${esc([time(r), r.cuisine, made(r)].filter(Boolean).join(', '))}</p><p class="two">${esc(mainOf(r).slice(0, 8).join(', '))}</p><a href="${esc(link(r.name))}" draggable="false">Open recipe</a><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span></div>`;
+  const line = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+  const CLOCK = line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'), GLOBE = line('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>'), PAST = line('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>');
+  const LABEL = line('<path d="M4 12V5a1 1 0 0 1 1-1h7l8 8-8 8z"/><circle cx="8.5" cy="8.5" r="1"/>'), BOOK = line('<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5zM5 17.5h14M9 7.5h6"/>');
+  function facts(r) { // the tags of a card: what it is in its own colour, then time, cuisine, when it was last made, and your own tags
+    const chip = (svg, text) => (text ? `<li>${svg}${esc(text)}</li>` : '');
+    return r.types.map((t) => `<li class="type" style="--c:var(--${t})">${esc(t[0].toUpperCase() + t.slice(1))}</li>`).join('') + chip(CLOCK, time(r).replace(/ minutes?\b/, ' min')) + chip(GLOBE, r.cuisine)
+      + chip(PAST, r.madeAt ? made(r).replace(/^Made /, '') : 'Not made yet') + ownTags(r.tags).map((t) => chip(LABEL, t)).join('');
+  }
+  const card = (r) => `<div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-photo="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><div class="name"><h2>${esc(r.name)}</h2><a class="icon" href="${esc(link(r.name))}" draggable="false" title="Open recipe" aria-label="Open recipe">${BOOK}</a></div>
+    <ul class="told">${facts(r)}</ul><p class="muted gist">${esc(keyItems(r).join(', '))}</p><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span></div>`;
 
   // The top card and the ones after it. A card stays the same element from the back of the pile to the top, so its photo
   // is loaded once, while it is still waiting behind the others
@@ -84,25 +93,24 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
 
   function deckHtml() {
     if (!me()) return '';
-    if (!cards().length) return `<p>That was every dinner for now. A “not now” comes back after two weeks.</p><div class="row" style="margin-top:14px"><button class="btn" data-act="swipe-again">Clear my swipes and start again</button></div>`;
+    if (!cards().length) return `<p>That was every dinner for now.</p><div class="row" style="margin-top:14px"><button class="btn" data-act="swipe-again">Clear my swipes</button></div>`;
     return `<div class="swipes"></div>
       <div class="swipe-do"><button class="btn" data-act="swipe" data-yes="">Not now</button><button class="btn main" data-act="swipe" data-yes="1">Yes</button></div>`;
   }
 
   function underHtml() { // apart from the cards, because it changes with every swipe
-    if (!me() || !cards().length) return '';
-    return `<div class="swipe-back"><button class="link" data-act="swipe-undo"${last ? '' : ' style="visibility:hidden"'}>Undo last swipe</button></div>${waiting()}`;
-  }
-
-  function waiting() {
+    if (!me()) return '';
     const all = recent(note().votes, today()), of = (p) => all.filter((v) => norm(v.who) === norm(p)), mine = new Set(of(me()).map((v) => norm(v.name)));
     const n = (p) => of(p).filter((v) => !mine.has(norm(v.name))).length; // the ones still to answer
-    return `<p class="muted waiting">${esc(others().filter(n).map((p) => `${p} has ${n(p)} ${n(p) === 1 ? 'swipe' : 'swipes'} waiting for you.`).join(' '))}</p>`;
+    return others().filter(n).map((p) => `<p class="muted waiting">${esc(p)} has ${n(p)} waiting for you</p>`).join('');
   }
 
   function topHtml() {
     if (!me()) return '';
-    return `<p class="muted">Swiping as ${esc(me())}. <button class="link" data-act="people">Switch profile</button> <button class="link apart" data-act="swipe-again">Clear my swipes</button></p><p class="muted">A dinner that you and ${esc(others()[0])} both like is a match. Then you choose a day for it.</p>`;
+    const tool = (act, label, path, off) => `<button type="button" class="icon" data-act="${act}" title="${label}" aria-label="${label}"${off ? ' disabled' : ''}>${line(path)}</button>`;
+    return tool('swipe-undo', 'Undo last swipe', '<path d="M8 4.5L4 8.5l4 4M4 8.5h10a5.5 5.5 0 0 1 0 11H8"/>', !last)
+      + tool('people', `Switch profile, now ${esc(me())}`, '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.6-3.3 3-5 6.5-5 1.3 0 2.4.2 3.4.7M14 16.5h7M18.5 14l2.5 2.5-2.5 2.5M15.5 4.8a3.5 3.5 0 0 1 0 6.4"/>')
+      + tool('swipe-again', 'Clear my swipes', '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5M13.5 11v5"/>');
   }
 
   function madeHtml() {
@@ -110,7 +118,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
     if (!list.length) return '';
     return `<h2>Matches</h2><ul class="list">${list.map((m) => {
       const r = recipe(m.name), d = twoWeeks().find((x) => norm(x.name) === norm(m.name));
-      return `<li class="offer">${node(r)}<div>${r ? `<a href="${esc(link(r.name))}"><b>${esc(r.name)}</b></a>` : `<b>${esc(m.name)}</b>`}<small>${d ? 'Planned for ' + esc(fullDay(d.day)) : 'Not on the plan'}</small></div>${d || !r ? '' : `<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan it</button>`}</li>`;
+      return `<li class="offer">${node(r)}<div>${r ? `<a href="${esc(link(r.name))}"><b>${esc(r.name)}</b></a>` : `<b>${esc(m.name)}</b>`}${d ? `<small>${esc(fullDay(d.day))}</small>` : ''}</div>${d || !r ? '' : `<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan it</button>`}</li>`;
     }).join('')}</ul>`;
   }
 
@@ -203,7 +211,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
 
   pages.match = {
     title: 'Swipe to match',
-    html: () => `<div class="pad swiping"><h1>Swipe to match</h1><div data-part="match-top" class="intro">${topHtml()}</div><div data-part="match-deck">${deckHtml()}</div><div data-part="match-under">${underHtml()}</div><section data-part="match-made">${madeHtml()}</section></div>`,
+    html: () => `<div class="pad swiping"><div class="title"><h1>Swipe to match</h1><div data-part="match-top" class="tune">${topHtml()}</div></div><div data-part="match-deck">${deckHtml()}</div><div data-part="match-under">${underHtml()}</div><section data-part="match-made">${madeHtml()}</section></div>`,
     after: () => refresh(),
     parts: { 'match-top': topHtml, 'match-deck': deckHtml, 'match-under': underHtml, 'match-made': madeHtml },
   };

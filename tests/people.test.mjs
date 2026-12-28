@@ -124,3 +124,12 @@ test('a guest has another password, reads everything, and the script refuses the
   await w.post('', { action: 'password', key: member, old: 'letmein-1', password: 'something else' });
   assert.equal((await w.post('', { action: 'sync', key })).error, 'key');
 });
+
+test('the swipe card names the few ingredients that say what a dinner is', async () => {
+  const { keyItems } = await import('../docs/have.js');
+  const of = (...list) => keyItems({ ingredients: list.join('\n') });
+  assert.deepEqual(of('pita bread', '1 onion', '500g lamb mince', '2 cloves garlic', 'fresh parsley', 'plain yogurt', 'tahini', 'lemon juice'), ['lamb mince', 'pita bread', 'yogurt', 'tahini']);
+  assert.deepEqual(of('chicken breast fillets', 'butter', 'garlic', 'apple cider vinegar', 'soy sauce', 'honey'), ['chicken breast']);
+  assert.deepEqual(of('butter', 'garlic'), ['butter', 'garlic']); // nothing else to name
+  assert.equal(of('pasta', 'spinach', 'feta', 'peas', 'bacon', 'corn', 'tofu').length, 5);
+});
