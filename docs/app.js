@@ -16,8 +16,9 @@ import { switcher } from './switcher.js';
 import { week, sendWord, whichWeek } from './week.js';
 import { have, mainOf, sharing } from './have.js';
 import { DISH, match } from './match.js';
-import { GUEST, profile } from './profile.js';
+import { GUEST, USERS, profile } from './profile.js';
 import { OWNER, readPeople } from './people.js';
+import { names, welcome } from './welcome.js';
 import { photoStore } from './pictures.js';
 import { thumbs } from './thumbs.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
@@ -528,8 +529,39 @@ function door(message = '', who = person.user()) { // on a device that is signed
   $('#main').innerHTML = `<div class="door"><svg viewBox="0 0 340 132" aria-hidden="true"><path d="M20 92 88 40l70 50 74-62 88 58" fill="none" stroke="var(--line)" stroke-width="2.5"/><g stroke="var(--page)" stroke-width="5"><circle cx="20" cy="92" r="11" fill="var(--vegetarian)"/><circle cx="88" cy="40" r="15" fill="var(--chicken)"/><circle cx="158" cy="90" r="19" fill="var(--accent)"/><circle cx="232" cy="28" r="13" fill="var(--seafood)"/><circle cx="320" cy="86" r="11" fill="var(--beef)"/></g></svg>
     <h1>What’s for dinner?</h1>${store.s.url ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
   if (!store.s.url) return;
-  $('.door').insertAdjacentHTML('beforeend', `<p class="muted" style="margin-top:8px">${known ? 'Who is using this device?' : 'Sign in to plan the week.'}</p>
-    <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Username</span><select class="field" name="who" required>${person.options(who)}</select></label>${known ? '' : '<label><span>Password</span><input class="field" type="password" name="password" autocomplete="current-password" required aria-describedby="problem"></label><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label>'}<p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">${known ? 'Continue' : 'Sign in'}</button></form>`);
+  $('.door').insertAdjacentHTML('beforeend', `<p class="muted hail" style="margin-top:8px">${known ? 'Who is using this device?' : hail(who)}</p>
+    <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden>${pickName.html(who)}${known ? '' : '<input class="field" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required aria-describedby="problem"><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label>'}<p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">${known ? 'Continue' : 'Sign in'}</button></form>`);
+  nameList = pickName.setup($('.names'), (name) => { $('.door .problem').textContent = ''; if (!known) { $('.hail').textContent = hail(name); $('.door [name=password]').focus(); } });
+}
+const pickName = names({ users: USERS, esc });
+let nameList = null;
+const hail = (who) => (!who ? 'Sign in to plan the week.' : who === GUEST ? 'Guests can look around, and have their own password.' : who === person.user() ? `Welcome back, ${who}.` : `Hi ${who}, good to see you.`);
+
+// The first time on a device, and after each sign-in: a welcome while the recipes and a small copy of every photo arrive.
+// `arriving` is remembered for the reload that sets the page up for another person
+const arriving = { get: () => { try { return !!sessionStorage.getItem('arriving'); } catch { return false; } }, set: (on) => { try { if (on) sessionStorage.setItem('arriving', '1'); else sessionStorage.removeItem('arriving'); } catch { /* private window */ } } };
+let greeting = false;
+function toShow() { // the person's own dinners: today, the rest of the week, and favourites
+  const today = iso(new Date()), week = plan(0).filter((d) => d.name && d.date && !gone(d)), says = (d) => (d.date === today ? 'Tonight' : spoken(d.date).split(' ')[0]) + ': ';
+  const all = [...week.map((d) => [recipe(d.name), says(d)]), ...(person.me() ? recipes().filter((r) => r.liked).sort(() => Math.random() - 0.5).map((r) => [r, 'One of your favourites: ']) : [])];
+  return [...new Map(all.filter(([r]) => r?.image).reverse().map(([r, t]) => [r.image, { image: r.image, says: t + r.name }])).values()].reverse().slice(0, 8);
+}
+async function arrive() {
+  if (greeting) return;
+  greeting = true;
+  document.body.classList.add('out'); $('#side').hidden = true; $('#tabs').innerHTML = $('#nav').innerHTML = '';
+  try {
+    await welcome({ box: $('#main'), esc, who: person.me(), dinners: toShow, picture: pictures.thumb, photos: (tell) => warm(toShow().map((d) => d.image), tell),
+      read: async () => { if (!store.s.synced) await store.sync().catch((e) => { if (!store.s.synced) throw e; }); } });
+    greeting = false; arriving.set(false);
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(start); else start();
+    pull();
+  } catch (e) {
+    greeting = false;
+    if (!signedIn()) return door(e.message);
+    $('.hello').classList.add('stuck'); $('.telling').textContent = e.message;
+    $('.hello').insertAdjacentHTML('beforeend', '<button class="btn main" data-act="arrive">Try again</button>');
+  }
 }
 
 const WHY = { password: 'That password is not right.', wait: 'Too many wrong tries. Wait ten minutes and try again.' };
@@ -545,10 +577,11 @@ async function readCopy(password) { // what the test data starts from: a copy of
 }
 
 async function signIn({ who, password }) {
+  if (!who) return nameList.open();
   if (password === undefined) return person.choose(who);
   const say = (t) => { const p = $('.door .problem'); if (p) p.textContent = t; }, button = $('.door .btn');
   if (who === GUEST && store.waiting) return say(`${changes(store.waiting)} made on this device ${store.waiting === 1 ? 'is' : 'are'} not saved yet, and a guest cannot save. Sign in with your own name first.`);
-  button.disabled = true; button.textContent = 'Signing in'; say('');
+  button.disabled = true; button.innerHTML = '<span class="spinner"></span>Signing in'; say('');
   try {
     let r;
     if (testing()) { const copy = await readCopy(password); if (!hasTest()) fillTest(copy); r = { key: TEST }; }
@@ -557,9 +590,9 @@ async function signIn({ who, password }) {
     const was = person.user();
     keep.set('person', who);
     store.change((s) => { s.key = r.key; });
-    if (!store.s.synced) { button.textContent = 'Reading your recipes'; await store.sync(); }
+    arriving.set(true);
     if (was !== who) return location.reload(); // the page is set up for one person
-    start(); warm();
+    arrive();
   } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Sign in'; $('.door [name=password]')?.select(); }
 }
 
@@ -576,7 +609,9 @@ function route() {
 
 let last = null, bookAt = '#/recipes', fromHave = false; // where the list of recipes was left
 function start() {
+  if (greeting) return;
   if (!signedIn() || !person.user()) return door();
+  if (arriving.get() || !store.s.synced) return arrive();
   document.body.classList.remove('out');
   const [page, arg] = route();
   if (dirty && last !== location.hash) {
@@ -642,7 +677,7 @@ const acts = {
   peek: (b) => { $('.door [name=password]').type = b.checked ? 'text' : 'password'; },
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
   'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); pictures.clear(); thumb.clear(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
-  settings: () => settings(), close: () => $('#sheet').close(),
+  arrive: () => arrive(), settings: () => settings(), close: () => $('#sheet').close(),
   theme: (b) => { keep.set('theme', b.dataset.v); setTheme(); for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); },
   sync: async () => { await store.sync().catch(() => {}); if ($('#sheet').open) settings(); },
   signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); pictures.clear(); thumb.clear(); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
@@ -705,8 +740,8 @@ addEventListener('storage', (e) => { if (e.key === 'site:person') return locatio
 wide.addEventListener('change', () => { if (signedIn() && route()[0] === 'plan') start(); });
 
 // Obsidian's changes: on opening, on coming back to the page, and every half minute while it is in view
-const pull = () => { if (store.connected && document.visibilityState === 'visible') store.sync().then(() => { warm(); if (!person.guest()) return when.begin(); }).catch(() => {}); };
-const warm = () => pictures.warm(recipes().map((r) => r.image).filter(Boolean), swipes.soon().map((r) => r.image).filter(Boolean));
+const pull = () => { if (!greeting && store.connected && document.visibilityState === 'visible') store.sync().then(() => { warm(); if (!person.guest()) return when.begin(); }).catch(() => {}); };
+const warm = (first = [], tell) => pictures.warm(recipes().map((r) => r.image).filter(Boolean), [...first, ...swipes.soon().map((r) => r.image).filter(Boolean)], tell);
 document.addEventListener('visibilitychange', pull);
 addEventListener('online', pull);
 setInterval(pull, 30000);

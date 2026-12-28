@@ -109,24 +109,27 @@ export function photoStore({ store, disk = globalThis.caches, now = Date.now }) 
     next();
   }
 
-  async function previews(names) { // all at once, because together they are no larger than a few sharp ones
+  async function previews(names, tell) { // all at once, because together they are no larger than a few sharp ones
     const all = await little.list(), mine = turn;
     const ask = names.filter((n) => !failedSmall.has(n) && !comingSmall.has(n) && !(all.get(n) > now() - WEEK)), parts = [];
     for (let i = 0; i < ask.length; i += SMALL) parts.push(ask.slice(i, i + SMALL));
+    tell?.(names.filter((n) => all.has(n)), names.length);
     await Promise.all(parts.map((part) => fetched(part, comingSmall, little, true).then((got) => {
-      if (mine === turn) for (const [n, data] of got) { if (!data) failedSmall.add(n); else if (heldSmall.has(n)) heldSmall.set(n, Promise.resolve(data)); }
+      if (mine === turn) for (const [n, data] of got) { if (!data) failedSmall.add(n); else { heldThumb.set(n, Promise.resolve(data)); if (heldSmall.has(n)) heldSmall.set(n, Promise.resolve(data)); } }
+      tell?.(part, names.length);
     }, (e) => { if (mine === turn && !e.offline && !e.signedOut) part.forEach((n) => failedSmall.add(n)); })));
   }
 
-  // names: every photo the recipes have. The rest is taken out, and a week-old one is fetched again in case it was replaced
-  async function warm(names, first = []) {
+  // names: every photo the recipes have. The rest is taken out, and a week-old one is fetched again in case it was replaced.
+  // Done when the small ones are here. tell(names, total): those that have just come, for the screen that waits for them
+  async function warm(names, first = [], tell = null) {
     const mine = turn, all = await sharp.list(), wanted = new Set(names);
     if (mine !== turn || !store.connected) return;
     if (store.s.images) store.change((s) => { delete s.images; });
     if (wanted.size) { sharp.only(wanted); little.only(wanted); }
     for (const name of first) if (all.has(name)) get(name); // off the disk, ready to show
     const order = [...new Set([...first, ...names])], save = globalThis.navigator?.connection?.saveData;
-    await previews(save ? first : order);
+    await previews(save ? [...new Set(first)] : order, tell);
     if (mine !== turn || save) return;
     const ask = order.filter((n) => !failed.has(n) && !coming.has(n));
     queue = [...ask.filter((n) => !all.has(n) && !held.has(n)), ...ask.filter((n) => all.get(n) < now() - WEEK)];

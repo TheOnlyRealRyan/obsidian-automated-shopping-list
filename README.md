@@ -42,6 +42,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 - `docs/pictures.js` keeps the recipes' photos in the browser and fetches the missing ones in the background after a sync.
 - `docs/peek.js` is the floating card with a recipe's photo and main facts. Anything with `data-peek="recipe name"` gets it; the roulette, Auto suggest and the recipes beside the plan use it.
 - `docs/analytics.js` is the Analytics tab. It reads the cooking history and the recipes' properties. `docs/charts.js` draws its charts, without a library.
+- `docs/welcome.js` is the list of names on the sign-in screen, and the welcome that shows while the notes and a small copy of every photo arrive.
 - `docs/profile.js` is who uses the device: the names on the sign-in screen, the menu under the person icon, and what a guest may not do. Ryan, Micaela and Abby share one password, so their names are not proof of who someone is. Guest has another password and gets a key with which the script only answers requests that read.
 - Abby has their own plan: notes such as `Dinner Plan Abby` stand in for the shared ones (`OWN` in `docs/store.js`). That goes for the plan, the shopping list, the fridge, the cooking history, the meals and the portions. Recipes and ideas are shared.
 - `docs/match.js` is Swipe to match. Only Ryan and Micaela see it. A dinner that both say yes to is a match: a window celebrates it on each device and offers to plan it on a free day or later. A swipe counts for two weeks. `docs/people.js` reads and writes the note.

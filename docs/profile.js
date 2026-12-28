@@ -24,7 +24,6 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   const swipes = () => MATCHERS.includes(user());
   const refuse = () => toast('Guests can look around, but not change anything.');
 
-  const options = (chosen = user()) => `<option value="">Choose your name</option>${USERS.map((u) => `<option${u === chosen ? ' selected' : ''}>${u}</option>`).join('')}`;
   const button = () => `<button class="icon me" data-act="me" aria-haspopup="menu" aria-expanded="false" title="${esc(user())}" aria-label="Profile: ${esc(user())}">${ICON}</button>`;
 
   // Everything on the page belongs to one person, so another one starts with a fresh page
@@ -89,5 +88,5 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   store.own = PLANNERS[user()] ?? '';
   store.mayChange = () => !guest() || (refuse(), false);
 
-  return { user, guest, me, swipes, options, button, choose, guard, edits };
+  return { user, guest, me, swipes, button, choose, guard, edits };
 }

@@ -354,6 +354,31 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .door { min-height: 100dvh; display: grid; place-content: center; padding: 32px 24px; grid-template-columns: minmax(0, 340px); }
 .door svg { width: 100%; height: 132px; margin-bottom: 28px; overflow: visible; }
 .door form { margin-top: 20px; gap: 14px; }
+.door .field { min-height: 52px; padding: 8px 14px; border-color: var(--line); border-radius: 12px; } .door .btn.main { min-height: 52px; border-radius: 12px; gap: 10px; }
+.names { position: relative; } .names .field { display: flex; align-items: center; gap: 12px; text-align: left; } @media (hover: hover) { .names .field:hover { border-color: var(--none); } }
+.names .as { flex: 1; min-width: 0; font-weight: 600; } .names .none .as { font-weight: 400; color: var(--muted); }
+.names .face { --c: var(--none); flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--c) 20%, var(--page)); color: color-mix(in srgb, var(--c) 55%, var(--text)); font-size: .9375rem; font-weight: 700; line-height: 1; }
+.door .names svg { flex: none; width: 20px; height: 20px; margin: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .names .way { color: var(--muted); } .names [aria-expanded=true] .way { transform: rotate(180deg); }
+#names { position: absolute; z-index: 3; inset: calc(100% + 6px) 0 auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--page); box-shadow: 0 14px 40px rgb(0 0 0 / .2); list-style: none; outline: none; }
+#names li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 10px 0 8px; border-radius: 9px; cursor: pointer; } #names li.at { background: var(--raise); } #names .on { color: var(--accent); visibility: hidden; } #names [aria-selected=true] .on { visibility: visible; }
+.spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+
+/* The welcome while recipes and photos arrive */
+.hello { min-height: 100dvh; display: grid; place-content: center; justify-items: center; padding: 32px 24px; text-align: center; }
+.plate { position: relative; width: min(240px, 60vw, 42dvh); aspect-ratio: 1; margin-bottom: 26px; } .round { width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--line); stroke-width: 3; }
+.round .arc { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .5s cubic-bezier(.2, .7, .3, 1); }
+.round .spot { stroke: var(--page); stroke-width: 4; opacity: .3; transform: scale(.6); transform-box: fill-box; transform-origin: center; } .round .spot.here { opacity: 1; transform: none; }
+.plate .pic { position: absolute; inset: 11%; border-radius: 50%; overflow: hidden; } .plate .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.plate .steam { position: absolute; left: 39%; top: 10%; width: 22%; height: auto; stroke: var(--none); stroke-width: 3.5; opacity: 1; }
+.telling { min-height: 3em; margin-top: 8px; max-width: 320px; color: var(--muted); text-wrap: balance; } .hello .count { min-height: 1.5em; font-size: .875rem; color: var(--muted); font-variant-numeric: tabular-nums; } .stuck .count { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #names { animation: unfold .14s ease-out; transform-origin: 50% 0; } @keyframes unfold { from { opacity: 0; transform: translateY(-6px) scale(.98); } } .names .way { transition: transform .16s; }
+  .spinner { animation: spinner .8s linear infinite; } @keyframes spinner { to { transform: rotate(1turn); } }
+  .round .spot { transition: transform .45s cubic-bezier(.2, 1.8, .4, 1), opacity .3s; } .plate .pic img { animation: serve .5s ease-out; } @keyframes serve { from { opacity: 0; transform: scale(1.12); } }
+  .steam path { animation: steam 2.2s ease-in-out infinite both; } .steam path:nth-child(2) { animation-delay: .35s; } .steam path:nth-child(3) { animation-delay: .7s; } @keyframes steam { 0% { opacity: 0; transform: translateY(8px); } 45% { opacity: .9; } 100% { opacity: 0; transform: translateY(-8px); } }
+  .stuck .steam { display: none; } .hello h1 { animation: hail .5s .1s ease-out both; } @keyframes hail { from { opacity: 0; transform: translateY(8px); } }
+  .wait.late { animation: late .2s .5s both; } @keyframes late { from { opacity: 0; } }
+}
 
 dialog { width: min(560px, 100vw); max-height: min(86dvh, 900px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--text); overflow: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
