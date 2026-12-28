@@ -39,6 +39,8 @@ export function filled(t) {
 // Protein closes at its target. Carbs and fat are no goal to go past, so they close a little before theirs
 const CLOSES = { protein: 1, carbs: .9, fat: .9 };
 export const rings = (target, sum) => { const t = filled(target); return Object.keys(CLOSES).filter((k) => t[k]).map((k) => { const n = round(sum?.[k]); return { k, n, of: t[k], closed: n >= Math.ceil(t[k] * CLOSES[k]), part: Math.min(1, n / t[k]) }; }); };
+// The calories go round once at their target, and what is over it is a part of its own. No goal to reach, so it never counts as closed
+export const kcalRing = (target, sum) => { const of = target.kcal, n = round(sum?.kcal); return of ? { k: 'kcal', n, of, part: Math.min(1, n / of), over: Math.min(1, Math.max(0, n - of) / of) } : null; };
 
 export const reached = (sum, target) => !!target?.protein && round(sum?.protein) >= target.protein;
 export function proteinStreak(days, targets, today) { // { now, best }. Today counts once it is reached and breaks nothing before that

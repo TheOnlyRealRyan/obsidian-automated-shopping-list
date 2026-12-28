@@ -2,13 +2,13 @@
 // The note is read and written in goalnote.js and the sums are in goalsums.js. The script sends each person's note to their own profile only.
 import { MACROS, MY_DINNER, numberOf } from './mealnote.js';
 import { readGoals } from './goalnote.js';
-import { SKIPPED, byDay, favouritePlace, filled, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from './goalsums.js';
+import { SKIPPED, byDay, favouritePlace, filled, kcalRing, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from './goalsums.js';
 import { columns } from './charts.js';
 import { confetti } from './confetti.js';
 import { isSold } from './meals.js';
 import { iso, plus, spoken } from './dates.js';
 
-const COLOUR = { protein: 'var(--step1)', carbs: 'var(--step2)', fat: 'var(--step3)' };
+const COLOUR = { kcal: 'var(--seafood)', protein: 'var(--step1)', carbs: 'var(--step2)', fat: 'var(--step3)' };
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const kg = (n) => (Math.round(n * 10) / 10).toFixed(1) + ' kg';
 const num = (n) => Math.round(n).toLocaleString('en-ZA').replace(/[\s\u00a0,]/g, ' ');
@@ -33,8 +33,8 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
 
   // ---------- the rings on the Macros tab ----------
 
-  const R = [52, 39, 26];
-  const drawn = (list) => `<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${list.map((r, i) => { const round = 2 * Math.PI * R[i], part = r.closed ? 1 : r.part; return `<circle cx="60" cy="60" r="${R[i]}" stroke="var(--raise)"/>${part ? `<circle cx="60" cy="60" r="${R[i]}" stroke="${COLOUR[r.k]}" stroke-linecap="round" stroke-dasharray="${part * round} ${round}"/>` : ''}`; }).join('')}</g></svg>`;
+  const R = [54, 42, 30, 18]; // the calories outside, then the macros
+  const drawn = (list) => `<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${list.map((r, i) => { const round = 2 * Math.PI * R[i], part = r.closed ? 1 : r.part, arc = (n, color) => (n ? `<circle cx="60" cy="60" r="${R[i]}" stroke="${color}" stroke-linecap="round" stroke-dasharray="${n * round} ${round}"/>` : ''); return `<circle cx="60" cy="60" r="${R[i]}" stroke="var(--raise)"/>${arc(part, COLOUR[r.k])}${arc(r.over, 'var(--over)')}`; }).join('')}</g></svg>`;
   const EDIT = '<button class="icon" data-act="goals" title="Change targets" aria-label="Change targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1zM14.5 6.5l3 3"/></svg></button>';
 
   function gapHtml() { // the latest half-logged day of the last three, once breakfast or lunch is being tracked
@@ -60,9 +60,9 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
       so ? `On course for <b>${so.title}</b> this week` : was ? `Last week: <b>${was.title}</b>. ${esc(was.why)}` : ''], gapHtml());
   }
   function cardHtml(date, t, sum, lines, more = '') {
-    const list = rings(t, sum), open = t.kcal ? t.kcal - Math.round(sum?.kcal ?? 0) : null;
-    return `<div class="goals">${EDIT}<div class="now-left"><div class="rings">${drawn(list)}</div><div><h2>${date === today() ? 'Today' : esc(spoken(date).replace(/^(\w{3})\w*/, '$1'))}</h2>${open === null ? '' : `<p class="big"><b>${num(Math.abs(open))}</b> kcal ${open < 0 ? 'over' : date < today() ? 'under' : 'left'}</p>`}
-      <ul>${list.map((r) => `<li><i class="key" style="background:${COLOUR[r.k]}"></i><span>${cap(r.k)}</span><b>${r.n} <small>of ${r.of} g</small></b></li>`).join('')}</ul></div></div>
+    const list = [kcalRing(t, sum), ...rings(t, sum)].filter(Boolean), open = t.kcal ? t.kcal - Math.round(sum?.kcal ?? 0) : null;
+    return `<div class="goals">${EDIT}<div class="now-left"><div class="rings">${drawn(list)}</div><div><h2>${date === today() ? 'Today' : esc(spoken(date).replace(/^(\w{3})\w*/, '$1'))}</h2>${open === null ? '' : `<p class="big${open < 0 ? ' over' : ''}"><b>${num(Math.abs(open))}</b> kcal ${open < 0 ? 'over' : date < today() ? 'under' : 'left'}</p>`}
+      <ul>${list.map((r) => `<li><i class="key" style="background:${COLOUR[r.k]}"></i><span>${r.k === 'kcal' ? 'kcal' : cap(r.k)}</span><b>${num(r.n)} <small>of ${num(r.of)}${r.k === 'kcal' ? '' : ' g'}</small></b></li>`).join('')}</ul></div></div>
       ${lines.filter(Boolean).map((l) => `<p class="said">${l}</p>`).join('')}${more}</div>`;
   }
   shared.rings = ringsHtml;

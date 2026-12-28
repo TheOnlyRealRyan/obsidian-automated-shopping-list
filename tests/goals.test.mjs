@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GOALS, readGoals, setGoal } from '../docs/goalnote.js';
-import { byDay, completeDays, favouritePlace, filled, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from '../docs/goalsums.js';
+import { byDay, completeDays, favouritePlace, filled, kcalRing, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from '../docs/goalsums.js';
 import { plus } from '../docs/dates.js';
 import { world } from './sync.test.mjs';
 
@@ -47,6 +47,12 @@ test('the protein streak: today breaks nothing until it is over', () => {
 test('rings close at the protein target, and near the other two', () => {
   assert.deepEqual(rings(T, { protein: 149, carbs: 180, fat: 10 }).map((r) => [r.k, r.closed]), [['protein', false], ['carbs', true], ['fat', false]]);
   assert.deepEqual(rings(T, undefined).map((r) => r.n), [0, 0, 0]);
+});
+
+test('the calories ring fills at the target and gives what is over it apart', () => {
+  const at = (n) => { const { part, over } = kcalRing({ kcal: 2000 }, { kcal: n }); return [part, over]; };
+  assert.deepEqual([at(500), at(2000), at(2500), at(9000)], [[.25, 0], [1, 0], [1, .25], [1, 1]]);
+  assert.equal(kcalRing({ kcal: null }, { kcal: 500 }), null);
 });
 
 test('a week earns a title from its complete days', () => {
