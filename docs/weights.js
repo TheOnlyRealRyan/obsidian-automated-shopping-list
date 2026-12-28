@@ -83,19 +83,31 @@ export function scorer(o) {
     return p;
   }
 
+  function clashes(r, row, names) { // what is too much like the other dinners: [{ n: points it costs, text }]
+    const at = (i) => of(i < 0 ? edges[0] : i >= names.length ? edges[1] : names[i]), out = [], type = (x) => (x && x !== r ? r.types.find((t) => x.types.includes(t)) : undefined), cuisine = norm(r.cuisine);
+    for (const i of [row - 1, row + 1]) {
+      const x = at(i), t = type(x), base = x && baseOf(x).find((b) => baseOf(r).includes(b)), when = i < row ? 'the day before' : 'the day after';
+      if (t) out.push({ n: 20, text: `${t} ${when} too` });
+      if (base) out.push({ n: 5, text: `${base} ${when} too` }); // pasta two days in a row
+    }
+    for (const i of [row - 2, row + 2]) { const t = i >= 0 && i < names.length && type(at(i)); if (t) out.push({ n: 3, text: `${t} two days away` }); }
+    let same = 0;
+    names.forEach((n, i) => {
+      const x = n && i !== row ? of(n) : null;
+      if (!x) return;
+      const t = type(x);
+      if (t && same++) out.push({ n: 4, text: `more ${t} in the week` });
+      if (cuisine && norm(x.cuisine) === cuisine) out.push({ n: 2, text: `another ${r.cuisine} dinner` });
+      if (kindOf(x) === kindOf(r)) out.push({ n: 15, text: `much like ${x.name}` }); // nachos twice in a week, whatever is on them
+    });
+    return out.sort((a, b) => b.n - a.n);
+  }
+
   function parts(r, row, names) { // the points of a dinner on one day, by option
     const p = { ...fixed(r), luck: chance.get(r) ?? 0 }, d = days[row];
     if (on('quick') && isWeekday(d.day)) p.quick = r.minutes === null ? -4 : r.minutes <= 35 ? 4 : r.minutes <= 60 ? -3 : -25;
     if (on('tonight') && o.tonight && d.date === o.tonight.date) { const f = fit(macros(r), o.tonight.left); if (f !== null) p.tonight = (f - .5) * 40; }
-    if (on('variety')) {
-      const at = (i) => of(i < 0 ? edges[0] : i >= names.length ? edges[1] : names[i]), alike = (x, k) => (x && x !== r ? r.types.filter((t) => x.types.includes(t)).length > 0 && k : 0);
-      const beside = [at(row - 1), at(row + 1)], near = [row - 2, row + 2].filter((i) => i >= 0 && i < names.length).map(at), rest = names.flatMap((n, i) => (n && i !== row ? of(n) ?? [] : []));
-      let n = beside.reduce((s, x) => s + alike(x, 20), 0) + near.reduce((s, x) => s + alike(x, 3), 0);
-      n += beside.filter((x) => x && baseOf(x).some((b) => baseOf(r).includes(b))).length * 5; // pasta two days in a row
-      n += Math.max(0, rest.filter((x) => alike(x, 1)).length - 1) * 4 + rest.filter((x) => x.cuisine && r.cuisine && norm(x.cuisine) === norm(r.cuisine)).length * 2;
-      n += rest.filter((x) => kindOf(x) === kindOf(r)).length * 15; // nachos twice in a week, whatever is on them
-      p.variety = -n;
-    }
+    if (on('variety')) p.variety = -clashes(r, row, names).reduce((n, x) => n + x.n, 0);
     if (on('kitchen') || on('shared')) { const s = saves(names, row)(r); if (on('kitchen')) p.kitchen = s.home; if (on('shared')) p.shared = s.both / 2; } // half, as the other day counts it too
     return p;
   }
@@ -105,7 +117,7 @@ export function scorer(o) {
   const short = (names) => { const mean = goal && on('protein') ? average(names) : null; return mean === null ? 0 : Math.max(0, goal - mean) * 3; };
   const week = (names, rows) => rows.reduce((n, row) => n + (of(names[row]) ? add(parts(of(names[row]), row, names)) : 0), 0) - short(names); // `rows`: those that are being filled
   const one = (r, row, names) => { const then = names.with(row, r.name); return add(parts(r, row, then)) - short(then); };
-  return { parts, one, week, average, saves };
+  return { parts, one, week, average, saves, clashes };
 }
 
 // The dinners that could go on one day, best first. `names` is what every day holds, suggestions included.

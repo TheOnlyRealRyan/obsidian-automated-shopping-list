@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OPTIONS, fillDays, fit, rank, scorer } from '../docs/weights.js';
+import { icon, reasons, signed } from '../docs/reasons.js';
 import { fitting, verdict } from '../docs/fits.js';
 import { leaders } from '../docs/value.js';
 import { comfort, suits } from '../docs/roulette.js';
@@ -77,4 +78,17 @@ test('protein per rand, the best first, only dinners with both figures', () => {
   const book = [R('Steak', { v: { protein: 57 }, c: 98 }), R('Schnitzel', { v: { protein: 43 }, c: 28 }), R('Cake', { types: ['dessert'], v: { protein: 90 }, c: 1 }), R('No cost', { v: { protein: 50 } }), R('No macros', { c: 10 })];
   const out = leaders(book, { macros: (r) => r.v ?? null, each: (r) => (r.c ? { n: r.c, own: false } : null) });
   assert.deepEqual(out.map((x) => [x.r.name, x.n.toFixed(1)]), [['Schnitzel', '15.4'], ['Steak', '5.8']]);
+});
+
+test('the reasons add up to the points, with what counted against it last', () => {
+  const book = [R('Beef Nachos', { ingredients: '200 g halloumi', liked: true, types: ['beef'], cuisine: 'Mexican', minutes: 50, p: 40 }), R('Lamb Nachos', { ingredients: '100 g halloumi', types: ['beef'], cuisine: 'Mexican' }), R('Fish', { types: ['seafood'] })];
+  const O = { recipes: book, days: days(), season: 'summer', off: [], goal: 40, macros, luck: () => .5, swiped: () => ({ yes: ['Ryan'], no: ['Micaela'], match: false }), cost: () => 35, score: () => null }, S = scorer(O);
+  const names = ['Lamb Nachos', 'Beef Nachos', '', '', '', '', ''], list = reasons(book[0], { row: 1, day: 'Tue', names, O, S, me: 'Ryan', dayOf: () => 'Monday', made: () => 'Not made yet', rand: (n) => 'R' + n }), of = (k) => list.find((x) => x.key === k);
+  for (const x of list) { assert.equal(x.n, Math.round(S.parts(book[0], 1, names)[x.key] ?? 0) || 0, x.key); assert.match(icon(x.key), /<path|<circle/); }
+  assert.deepEqual([of('variety').n, of('variety').text], [-37, 'Beef the day before too, much like Lamb Nachos and another Mexican dinner']);
+  assert.deepEqual([of('swipes').text, of('quick').text, of('season').n, of('shared').text], ['You swiped yes, Micaela swiped not now', '50 min on a weekday', 0, 'Shares halloumi with Monday’s dinner']);
+  assert.equal(list[0].key, 'favourites'); assert.ok(list.at(-1).n < 0 && list.findIndex((x) => x.n < 0) > list.findIndex((x) => x.key === 'luck'));
+  assert.equal(reasons(book[2], { row: 4, day: 'Fri', names: ['', '', '', '', 'Fish', '', ''], O, S, made: () => '', rand: String }).find((x) => x.key === 'variety').text, 'Different from the rest of the week');
+  assert.deepEqual([3, 0, -4].map(signed), ['+3', '0', '−4']);
+  for (const [k] of OPTIONS) assert.match(icon(k), /<svg/);
 });

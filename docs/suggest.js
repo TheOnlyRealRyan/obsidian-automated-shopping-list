@@ -2,8 +2,9 @@
 import { norm, readKitchen } from './vault.js';
 import { DISH } from './match.js';
 import { readCooks } from './cooks.js';
-import { MATCHERS, readPeople, recent } from './people.js';
+import { readPeople, recent } from './people.js';
 import { iso } from './dates.js';
+import { icon, reasons, signed } from './reasons.js';
 import { OPTIONS, fillDays, isWeekday, rank, scorer, shortlist, thrift } from './weights.js';
 
 export { fillDays, isWeekday, rank, thrift };
@@ -32,33 +33,29 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
   const head = (title) => `<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div>`;
   const dinners = (n) => (n === 1 ? '1 dinner' : n + ' dinners');
 
-  const and = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list[0]);
-  function why(r, p) { // what counted most for this one
-    const all = names(), n = S.parts(r, p.row, all), { mine, shared } = S.saves(all, p.row)(r), say = [];
-    const add = (points, text) => { if (points > 0) say.push([points, text]); };
-    if (mine.length) add(n.kitchen, 'Uses your ' + and(mine.slice(0, 2)));
-    if (shared.length) { // the day says it shorter than the name of its dinner
-      const other = all.findIndex((x) => norm(x) === norm(shared[0].name));
-      add(n.shared * 1.5, `Shares ${shared[0].item} with ${other < 0 ? shared[0].name : fullDay(plan()[other].day).split(' ')[0] + '’s dinner'}`);
-    }
-    add(n.favourites, 'One of your favourites');
-    if (n.tonight > 10) add(n.tonight, 'Fits what is left of your macros today');
-    const s = O.swiped(r), score = O.score(r);
-    if (s) add(n.swipes, s.match || s.yes.length === MATCHERS.length ? 'You both swiped yes' : s.yes[0] === person.me() ? 'You swiped yes' : `${s.yes[0]} swiped yes`);
-    if (score) add(n.scores * 2, `Scored ${Math.round(score.n * 10) / 10} of 5`);
-    const v = food.serving(r);
-    if (v?.protein >= O.goal) add(n.protein, `High protein, ${v.own ? '' : '~'}${Math.round(v.protein)} g a serving`);
-    if (r.minutes !== null && r.minutes <= 35) add(n.quick, 'Quick for a weekday');
-    if (n.cost > 3.5) add(n.cost, 'Costs little');
-    return say.sort((a, b) => b[0] - a[0])[0]?.[1] ?? made(r);
+  // ---------- why: an icon for each weight that counted, and the points behind a tap ----------
+
+  const why = (r, p) => reasons(r, { row: p.row, day: p.day, names: names(), O, S, made, rand: price.rand, me: person.me(), dayOf: (i) => fullDay(plan()[i].day).split(' ')[0] });
+  const kind = (x) => (x.n < 0 ? 'against' : x.key === 'luck' ? 'luck' : 'for'), points = (n) => `${signed(n)} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
+  const lead = (list) => list.filter((x) => kind(x) === 'for').slice(0, 2).map((x, i) => (i ? x.text.replace(/^(?!You)[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : x.text)).join(', ');
+  function whyHtml(r, p, i) {
+    const list = why(r, p), sum = list.reduce((n, x) => n + x.n, 0), good = list.filter((x) => kind(x) === 'for').length, bad = list.filter((x) => x.n < 0).length;
+    return `<button type="button" class="strip-why" data-act="offer-why" data-i="${i}" aria-expanded="${!!p.open}" aria-label="Why ${esc(r.name)}: ${good} for, ${bad} against, ${points(sum)}"><span class="marks-why">${list.map((x) => `<i class="${kind(x)}" title="${esc(`${x.text}, ${points(x.n)}`)}">${icon(x.key)}</i>`).join('')}</span><b>${signed(sum)}</b><svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></button>
+      ${p.open ? `<ul class="all-why">${list.map((x) => `<li class="${kind(x)}"><i>${icon(x.key)}</i><span>${esc(x.text)}</span><b>${signed(x.n)}</b></li>`).join('')}<li class="sum"><span>Points in all</span><b>${signed(sum)}</b></li></ul>` : ''}`;
   }
+  function drawWhy(i) {
+    const p = picks[i], r = p.name && recipe(p.name), el = rowOf(i);
+    if (!r || !el || !$('.whys', el)) return;
+    $('.why', el).textContent = lead(why(r, p)); $('.whys', el).innerHTML = whyHtml(r, p, i);
+  }
+  acts['offer-why'] = (b) => { const i = Number(b.dataset.i); picks[i].open = !picks[i].open; drawWhy(i); $('[data-act=offer-why]', rowOf(i)).focus({ preventScroll: true }); };
 
   const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4M4 4v4h4M4 13a8 8 0 0 0 14.3 4M20 20v-4h-4"/></svg>', DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function rowHtml(p, i) {
     const r = p.name && recipe(p.name), day = esc(fullDay(p.day));
     if (!r) return `<div class="pic"></div><div class="what"><small>${day}</small><span class="muted">Left empty</span></div><div class="acts"><button class="btn" data-act="offer-swap" data-i="${i}" aria-label="Suggest a dinner for ${day}">Suggest</button></div>`;
-    return `<div class="pic" data-peek="${esc(r.name)}"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="what"><small>${day}${time(r) ? `<span class="long">, ${esc(time(r))}</span>` : ''}</small><b>${esc(r.name)}</b><small class="why">${esc(why(r, p))}</small></div>
-      <div class="acts"><button class="icon" data-act="offer-swap" data-i="${i}" title="Swap" aria-label="Swap ${esc(r.name)}, ${day}">${SWAP}</button><button class="icon" data-act="offer-drop" data-i="${i}" title="Leave empty" aria-label="Leave ${day} empty">${DROP}</button></div>`;
+    return `<div class="pic" data-peek="${esc(r.name)}"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="what"><small>${day}${time(r) ? `<span class="long">, ${esc(time(r))}</span>` : ''}</small><b>${esc(r.name)}</b><small class="why">${esc(lead(why(r, p)))}</small></div>
+      <div class="acts"><button class="icon" data-act="offer-swap" data-i="${i}" title="Swap" aria-label="Swap ${esc(r.name)}, ${day}">${SWAP}</button><button class="icon" data-act="offer-drop" data-i="${i}" title="Leave empty" aria-label="Leave ${day} empty">${DROP}</button></div><div class="whys">${whyHtml(r, p, i)}</div>`;
   }
   const rowOf = (i) => $(`#sheet .auto [data-pick="${i}"]`);
   function drawRow(i) { // one row, and what it changes for the others
@@ -66,7 +63,7 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     if (!el) return;
     el.innerHTML = rowHtml(p, i);
     if (r?.image) picture(r.image).then((src) => { if (src && p.name === r.name && el.isConnected) { const img = new Image(); img.alt = ''; img.src = src; $('.pic', el).append(img); } });
-    picks.forEach((x, k) => { const line = k !== i && x.name && rowOf(k)?.querySelector('.why'); if (line) line.textContent = why(recipe(x.name), x); });
+    picks.forEach((_, k) => { if (k !== i) drawWhy(k); });
     drawFoot();
   }
   function drawFoot() {
@@ -108,7 +105,7 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     const list = shown(O), n = list.filter(([k]) => off.has(k)).length, b = $('#sheet [data-act=offer-more]');
     b.classList.toggle('on', more); b.setAttribute('aria-expanded', more);
     $('span', b).textContent = n ? `Options, ${n} off` : 'Options';
-    $('#sheet [data-options]').innerHTML = !more ? '' : `<p class="muted">Everything that is on makes a dinner more likely. Tap one to leave it out.</p><div class="row" role="group" aria-label="What counts">${list.map(([k, label]) => `<button type="button" class="chip" data-act="offer-option" data-k="${k}" aria-pressed="${!off.has(k)}">${label}</button>`).join('')}</div>
+    $('#sheet [data-options]').innerHTML = !more ? '' : `<p class="muted">Everything that is on makes a dinner more likely. Tap one to leave it out.</p><div class="row" role="group" aria-label="What counts">${list.map(([k, label]) => `<button type="button" class="chip" data-act="offer-option" data-k="${k}" aria-pressed="${!off.has(k)}">${icon(k)}${label}</button>`).join('')}</div>
       ${off.has('protein') ? '' : `<label class="aim"><span>Protein a dinner, on average</span><select class="field" data-aim>${GOALS.map((g) => `<option value="${g}"${g === goal() ? ' selected' : ''}>${g} g</option>`).join('')}</select></label>`}`;
   }
   // Picks again for the days nobody touched. Without `fresh` luck stays the same, so what changes is due to the option
