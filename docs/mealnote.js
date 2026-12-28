@@ -7,6 +7,7 @@
 // in grams. "~" before the kcal says that they are an estimate. A dinner has one row; the other meals have a row for each food,
 // and a row with several foods in it, as they were kept until 27 December 2026, counts as one. "Details" of a food is how its figures came about.
 // "My dinner" is what Ryan had, where that is not the same as the dinner plan. It counts only in Ryan's macros.
+// Micaela's and Abby's own meals are in notes of their own. "From" of a food can say "Meal plan: Oats", see eating.js.
 import { eolOf, lines, norm, rebuild, tableWith } from './vault.js';
 
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks', 'drinks'];

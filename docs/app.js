@@ -168,7 +168,7 @@ function filterBar(where) {
   const used = V.TYPES.filter((t) => recipes().some((r) => r.types.includes(t)));
   return `<div class="line"><div class="seg" role="group" aria-label="Season">${[['', 'All'], ['summer', 'Summer'], ['winter', 'Winter']].map(([v, t]) => `<button type="button" ${on('season', v)}>${t}</button>`).join('')}</div>
     ${pick('time', 'Total time', [['', 'Any time'], ['30', '30 min or less'], ['60', '1 hour or less']])}
-    ${pick('sort', 'Order', [['oldest', 'Not had lately'], ...(where === 'plan' ? [['shared', 'Shares items']] : []), ['protein', 'Most protein'], ['light', 'Fewest kcal'], ['name', 'A to Z']])}</div>
+    ${pick('sort', 'Order', [['oldest', 'Not had lately'], ...(where === 'plan' ? [['shared', 'Shares items']] : []), ...(person.macros() ? [['protein', 'Most protein'], ['light', 'Fewest kcal']] : []), ['name', 'A to Z']])}</div>
     <div class="line scroll">${where === 'book' && !f.group ? `<button type="button" class="chip" data-act="filter" data-where="book" data-k="all" data-v="yes" aria-pressed="${dinners(where)}">Dinners only</button>` : ''}${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
 }
 
@@ -324,7 +324,7 @@ function recipeHtml(name) {
     ['Type', r.types.length ? `<span class="row" style="gap:4px 14px">${r.types.map((t) => `<span class="row"><span class="node" style="--c:var(--${t})"></span>${cap(t)}</span>`).join('')}</span>` : ''],
     ['Season', r.season.map(cap).join(', ')], ['Time', esc(r.time)],
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown ${serve.say(r)}`)],
-    ['Cost', price.line(r)], ['Macros', food.line(r)], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
+    ['Cost', price.line(r)], ['Macros', person.macros() ? food.line(r) : ''], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
     ['Tags', person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
@@ -413,7 +413,7 @@ const TABS = [
   ['analytics', 'Analytics', 'Analytics', '<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>'],
   ['new', '', 'Add', '<path d="M12 5v14M5 12h14"/>'],
 ];
-const tabs = () => TABS.filter(([id]) => id !== 'meals' || meal.mine()); // the macros are only for Ryan
+const tabs = () => TABS.filter(([id]) => id !== 'meals' || person.macros()); // for who has the macros on
 let open = keep.get('open', []);
 
 function status() {
@@ -603,16 +603,18 @@ function route() {
   const [, page = '', arg] = location.hash.match(/^#\/(\w+)(?:\/(.*))?$/) ?? [];
   let name; try { name = arg && decodeURIComponent(arg); } catch { name = arg; }
   if (page === 'check') return ['analytics', 'check']; // its address before it moved into Analytics
-  if (page === 'meals' ? !meal.mine() : page === 'match' ? !person.swipes() : person.guest() && ['new', 'edit'].includes(page)) return ['plan'];
+  if (page === 'analytics' && ['macros', 'value'].includes(name) && !person.macros()) return ['analytics'];
+  if (page === 'meals' ? !person.macros() : page === 'match' ? !person.swipes() : person.guest() && ['new', 'edit'].includes(page)) return ['plan'];
   return pages[page] && (name || !['recipe', 'edit'].includes(page)) ? [page, name] : ['plan'];
 }
 
-let last = null, bookAt = '#/recipes', fromHave = false; // where the list of recipes was left
+let last = null, withMacros = null, bookAt = '#/recipes', fromHave = false; // where the list of recipes was left
 function start() {
   if (greeting) return;
   if (!signedIn() || !person.user()) return door();
   if (arriving.get() || !store.s.synced) return arrive();
-  document.body.classList.remove('out');
+  document.body.classList.remove('out'); withMacros = person.macros();
+  if (!withMacros) for (const [k, f] of Object.entries(find)) if (food.sorts[f.sort]) f.sort = PLAIN[k];
   const [page, arg] = route();
   if (dirty && last !== location.hash) {
     const to = location.hash;
@@ -640,6 +642,7 @@ function start() {
 function refresh() {
   if (document.body.classList.contains('out')) return;
   if (!signedIn()) return door(store.s.url ? 'Sign in again to carry on. Nothing was lost.' : '');
+  if (withMacros !== null && withMacros !== person.macros() && !dirty) return start(); // switched on or off, here or on another device
   swipes.check();
   const [page, arg] = route();
   for (const el of document.querySelectorAll('[data-part]')) {
@@ -755,7 +758,7 @@ const person = profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, do
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
-const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates() }) }), goal = goals({ ...app, meal });
+const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
 const slots = mealplan({ ...app, when, missed, paint, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check({ ...app, missed }), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
@@ -773,7 +776,7 @@ const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) =
 const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, meal, redrawPlan: () => redrawPlan() });
 suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
-roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: food.brief }) });
+roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: (r) => (person.macros() ? food.brief(r) : '') }) });
 setupCook({ esc, inline: stepHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 person.guard();
 

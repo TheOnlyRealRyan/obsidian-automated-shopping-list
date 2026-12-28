@@ -183,7 +183,7 @@ export function analytics({ person, journal, past, tracker, value, check, esc, k
   // ---------- the page ----------
 
   function html(section = '') {
-    const extras = [past, tracker, value, ...journal.sections], extra = extras.find((s) => s.id === section); // the sections of pastlog.js, tracker.js, value.js and journal.js, which pick their own period
+    const extras = [past, ...(person.macros() ? [tracker, value] : []), ...journal.sections], extra = extras.find((s) => s.id === section); // the sections of pastlog.js, tracker.js, value.js and journal.js, which pick their own period
     const health = section === check.id; // about the notes, so without a period or the cooking dates
     if (!draw[section] && !extra && !health) section = '';
     const f = facts(), waits = store.held, few = own().length < 10;

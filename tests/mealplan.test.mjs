@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MEAL_PLAN, SAME, mealsOn, planText, readSlots, setSlot } from '../docs/mealplan.js';
+import { PLANNED, stillPlanned } from '../docs/eating.js';
+import { PEOPLE, setMacros, wantsMacros } from '../docs/people.js';
+import { goalsOf, logOf } from '../docs/store.js';
 import { world } from './sync.test.mjs';
 
 const settled = async (s) => { while (s.busy) await s.busy.catch(() => {}); };
@@ -54,4 +57,38 @@ test('it reaches one note in Drive from every profile, and Abby can plan the sha
   await settled(s);
   assert.equal(readSlots(w.obsidian.text('Meal Plan')).length, 2);
   assert.match(w.obsidian.text('Dinner Plan'), /\[\[Pho\]\]/);
+});
+
+test('a planned meal shows on the Macros page until a line there stands for it', () => {
+  const line = (name, from = '') => ({ name, from }), names = ['Oats', 'Chicken wrap'];
+  assert.deepEqual(stillPlanned(names, []), names);
+  assert.deepEqual(stillPlanned(names, [line('1 apple')]), names);
+  assert.deepEqual(stillPlanned(names, [line('80 g oats')]), ['Chicken wrap']);
+  assert.deepEqual(stillPlanned(names, [line('2 eggs', PLANNED + 'Oats')]), ['Chicken wrap']); // changed into something else
+  assert.deepEqual(stillPlanned(names, [line('Skipped', PLANNED + 'chicken wrap')]), ['Oats']); // taken away
+  assert.deepEqual(stillPlanned(names, [line('Skipped')]), []); // the whole meal
+  assert.deepEqual(stillPlanned(['Oats, eggs'], [line('80 g oats'), line('2 eggs')]), []);
+  assert.deepEqual(stillPlanned(['Oats', 'Oats and milk'], [line('80 g oats')]), ['Oats and milk']);
+});
+
+test('macros are on for Ryan and off for the others until they say otherwise', () => {
+  assert.deepEqual(['Ryan', 'Micaela', 'Abby', ''].map((p) => wantsMacros('', p)), [true, false, false, false]);
+  const t = setMacros(setMacros(PEOPLE, { who: 'Ryan', on: false }), { who: 'Micaela', on: true });
+  assert.deepEqual(['Ryan', 'Micaela', 'Abby'].map((p) => wantsMacros(t, p)), [false, true, false]);
+  const back = setMacros(t, { who: 'Ryan', on: true });
+  assert.equal(wantsMacros(back, 'Ryan'), true);
+  assert.equal(setMacros(back, { who: 'Ryan', on: true }), back);
+});
+
+test('each person logs in a note of their own, and gets only their own goals', async () => {
+  const w = world(), s = await w.browser(), egg = { name: '1 egg', from: '', details: '', cost: null, kcal: 72, protein: 6, carbs: 0, fat: 5, est: true };
+  s.log = logOf('Micaela'); s.goals = goalsOf('Micaela'); s.private = s.goals; s.shown = null;
+  s.add({ doc: s.log, do: 'line', date: '2026-12-28', meal: 'lunch', to: egg, have: 0 }, { doc: s.goals, do: 'weigh', date: '2026-12-28', to: { weight: 60 } });
+  assert.match(s.view().log, /1 egg/); assert.equal(s.view().meals, '');
+  await settled(s); await s.sync();
+  assert.match(w.obsidian.text('Meals Micaela'), /Micaela's breakfasts[^]*1 egg/); assert.equal(w.obsidian.text('Meals'), undefined);
+  assert.match(s.view().goals, /60/);
+  s.log = logOf('Ryan'); s.goals = goalsOf('Ryan'); s.private = true; await s.sync();
+  assert.deepEqual([s.view().log, s.view().goals], ['', '']);
+  assert.ok(!Object.values(s.s.files).some((f) => f.kind === 'goals-micaela'));
 });

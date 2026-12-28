@@ -1,7 +1,7 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's own copies of six of them, and nothing else in Drive.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's own copies of six of them, the meals and goals of Micaela and Abby, and nothing else in Drive.
  * It adds photos of recipes to Media/Images, and reads the web page of a recipe when the site asks for it.
  *
  * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
@@ -14,11 +14,11 @@ const CONFIG = {
   GUEST_PASSWORD: '',    // "salt:hash" of the guest's password. Empty: nobody can sign in as a guest
 };
 const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md', kitchen: 'In the kitchen.md', people: 'Dinner People.md', weeks: 'Dinner Weeks.md', meals: 'Meals.md', goals: 'Macro Goals.md', foods: 'My Foods.md', macros: 'Ingredient Macros.md', mealplan: 'Meal Plan.md',
-  'plan-abby': 'Dinner Plan Abby.md', 'weeks-abby': 'Dinner Weeks Abby.md', 'shop-abby': 'Shopping List Abby.md', 'kitchen-abby': 'In the kitchen Abby.md', 'history-abby': 'Cooking History Abby.md', 'meals-abby': 'Meals Abby.md' };
+  'plan-abby': 'Dinner Plan Abby.md', 'weeks-abby': 'Dinner Weeks Abby.md', 'shop-abby': 'Shopping List Abby.md', 'kitchen-abby': 'In the kitchen Abby.md', 'history-abby': 'Cooking History Abby.md', 'meals-abby': 'Meals Abby.md', 'meals-micaela': 'Meals Micaela.md', 'goals-micaela': 'Macro Goals Micaela.md', 'goals-abby': 'Macro Goals Abby.md' };
 const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked', kitchen: 'made when the first ingredient is added', people: 'made with the first swipe or favourite', weeks: 'made when the site is first opened', meals: 'made with the first breakfast, lunch or details of a dinner', goals: 'made with the first target or weight', foods: 'made with the first food saved from a label', mealplan: 'made with the first breakfast, lunch, snack or separate dinner that is planned',
-  'plan-abby': 'made when Abby first uses it', 'weeks-abby': 'made when Abby first uses it', 'shop-abby': 'made when Abby first uses it', 'kitchen-abby': 'made when Abby first uses it', 'history-abby': 'made when Abby first uses it', 'meals-abby': 'made when Abby first uses it' };
+  'plan-abby': 'made when Abby first uses it', 'weeks-abby': 'made when Abby first uses it', 'shop-abby': 'made when Abby first uses it', 'kitchen-abby': 'made when Abby first uses it', 'history-abby': 'made when Abby first uses it', 'meals-abby': 'made when Abby first uses it', 'meals-micaela': 'made when Micaela first logs a meal', 'goals-micaela': 'made with the first target or weight', 'goals-abby': 'made with the first target or weight' };
 
-const PRIVATE = ['goals']; // notes that go only to the profile that asks for them, and never to a guest
+const PRIVATE = ['goals', 'goals-micaela', 'goals-abby']; // notes that go only to the profile that asks for its own, and never to a guest
 const GUEST_MAY = ['sync', 'image', 'images']; // the requests that change nothing
 
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -132,7 +132,8 @@ const text_ = id => call_(API + '/' + id + '?alt=media').getContentText('UTF-8')
 
 /** Everything the site shows. The text is sent only for notes that differ from what the browser has: q.have is { id: version }. */
 function sync_(q, role) {
-  const have = q.have || {}, files = list_().filter(f => !PRIVATE.includes(f.kind) || (q.private === true && role === 'member')), need = files.filter(f => have[f.id] !== f.ver);
+  const mine = q.private === true ? 'goals' : q.private; // Ryan's browsers send true
+  const have = q.have || {}, files = list_().filter(f => !PRIVATE.includes(f.kind) || (f.kind === mine && role === 'member')), need = files.filter(f => have[f.id] !== f.ver);
   for (let i = 0; i < need.length; i += 100) {
     const part = need.slice(i, i + 100);
     UrlFetchApp.fetchAll(part.map(f => request_(API + '/' + f.id + '?alt=media')))

@@ -3,6 +3,7 @@
 //   ## Votes        "[[Lasagna]]: Ryan yes 2026-12-27"
 //   ## Matches      "[[Lasagna]]: 2026-12-27", the dinners that both who swipe said yes to
 //   ## Favourites   "[[Lasagna]]: Micaela, Abby"
+//   ## Macros       "Micaela: on", who switched the macros on or off
 import { norm } from './vault.js';
 
 export const MEMBERS = ['Ryan', 'Micaela', 'Abby'];
@@ -75,6 +76,14 @@ export function setVote(text, { who, name, yes, at }) {
 
 // One person's votes, or everyone's when nobody is named. Every match goes too, as it stood on a yes from both
 export const clearSwipes = (text, { who }) => edit(edit(text, 'Votes', (b) => VOTE.test(b) && (!who || norm(b.match(VOTE)[2]) === norm(who))), 'Matches', (b) => MATCH.test(b));
+
+const SWITCH = /^(.+?):\s+(on|off)$/i;
+export const wantsMacros = (text, who) => { // whether the site shows this person the macros. Ryan has them until switched off, the others once switched on
+  if (!MEMBERS.includes(who)) return false;
+  const m = bullets(text.split(/\r?\n/), 'Macros').map((l) => l.match(SWITCH)).filter((x) => x && norm(x[1]) === norm(who)).at(-1);
+  return m ? norm(m[2]) === 'on' : who === OWNER;
+};
+export const setMacros = (text, { who, on }) => (wantsMacros(text, who) === on ? text : edit(text, 'Macros', (b) => norm(b.match(SWITCH)?.[1] ?? '') === norm(who), `${who}: ${on ? 'on' : 'off'}`));
 
 export function agreed(text, today) { // the dinners that both said yes to, in the order they were settled
   const { votes } = readPeople(text), yes = new Map();

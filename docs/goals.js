@@ -1,5 +1,5 @@
-// Ryan's daily targets: the rings on the Macros tab, the protein streak, the weekly title and the weight. Only on Ryan's profile.
-// The note is read and written in goalnote.js and the sums are in goalsums.js. The script sends the note to Ryan's profile only.
+// Someone's daily targets: the rings on the Macros tab, the protein streak, the weekly title and the weight. Only on their own profile.
+// The note is read and written in goalnote.js and the sums are in goalsums.js. The script sends each person's note to their own profile only.
 import { MACROS, MY_DINNER, numberOf } from './mealnote.js';
 import { readGoals } from './goalnote.js';
 import { SKIPPED, byDay, favouritePlace, filled, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from './goalsums.js';
@@ -46,7 +46,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
   }
   acts.skipped = (b) => {
     const { date, meal: m } = b.dataset;
-    store.add({ doc: 'meals', do: 'meal', date, meal: m, to: { name: SKIPPED, from: '', details: '', cost: null, kcal: 0, protein: 0, carbs: 0, fat: 0, est: false } });
+    store.add({ doc: store.log, do: 'meal', date, meal: m, to: { name: SKIPPED, from: '', details: '', cost: null, kcal: 0, protein: 0, carbs: 0, fat: 0, est: false } });
   };
 
   function ringsHtml() {
@@ -86,7 +86,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
       <small class="muted">Carbs and fat can stay empty. They then follow from the kcal: 30% of the energy from fat, and the rest from carbs. New targets count from today, and earlier days keep the ones they had.</small>
       <p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${t ? '<button type="button" class="btn" data-act="goals-off">Stop using targets</button>' : ''}</div></form></div>`);
   };
-  const saveTarget = (to) => store.add({ doc: 'goals', do: 'goal', date: today(), to });
+  const saveTarget = (to) => store.add({ doc: store.goals, do: 'goal', date: today(), to });
   forms.goals = (f, d, wrong) => {
     const to = {};
     for (const k of MACROS) {
@@ -115,7 +115,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
       ${list.length ? `<ul class="list dates">${list.slice(0, 10).map((w) => `<li><span>${esc(spoken(w.date))}, ${kg(w.kg)}</span><button class="btn" data-act="weight-off" data-date="${w.date}" aria-label="Remove ${kg(w.kg)} of ${esc(spoken(w.date))}">Remove</button></li>`).join('')}</ul>` : ''}</div>`);
   }
   acts.weight = weightSheet;
-  const weigh = (date, n) => store.add({ doc: 'goals', do: 'weigh', date, to: n ? { weight: n } : null });
+  const weigh = (date, n) => store.add({ doc: store.goals, do: 'weigh', date, to: n ? { weight: n } : null });
   forms.weight = (f, d, wrong) => {
     const s = String(d.get('kg')).trim().replace(/\s*kg$/i, ''), date = String(d.get('day')), n = /^\d+([.,]\d+)?$/.test(s) ? Math.round(numberOf(s) * 10) / 10 : 0;
     if (n < 30 || n > 300) return wrong('Type your weight in kg, such as 80.5.');

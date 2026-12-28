@@ -1,7 +1,8 @@
 // Who uses this device. Ryan, Micaela and Abby sign in with the same password, so a name says who someone is and does not prove it.
 // Guest has a password of its own, and gets a key that the script lets read and not write.
 import { norm } from './vault.js';
-import { MATCHERS, MEMBERS, OWNER, PLANNERS } from './people.js';
+import { MATCHERS, MEMBERS, OWNER, PLANNERS, wantsMacros } from './people.js';
+import { goalsOf, logOf } from './store.js';
 import { groupLink } from './sidebar.js';
 
 export const GUEST = 'Guest';
@@ -11,7 +12,7 @@ export const USERS = [...MEMBERS, GUEST];
 const EDITS = ['text', 'other', 'clear', 'cooked', 'scale', 'planit', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
   'was-it', 'was-cooked', 'was-skipped', 'was-moved', 'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'shop-off', 'shop-add', 'shop-own', 'shop-week-on', 'shop-recipe', 'shop-empty', 'shop-clear',
-  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'clear-day', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped'];
+  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'clear-day', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped', 'use-macros'];
 const FORMS = ['other', 'date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'eat', 'line', 'food', 'goals', 'weight'];
 const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view
 
@@ -22,6 +23,8 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   const guest = () => user() === GUEST;
   const me = () => (guest() ? '' : user()); // '' for a guest, who has no swipes, scores or favourites
   const swipes = () => MATCHERS.includes(user());
+  let said = {}; // whether this person wants to see macros, kept until the note changes
+  const macros = () => { const text = store.view().people; if (said.text !== text) said = { text, on: wantsMacros(text, me()) }; return said.on; };
   const refuse = () => toast('Guests can look around, but not change anything.');
 
   const button = () => `<button class="icon me" data-act="me" aria-haspopup="menu" aria-expanded="false" title="${esc(user())}" aria-label="Profile: ${esc(user())}">${ICON}</button>`;
@@ -64,9 +67,14 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
     if (performance.now() - shutAt < 300) return; // the press on the icon has just closed it
     const at = b.getBoundingClientRect();
     menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a>${store.connected && !testing() ? '<button data-act="new-password">Change password</button>' : ''}`}
-      <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>`;
+      <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>${guest() ? '' : `<button class="switch" role="switch" data-act="use-macros" aria-checked="${macros()}"><span>Enable macros</span><i aria-hidden="true"></i></button>`}`;
     menu.style.top = at.bottom + 4 + 'px'; menu.style.right = Math.max(8, document.documentElement.clientWidth - at.right) + 'px';
     menu.showPopover(); $('button', menu).focus({ preventScroll: true });
+  };
+  acts['use-macros'] = (b) => { // the page follows by itself, see refresh() in app.js
+    const on = !macros();
+    store.add({ doc: 'people', do: 'macros', who: me(), on });
+    b.setAttribute('aria-checked', on);
   };
   menu.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -84,9 +92,10 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
     document.body.classList.toggle('guest', guest()); document.body.classList.toggle('unmatched', !swipes());
   }
   const edits = (act) => EDITS.includes(act);
-  store.private = user() === OWNER; // only Ryan's profile gets the note with the targets and the weight
+  store.log = logOf(user()); store.goals = goalsOf(me());
+  store.private = user() === OWNER ? true : me() && store.goals; // the note with the targets and the weight goes only to the profile it is about
   store.own = PLANNERS[user()] ?? '';
   store.mayChange = () => !guest() || (refuse(), false);
 
-  return { user, guest, me, swipes, button, choose, guard, edits };
+  return { user, guest, me, macros, swipes, button, choose, guard, edits };
 }

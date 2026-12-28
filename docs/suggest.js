@@ -19,16 +19,16 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
 
   // What the options have to go by. One without anything to go by is not shown
   function options() {
-    const all = recipes(), view = store.view(), kitchen = readKitchen(view.kitchen), scores = new Map(), now = today(), open = person.me() ? left(now) : null;
+    const all = recipes(), view = store.view(), kitchen = readKitchen(view.kitchen), scores = new Map(), now = today(), seen = person.macros(), open = seen ? left(now) : null;
     for (const c of readCooks(view.history)) if (c.score !== null) { const s = scores.get(norm(c.name)) ?? { sum: 0, of: 0 }; scores.set(norm(c.name), { sum: s.sum + c.score, of: s.of + 1 }); }
     const people = person.swipes() ? readPeople(view.people) : null, votes = people ? recent(people.votes, now) : [], matches = new Set(people ? recent(people.matches, now).map((m) => norm(m.name)) : []);
     const swiped = new Map();
     for (const v of votes) { const s = swiped.get(norm(v.name)) ?? { yes: [], no: [] }; s[v.yes ? 'yes' : 'no'].push(v.who); swiped.set(norm(v.name), s); }
     return { recipes: all, days: days(), also: nearby(), edges: edges(), season: DEFAULTS.season, luck: (r) => { if (!dice.has(r.name)) dice.set(r.name, Math.random()); return dice.get(r.name); }, kitchen, off: [...off], goal: goal(),
-      macros: food.serving, cost: (r) => price.each(r)?.n ?? null, tonight: open && days().some((d) => d.date === now) ? { date: now, left: open } : null,
+      macros: seen ? food.serving : () => null, cost: (r) => price.each(r)?.n ?? null, tonight: open && days().some((d) => d.date === now) ? { date: now, left: open } : null,
       score: (r) => { const s = scores.get(norm(r.name)); return s ? { n: s.sum / s.of, of: s.of } : null; },
       swiped: (r) => { const s = swiped.get(norm(r.name)), match = matches.has(norm(r.name)); return s || match ? { yes: [], no: [], ...s, match } : null; },
-      known: { tonight: !!open && days().some((d) => d.date === now && !d.name), scores: scores.size, swipes: swiped.size + matches.size, kitchen: kitchen.length, favourites: all.some((r) => r.liked) } };
+      known: { protein: seen, tonight: !!open && days().some((d) => d.date === now && !d.name), scores: scores.size, swipes: swiped.size + matches.size, kitchen: kitchen.length, favourites: all.some((r) => r.liked) } };
   }
   const shown = (o) => OPTIONS.filter(([k]) => o.known[k] === undefined || o.known[k]);
   const head = (title, tools = '') => `<div class="shut"><h2>${esc(title)}</h2>${tools}<button class="btn" data-act="close" autofocus>Close</button></div>`;
@@ -106,7 +106,7 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     b.classList.toggle('on', more); b.setAttribute('aria-expanded', more);
     b.title = n ? `Options, ${n} off` : 'Options'; b.setAttribute('aria-label', b.title); $('i', b).textContent = n || '';
     $('#sheet [data-options]').innerHTML = !more ? '' : `<p class="muted">Everything that is on makes a dinner more likely. Tap one to leave it out.</p><div class="row" role="group" aria-label="What counts">${list.map(([k, label]) => `<button type="button" class="chip" data-act="offer-option" data-k="${k}" aria-pressed="${!off.has(k)}">${icon(k)}${label}</button>`).join('')}</div>
-      ${off.has('protein') ? '' : `<label class="aim"><span>Protein a dinner, on average</span><select class="field" data-aim>${GOALS.map((g) => `<option value="${g}"${g === goal() ? ' selected' : ''}>${g} g</option>`).join('')}</select></label>`}`;
+      ${off.has('protein') || !person.macros() ? '' : `<label class="aim"><span>Protein a dinner, on average</span><select class="field" data-aim>${GOALS.map((g) => `<option value="${g}"${g === goal() ? ' selected' : ''}>${g} g</option>`).join('')}</select></label>`}`;
   }
   // Picks again for the days nobody touched. Without `fresh` luck stays the same, so what changes is due to the option
   function pick(fresh) {

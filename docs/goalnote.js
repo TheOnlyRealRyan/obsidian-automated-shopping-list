@@ -1,4 +1,4 @@
-// The note "Macro Goals": Ryan's daily targets and weight. Pure text in, text out.
+// The note "Macro Goals": Ryan's daily targets, and in notes such as "Macro Goals Micaela" those of the others and weight. Pure text in, text out.
 //
 //   | From       | kcal | Protein | Carbs | Fat |      a target counts from its date until the next one, and a row
 //   | 2026-12-27 | 2200 | 150     |       |     |      without figures means no targets from then on

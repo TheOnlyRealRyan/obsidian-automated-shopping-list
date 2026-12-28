@@ -1,5 +1,5 @@
-// The Macros section of Analytics: what was eaten each day, from cooked recipes, the details of dinners without one, and Ryan's
-// other meals (meals.js). Everyone else sees the dinners only. Recipe macros are those of the recipe as it is now.
+// The Macros section of Analytics: what was eaten each day, from cooked recipes, the details of dinners without one, and
+// someone's own other meals (meals.js). It shows once the macros are switched on. Recipe macros are those of the recipe as it is now.
 import { M_KEYS, average, energyShare, spread, total } from './tally.js';
 import { completeDays, isSkipped } from './goalsums.js';
 import { bars, columns, donut, legend } from './charts.js';
@@ -46,7 +46,7 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
   function log(list, made) { // every day with what was eaten, the latest first
     const days = [...new Set(list.map((x) => x.date))].reverse(), shown = more ? days.slice(0, 400) : days.slice(0, 7);
     const row = (x) => {
-      const sub = [...(x.was ?? []).flatMap((d) => [d.e?.from, d.e?.details]), x.e?.from, x.meal === 'dinner' && x.e?.details, x.cost && (x.cost.own ? '' : '~') + price.rand(x.cost.n)].filter(Boolean).join(', '), edit = !made && (mine() || !x.r);
+      const sub = [...(x.was ?? []).flatMap((d) => [d.e?.from, d.e?.details]), x.meal === 'dinner' && x.e?.from, x.meal === 'dinner' && x.e?.details, x.cost && (x.cost.own ? '' : '~') + price.rand(x.cost.n)].filter(Boolean).join(', '), edit = !made && (mine() || !x.r);
       return `<li>${mine() ? `<span class="meal">${cap(x.meal)}</span>` : ''}<div><b>${x.r ? `<a href="${esc(link(x.r.name))}">${esc(x.name)}</a>` : esc(x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<p>${x.v ? line(x.v) + (x.missing?.length ? `. No macros yet for ${esc(x.missing.join(', '))}` : '') : x.r ? `<a href="${esc(link(x.r.name))}">This recipe has no macros per serving</a>` : 'No macros yet'}</p></div>${edit ? `<button class="btn" data-act="meal" data-date="${x.date}" data-meal="${mine() && x.meal === 'dinner' ? MY_DINNER : x.meal}" data-name="${esc(x.name)}" aria-label="${x.v ? 'Change' : 'Add macros to'} ${esc(x.name)}, ${esc(spoken(x.date))}">${x.v ? 'Change' : 'Add macros'}</button>` : ''}</li>`;
     };
     return `<div class="log">${shown.map((date) => { const all = list.filter((x) => x.date === date), v = all.filter((x) => x.v).map((x) => x.v); return `<section><h3><span>${esc(spoken(date))}${date.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + date.slice(0, 4)}</span>${v.length ? `<span>${say(total(v))}${total(v).protein === null ? '' : `, ${Math.round(total(v).protein)} g protein`}</span>` : ''}</h3><ul>${all.map(row).join('')}</ul></section>`; }).join('')}</div>${days.length > 7 ? `<button class="btn" data-act="macro-more">${more ? 'Show fewer' : days.length > 400 ? 'Show the last 400 days' : `Show all ${days.length} days`}</button>` : ''}`;

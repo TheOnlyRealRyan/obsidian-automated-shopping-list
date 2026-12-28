@@ -630,6 +630,8 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 #me p { display: grid; padding: 6px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); } #me small { font-size: .8125rem; color: var(--muted); }
 #me > button, #me a { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
 #me .theme { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 6px; padding: 10px 6px 4px 12px; border-top: 1px solid var(--line); }
+#me .switch { justify-content: space-between; gap: 20px; } .switch i { position: relative; flex: none; width: 42px; height: 24px; border-radius: 12px; background: var(--muted); transition: background .15s; } .switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--page); transition: transform .15s; }
+.switch[aria-checked=true] i { background: var(--accent); } .switch[aria-checked=true] i::after { transform: translateX(18px); }
 @media (hover: hover) { #me > :is(button, a):hover { background: var(--raise); } }
 @media (max-width: 860px) { #tabs .icon.me { margin: 0; } }
 /* Dinner, breakfast and lunch, and the macros of what was eaten */

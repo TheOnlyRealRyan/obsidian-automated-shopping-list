@@ -286,5 +286,11 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   const text = () => planText(days().map((x) => ({ day: shortDay(x.d), meals: x.meals })));
   const ownDates = () => slots().filter((s) => s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME)).map((s) => s.date);
 
-  return { ownDates, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
+  // For the macros: the names of what is planned for a breakfast, lunch or snack of `me`, and the dinner that Abby joins
+  const mealOf = (meal) => meal.replace(/^snacks$/, 'snack'), eats = (s) => s.meal !== 'dinner' && s.who.includes(me());
+  const mealsFor = (date, meal) => slots().filter((s) => s.date === date && s.meal === mealOf(meal) && eats(s)).map((s) => s.name);
+  const mealDates = () => slots().filter((s) => eats(s) || (norm(s.name) === norm(SAME) && s.who.includes(me()))).map((s) => s.date);
+  const joinedDinner = (date) => { const name = joinOf(date) ? theirs(date) : ''; return name ? { name, made: shared().cooked.some((c) => c.day === date && norm(c.name) === norm(name)) } : null; };
+
+  return { ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
 }
