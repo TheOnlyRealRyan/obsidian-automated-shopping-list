@@ -47,6 +47,8 @@ export function names({ users, esc }) {
 
 // ---------- while the recipes and photos arrive ----------
 
+const SETUP = 'Loading your personal setup'; // Ryan's words: the screen does not speak of photos
+
 export const greeting = (hour) => (hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening');
 
 const DOTS = ['vegetarian', 'chicken', 'accent', 'seafood', 'beef']; // the ones of the sign-in screen, now around a plate
@@ -58,7 +60,7 @@ const PLATE = `<div class="plate"><svg class="round" viewBox="0 0 240 240" aria-
 // photos(tell): fetches the photos and calls tell(names that are here, how many there will be)
 export async function welcome({ box, esc, who, read, dinners, photos, picture, now = () => new Date() }) {
   const began = performance.now(), pause = (ms) => new Promise((done) => setTimeout(done, ms));
-  box.innerHTML = `<div class="hello">${PLATE}<h1>${greeting(now().getHours())}${who ? ', ' + esc(who) : ''}</h1><p class="telling" role="status">Reading your recipes</p><p class="count" aria-hidden="true"></p></div>`;
+  box.innerHTML = `<div class="hello">${PLATE}<h1>${greeting(now().getHours())}${who ? ', ' + esc(who) : ''}</h1><p class="telling" role="status">Loading your recipes</p><p class="count"></p></div>`;
   const $ = (s) => box.querySelector(s), says = $('.telling'), pic = $('.pic');
   const ring = (part, ms = 500) => {
     const done = $('.arc'); if (!done) return;
@@ -66,17 +68,16 @@ export async function welcome({ box, esc, who, read, dinners, photos, picture, n
     for (const d of box.querySelectorAll('.spot')) if (part >= Number(d.dataset.from) - 0.001) d.classList.add('here');
   };
   pic.offsetWidth; ring(0.3, 5000); // how long the notes take is not known, so the first part moves slowly
-  const slow = setTimeout(() => { says.textContent = 'Still reading. Google Drive is slow right now.'; }, SLOW);
+  const slow = setTimeout(() => { says.textContent = 'Still loading your recipes. Google Drive is slow right now.'; }, SLOW);
   try { await read(); } finally { clearTimeout(slow); }
 
-  says.textContent = 'Getting your photos';
+  says.textContent = SETUP;
   const show = dinners(), here = new Set();
   let total = 0, over = false, all;
   const complete = new Promise((done) => { all = done; });
   const tell = (names, of) => {
     names.forEach((n) => here.add(n)); total = of;
     ring(0.3 + 0.7 * (total ? here.size / total : 1));
-    $('.count').textContent = total ? `${here.size} of ${total} photos` : '';
     if (here.size >= total) all();
   };
   const slides = (async () => { // the person's own dinners, each as soon as its photo is here
@@ -88,7 +89,7 @@ export async function welcome({ box, esc, who, read, dinners, photos, picture, n
       const img = new Image(); img.alt = ''; img.src = await picture(next.image);
       if (over || !img.src || !await img.decode().then(() => true, () => false)) continue;
       const old = pic.querySelectorAll('img');
-      pic.append(img); says.textContent = next.says;
+      pic.append(img); says.textContent = next.says; $('.count').textContent = SETUP;
       setTimeout(() => old.forEach((o) => o.remove()), 600);
       await pause(EACH);
     }
