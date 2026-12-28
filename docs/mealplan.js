@@ -11,6 +11,7 @@ import { cellName, cleanName, eolOf, lines, norm, readPlan, rebuild, tableWith }
 import { history } from './vault-scripts.js';
 import { MATCHERS, MEMBERS, PLANNERS } from './people.js';
 import { BACK, daysOf, gone, iso, readWeeks, shortDay, spoken } from './dates.js';
+import { BIN, CHECK } from './lean.js';
 
 export const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'];
 export const SAME = 'Same as Ryan and Micaela';
@@ -151,12 +152,12 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
       const rows = x.meals.map((m) => {
         const r = m.name && recipe(m.name), end = m.d ? missed.of(m.d) : null, said = end?.is === 'cooked' ? 'Cooked' : end?.is === 'skipped' ? 'Skipped' : '';
         const act = guest || far || m.other ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : m.slot ? `data-act="slot" data-i="${slots().indexOf(m.slot)}"` : `data-act="day" data-row="${m.row}" aria-pressed="${isSel(m.row)}"`;
-        const tag = [m.with, said].filter(Boolean).join(', ');
-        return `<li><button ${act}><span class="dish"${paint(r)} role="img" aria-label="${cap(m.meal)}">${ICONS[m.meal]}</span><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${tag ? ` <small>${esc(tag)}</small>` : ''}</span></button>${m.d ? missed.mark(m.d, end) : ''}</li>`;
+        const tag = [m.with, said === 'Cooked' ? '' : said].filter(Boolean).join(', ');
+        return `<li><button ${act}><span class="dish"${paint(r)} role="img" aria-label="${cap(m.meal)}">${ICONS[m.meal]}</span><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${tag ? ` <small>${esc(tag)}</small>` : ''}${said === 'Cooked' ? ` <small class="cooked">${CHECK}Cooked</small>` : ''}</span></button>${m.d ? missed.mark(m.d, end) : ''}</li>`;
       }).join('');
       const none = far || guest ? '<p>Nothing planned</p>' : wide.matches ? `<button ${on}><span class="what empty">Nothing planned</span></button>` : `<button data-act="slot-add" data-date="${x.date ?? ''}"${x.date ? '' : ` data-row="${x.row}"`}><span class="what empty">Nothing planned</span></button>`;
       const d = shortDay(x.d).split(' ');
-      return `<li class="mday${x.date === today ? ' today' : over ? ' over' : ''}"${x.date === today ? ' aria-current="date"' : ''}><span class="when">${esc(d[0])}${d[1] ? ` <b>${esc(d[1])}</b>` : ''}</span>${rows ? `<ul>${rows}</ul>` : `<div class="nil">${none}</div>`}${x.date ? `<button type="button" class="icon plus" data-act="slot-add" data-date="${x.date}" title="Add a meal" aria-label="Add a meal on ${esc(spoken(x.date))}"${far ? ' disabled' : ''}>${PLUS}</button>` : ''}</li>`;
+      return `<li class="mday${x.date === today ? ' today' : over ? ' over' : ''}"${x.date === today ? ' aria-current="date"' : ''}><span class="when">${esc(d[0])}${d[1] ? ` <b>${esc(d[1])}</b>` : ''}</span>${rows ? `<ul>${rows}</ul>` : `<div class="nil">${none}</div>`}${x.date && left(x.date) ? `<button type="button" class="icon bin" data-act="clear-day" data-date="${x.date}" title="Clear day" aria-label="Clear ${esc(spoken(x.date))}">${BIN}</button>` : ''}${x.date ? `<button type="button" class="icon plus" data-act="slot-add" data-date="${x.date}" title="Add a meal" aria-label="Add a meal on ${esc(spoken(x.date))}"${far ? ' disabled' : ''}>${PLUS}</button>` : ''}</li>`;
     }).join('');
   }
 
@@ -197,7 +198,9 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   // Clearing a week: the rows of `me`. A meal shared with Abby stays for the others when Abby clears, and goes for both when Ryan or Micaela does
   const without = (s) => { const who = pair() ? s.who.filter((p) => !MATCHERS.includes(p)) : s.who.filter((p) => p !== me()); return who.length ? { ...s, who } : null; };
   const mine = (k = when.at) => days(k).flatMap((x) => x.meals).filter((m) => m.slot && !m.other).map((m) => m.slot);
-  const clearing = (k) => mine(k).map((s) => slotOp(s, without(s)));
+  const clearing = (k, date) => mine(k).filter((s) => !date || s.date === date).map((s) => slotOp(s, without(s)));
+
+  const left = (date) => when.at >= 0 && (when.days().some((d) => d.name && (!date || d.date === date)) || clearing(when.at, date).length > 0); // whether there is anything to clear
 
   // ---------- Add to meal plan: the day, the meal, who it is for, and what it is ----------
 
@@ -281,5 +284,5 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   const text = () => planText(days().map((x) => ({ day: shortDay(x.d), meals: x.meals })));
   const ownDates = () => slots().filter((s) => s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME)).map((s) => s.date);
 
-  return { ownDates, html, week, days, clearing, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
+  return { ownDates, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
 }

@@ -7,3 +7,6 @@ export const SLIDERS = '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5
 export const toolButton = (where, key, label, icon, on, n = 0, more = '') => `<button type="button" class="btn${on ? ' on' : ''}" data-act="tool" data-where="${where}" data-v="${key}" aria-expanded="${on}"${more}>${svg(icon)}${label}${n ? `<b aria-label="${n} on">${n}</b>` : ''}</button>`;
 export const filtersButton = (where, on, n, more) => toolButton(where, 'filters', 'Filters', SLIDERS, on, n, more);
 export const offChip = (label, data) => `<button type="button" class="chip" ${data} aria-label="Take off ${label}">${label}<span aria-hidden="true">×</span></button>`;
+
+export const CHECK = svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
+export const BIN = svg('<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10.300 10.500v5.500M13.700 10.500v5.500"/>');

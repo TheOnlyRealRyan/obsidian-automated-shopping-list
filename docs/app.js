@@ -13,9 +13,9 @@ import { value } from './value.js';
 import { peek } from './peek.js';
 import { check } from './check.js';
 import { switcher } from './switcher.js';
-import { week, sendWord } from './week.js';
+import { week, sendWord, whichWeek } from './week.js';
 import { have, mainOf, sharing } from './have.js';
-import { match } from './match.js';
+import { DISH, match } from './match.js';
 import { GUEST, profile } from './profile.js';
 import { OWNER, readPeople } from './people.js';
 import { photoStore } from './pictures.js';
@@ -35,7 +35,7 @@ import { goals } from './goals.js';
 import { tracker } from './tracker.js';
 import { pastlog } from './pastlog.js';
 import { shopping } from './shopping.js';
-import { svg, toolButton, filtersButton, offChip } from './lean.js';
+import { BIN, CHECK, svg, toolButton, filtersButton, offChip } from './lean.js';
 import { mealplan } from './mealplan.js';
 import { reorder } from './reorder.js';
 import { facts } from './facts.js';
@@ -201,18 +201,22 @@ const off = (no) => (no ? ' disabled' : '');
 const funHtml = () => `<button type="button" class="fun auto-fill" data-act="offer"${off(when.at < 0 || !plan().some((d) => !d.name && !gone(d)))}>${STARS}<b>Auto suggest</b></button><a class="fun match" href="#/match">${CARDS}<b>Swipe to match</b></a><button type="button" class="fun spin" data-act="roulette"${off(when.at < 0)}>${WHEEL}<b>Dinner roulette</b></button>`;
 const SORT = svg('<path d="M7.500 4v16M7.500 20l-3.500-3.500M7.500 20l3.500-3.500M16.500 20V4M16.500 4L13 7.500M16.500 4L20 7.500"/>');
 const copyHtml = () => `<button type="button" class="icon" data-act="reorder" title="Reorder dinners" aria-label="Reorder dinners"${off(when.at < 0 || !sorter.can())}>${SORT}</button><button type="button" class="icon" data-act="send-plan" title="${sendWord} plan" aria-label="${sendWord} plan"${off(!slots.count())}>${COPY}</button>`;
-const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(when.at < 0 || !slots.count())}>Clear all meals</button>`;
+const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(when.at < 0 || !slots.left())}>Clear ${whichWeek(when.at)}</button>`;
 
-// The chosen day has a card of its own, as tall when it is empty as when it is full, so the list of recipes under it never moves
-const chosen = ({ name, r, meta, side = '', buttons }) => `<div class="now"><div class="name">${node(r)}<b title="${esc(name)}">${esc(name)}</b></div><p class="muted" title="${esc(meta)}">${esc(meta)}</p>${side}<div class="row">${buttons}</div></div>`;
+// The chosen day has a card of its own, as tall when it is empty as when it is full, so the list of recipes under it never moves.
+// The picture and the title open the recipe. `clear`: the button that takes the dinner off, `side`: the servings, `done`: it was cooked
+const OPEN = svg('<path d="M12 6.500c-2-1.500-4.500-2-8-2v13.500c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4.500c-3.500 0-6 .5-8 2zM12 6.500V20"/>');
+const chosen = ({ name, r, meta, done, side = '', buttons, clear }) => `<div class="now">${r ? `<a class="pic" href="${link(r.name)}" title="Open recipe" tabindex="-1" aria-hidden="true"${paint(r)}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" hidden>` : ''}<span class="open">${OPEN}</span></a>` : `<div class="pic">${DISH}</div>`}
+  <div class="name"><b title="${esc(name)}">${r ? `<a href="${link(r.name)}">${esc(name)}</a>` : esc(name)}</b>${clear}</div><p class="muted" title="${esc(meta)}">${done ? `<span class="cooked">${CHECK}${esc(done)}</span>` : ''}${esc(meta)}</p><div class="row">${side}${buttons}</div></div>`;
 function nowHtml() {
-  const d = plan()[sel], full = d && (over() ? missed.past(d) : d.name && planned(d));
+  const d = plan()[sel], full = d && (over() || (!d.name && missed.of(d)) ? missed.past(d) : d.name && planned(d));
   return full || `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a dinner from the recipes below.'}</p></div>`;
 }
 function planned(d) {
-  const r = recipe(d.name), scaled = r?.servings && lib.scaleServings(/^\d+$/.test(r.servings) ? Number(r.servings) : r.servings, r.scale);
-  return chosen({ name: d.name, r, meta: r ? cap([typeNames(r), r.time, scaled, made(r).toLowerCase()].filter(Boolean).join(', '))  : meal.about(meal.entry(d.date, d.name)) || 'No recipe, so nothing from it is on the shopping list.', side: r ? serve.stepper(r) : '',
-    buttons: `${r ? `<a class="btn" href="${link(r.name)}">Open recipe</a>` : ''}${dish(d.name) ? `<button class="btn" data-act="cooked" data-name="${esc(d.name)}" data-row="${sel}">Mark as cooked</button>` : ''}${r ? '' : meal.button(d.date, d.name)}<button class="btn" data-act="move" data-row="${sel}">Move</button><button class="btn" data-act="clear">Clear dinner</button>` });
+  const r = recipe(d.name);
+  return chosen({ name: d.name, r, meta: r ? cap([typeNames(r), r.time, made(r).toLowerCase()].filter(Boolean).join(', ')) : meal.about(meal.entry(d.date, d.name)) || 'No recipe, so nothing from it is on the shopping list.', side: r ? serve.stepper(r) : '',
+    buttons: `${dish(d.name) ? `<button class="btn main tick" data-act="cooked" data-name="${esc(d.name)}" data-row="${sel}">${CHECK}Mark as cooked</button>` : ''}${r ? '' : meal.button(d.date, d.name)}`,
+    clear: `<button type="button" class="icon" data-act="clear" title="Clear dinner" aria-label="Clear dinner">${BIN}</button>` });
 }
 
 function choicesHtml() {
@@ -493,7 +497,7 @@ $('#sheet').addEventListener('close', () => { if ($('#sheet').open) return; $('#
 function ask(title, text, yes, no, danger) {
   return new Promise((done) => {
     let answer = false;
-    sheet(`<div class="in"><h2>${esc(title)}</h2><p class="muted" style="margin:6px 0 18px">${esc(text)}</p><div class="row"><button class="btn ${danger ? 'danger full' : 'main'}" data-yes>${esc(yes)}</button><button class="btn" data-act="close" autofocus>${esc(no)}</button></div></div>`, '', () => done(answer)); // Enter takes the answer that loses nothing
+    sheet(`<div class="in"><h2>${esc(title)}</h2><p class="muted" style="margin:6px 0 18px">${esc(text)}</p><div class="row"><button class="btn ${danger ? 'danger full' : 'main'}" data-yes>${esc(yes)}</button><button class="btn" data-act="close" autofocus>${esc(no)}</button></div></div>`, '', () => { if (!wide.matches && sel !== null) { sel = null; refresh(); } done(answer); }); // the question took the place of the day's window. Enter takes the answer that loses nothing
     $('[data-yes]', $('#sheet')).onclick = () => { answer = true; $('#sheet').close(); };
   });
 }
@@ -618,7 +622,13 @@ const acts = {
   choose: (b) => (person.guest() ? acts.went(b) : choose(b.dataset.name, true)),
   text: (b) => choose(b.dataset.name, false),
   other: () => { other = !other; filtered('plan'); $('[data-form=other] input')?.focus(); },
-  clear: () => { const row = sel, d = planDay(row, ''); if (!wide.matches) $('#sheet').close(); else openDay(row); toast(`${fullDay(d.day)} cleared.`, ['Undo', () => { planDay(row, d.name, !!recipe(d.name), d); if (wide.matches) openDay(row); }], 8000); },
+  clear: async () => {
+    const row = sel, { name, day } = plan()[row];
+    if (!await ask(`Clear ${name}?`, `It is taken off ${fullDay(day)}${person.swipes() ? ', for both of you' : ''}. It is not marked as cooked.`, 'Clear dinner', 'Keep it', true)) { if (!wide.matches) openDay(row); return; }
+    const d = planDay(row, '');
+    redrawPlan(row);
+    toast(`${name} cleared.`, ['Undo', () => { planDay(row, d.name, !!recipe(d.name), d); redrawPlan(row); }], 8000);
+  },
   cooked: (b) => { const row = b.dataset.row; markCooked(dish(b.dataset.name), row === undefined ? undefined : Number(row)); },
   filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
   tool: (b) => { const { where, v } = b.dataset; other = false; tool[where] = tool[where] === v ? '' : v; if (find[where]) return filtered(where); refresh(); if (where === 'fridge' && tool.fridge && $('.stock .drawer').getBoundingClientRect().top < 100) scrollTo(0, 0); },
@@ -723,7 +733,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, meal, redrawPlan: () => redrawPlan() });
-suggest({ ...app, meal, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
+suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: food.brief }) });
 setupCook({ esc, inline: stepHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 person.guard();

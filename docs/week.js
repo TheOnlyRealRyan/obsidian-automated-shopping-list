@@ -1,18 +1,20 @@
 // The plan as a whole: clearing a week, and sending the plan or the shopping list as text to another app.
-import { isDate } from './dates.js';
+import { isDate, spoken } from './dates.js';
+import { SAME } from './mealplan.js';
 
 // A phone sends through its own share sheet. Elsewhere the text is copied
 const shares = typeof navigator !== 'undefined' && !!navigator.share && globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const sendWord = shares ? 'Send' : 'Copy';
 
+export const whichWeek = (k) => (k === 0 ? 'this week' : k === 1 ? 'next week' : 'the week');
+
 export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText, slots }) {
   const op = (row, day, from, to, link) => ({ doc: 'plan', do: 'plan', row, day, from, to, link });
 
-  acts['clear-plan'] = async () => { // the week in view. Nothing is marked as cooked
-    const others = slots.clearing(), n = plan().filter((d) => d.name).length + others.length;
-    if (!n) return;
-    if (!await ask('Clear all meals?', `${n === 1 ? 'The meal' : `All ${n} meals`} on your plan for ${when.name()} will be removed, shared ones too. Nothing is marked as cooked.`, 'Clear all meals', 'Keep them', true)) return;
-    const full = plan().map((d, row) => ({ ...d, row })).filter((d) => d.name);
+  // Takes dinners (days of the plan, each with its row) and other meals off the plan. Nothing is marked as cooked
+  async function clear(full, others, title, text, yes) {
+    const n = full.length + others.length;
+    if (!n || !await ask(title, text(n), yes, n === 1 ? 'Keep it' : 'Keep them', true)) return;
     const now = (d) => (isDate(d.day) ? when.weeks().days.get(d.day)?.name : plan0()[d.row]?.name) ?? '';
     store.add(...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))), ...others.map(([op]) => op));
     redrawPlan();
@@ -21,6 +23,12 @@ export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, shee
       store.add(...free.map((d) => op(d.row, d.day, '', d.name, !!recipe(d.name))), ...others.toReversed().map(([, back]) => back));
       redrawPlan();
     }], 12000);
+  }
+  const dinners = () => plan().map((d, row) => ({ ...d, row })).filter((d) => d.name);
+  acts['clear-plan'] = () => clear(dinners(), slots.clearing(), `Clear ${whichWeek(when.at)}?`, (n) => `${n === 1 ? 'The meal' : `All ${n} meals`} on your plan for ${when.name()} will be removed, shared ones too. Nothing is marked as cooked.`, 'Clear week'); // the week in view
+  acts['clear-day'] = (b) => {
+    const { date } = b.dataset, full = dinners().filter((d) => d.date === date), others = slots.clearing(when.at, date), names = [...others.map(([op]) => (op.was.name === SAME ? 'Dinner with Ryan and Micaela' : op.was.name)), ...full.map((d) => d.name)];
+    return clear(full, others, `Clear ${spoken(date)}?`, (n) => `${n === 1 ? 'This meal is' : `These ${n} meals are`} taken off your plan, shared ones too: ${names.join(', ')}. Nothing is marked as cooked.`, 'Clear day');
   };
 
   // ---------- sending ----------
