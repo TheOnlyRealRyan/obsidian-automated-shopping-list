@@ -540,7 +540,7 @@ body:has(.save) #toasts { bottom: 84px; }
 
 /* Swipe to match */
 main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must not make the page wider: phones then zoom out and lose the menu */
-.swiping.pad { max-width: 560px; user-select: none; -webkit-user-select: none; } .swiping .title { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .swiping .title .tune { margin-right: -12px; } [data-part=match-deck] { position: relative; } .swiping section { margin-top: 28px; }
+.swiping.pad { max-width: 560px; user-select: none; -webkit-user-select: none; } .swiping .title { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .swiping .title .tune { margin-right: -12px; } .swiping h1 { font-size: clamp(1.25rem, 6.6vw, 1.75rem); } [data-part=match-deck] { position: relative; } .swiping section { margin-top: 28px; }
 .who-are [aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
 .swipes { display: grid; } .swipes > * { grid-area: 1 / 1; }
 .swipe-card { position: relative; display: flex; flex-direction: column; height: clamp(300px, 100svh - 272px, 440px); min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--page); box-shadow: 0 4px 18px rgb(0 0 0 / .08); }

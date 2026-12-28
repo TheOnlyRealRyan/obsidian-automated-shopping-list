@@ -131,5 +131,6 @@ test('the swipe card names the few ingredients that say what a dinner is', async
   assert.deepEqual(of('pita bread', '1 onion', '500g lamb mince', '2 cloves garlic', 'fresh parsley', 'plain yogurt', 'tahini', 'lemon juice'), ['lamb mince', 'pita bread', 'yogurt', 'tahini']);
   assert.deepEqual(of('chicken breast fillets', 'butter', 'garlic', 'apple cider vinegar', 'soy sauce', 'honey'), ['chicken breast']);
   assert.deepEqual(of('butter', 'garlic'), ['butter', 'garlic']); // nothing else to name
+  assert.deepEqual(of('4 mealies, halved'), ['mealies']);
   assert.equal(of('pasta', 'spinach', 'feta', 'peas', 'bacon', 'corn', 'tofu').length, 5);
 });

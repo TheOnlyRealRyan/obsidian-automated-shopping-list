@@ -27,7 +27,7 @@ const FLAVOUR = /(?:^|\b)(?:onions?|shallots?|chives|garlic|garlic cloves?|ginge
 const PLAINER = /^(?:fresh|tinned|canned|frozen|plain|crushed|chopped|cooked|boneless|skinless|ripe) (?=\S)/i;
 export function keyItems(r, max = 5) {
   const all = mainOf(r).filter((n) => /^\p{L}/u.test(n)), told = all.filter((n) => !FLAVOUR.test(n));
-  const short = (n) => { let s = n; while (PLAINER.test(s)) s = s.replace(PLAINER, ''); return s.replace(/ fillets?$/i, ''); };
+  const short = (n) => { let s = n; while (PLAINER.test(s)) s = s.replace(PLAINER, ''); return s.replace(/ fillets?$/i, '').replace(/^mealy$/i, 'mealies'); }; // the list's reader makes "mealy" of mealies
   const meat = (n) => aisle(n) === 'Meat and fish';
   const list = told.length ? [...told.filter(meat), ...told.filter((n) => !meat(n))] : all;
   return [...new Set(list.map(short))].slice(0, max);
