@@ -33,29 +33,28 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
   const head = (title) => `<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div>`;
   const dinners = (n) => (n === 1 ? '1 dinner' : n + ' dinners');
 
-  // ---------- why: an icon for each weight that counted, and the points behind a tap ----------
+  // ---------- why: one icon a dinner, with the points of each weight and their total behind it ----------
 
   const why = (r, p) => reasons(r, { row: p.row, day: p.day, names: names(), O, S, made, rand: price.rand, me: person.me(), dayOf: (i) => fullDay(plan()[i].day).split(' ')[0] });
-  const kind = (x) => (x.n < 0 ? 'against' : x.key === 'luck' ? 'luck' : 'for'), points = (n) => `${signed(n)} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
-  const lead = (list) => list.filter((x) => kind(x) === 'for').slice(0, 2).map((x, i) => (i ? x.text.replace(/^(?!You)[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : x.text)).join(', ');
-  function whyHtml(r, p, i) {
-    const list = why(r, p), sum = list.reduce((n, x) => n + x.n, 0), good = list.filter((x) => kind(x) === 'for').length, bad = list.filter((x) => x.n < 0).length;
-    return `<button type="button" class="strip-why" data-act="offer-why" data-i="${i}" aria-expanded="${!!p.open}" aria-label="Why ${esc(r.name)}: ${good} for, ${bad} against, ${points(sum)}"><span class="marks-why">${list.map((x) => `<i class="${kind(x)}" title="${esc(`${x.text}, ${points(x.n)}`)}">${icon(x.key)}</i>`).join('')}</span><b>${signed(sum)}</b><svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></button>
-      ${p.open ? `<ul class="all-why">${list.map((x) => `<li class="${kind(x)}"><i>${icon(x.key)}</i><span>${esc(x.text)}</span><b>${signed(x.n)}</b></li>`).join('')}<li class="sum"><span>Points in all</span><b>${signed(sum)}</b></li></ul>` : ''}`;
+  const kind = (x) => (x.n < 0 ? 'against' : x.key === 'luck' ? 'luck' : 'for');
+  function whyHtml(r, p) {
+    if (!p.open) return '';
+    const list = why(r, p);
+    return `<ul class="all-why"><li class="sum"><span>Score</span><b>${signed(list.reduce((n, x) => n + x.n, 0))}</b></li>${list.map((x) => `<li class="${kind(x)}"><i>${icon(x.key)}</i><span>${esc(x.text)}</span><b>${signed(x.n)}</b></li>`).join('')}</ul>`;
   }
   function drawWhy(i) {
-    const p = picks[i], r = p.name && recipe(p.name), el = rowOf(i);
-    if (!r || !el || !$('.whys', el)) return;
-    $('.why', el).textContent = lead(why(r, p)); $('.whys', el).innerHTML = whyHtml(r, p, i);
+    const p = picks[i], r = p.name && recipe(p.name), box = rowOf(i)?.querySelector('.whys');
+    if (r && box) box.innerHTML = whyHtml(r, p);
   }
-  acts['offer-why'] = (b) => { const i = Number(b.dataset.i); picks[i].open = !picks[i].open; drawWhy(i); $('[data-act=offer-why]', rowOf(i)).focus({ preventScroll: true }); };
+  acts['offer-why'] = (b) => { const i = Number(b.dataset.i), p = picks[i]; p.open = !p.open; b.setAttribute('aria-expanded', p.open); drawWhy(i); if (p.open) rowOf(i).scrollIntoView({ block: 'nearest' }); };
 
+  const WHY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>';
   const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4M4 4v4h4M4 13a8 8 0 0 0 14.3 4M20 20v-4h-4"/></svg>', DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function rowHtml(p, i) {
-    const r = p.name && recipe(p.name), day = esc(fullDay(p.day));
-    if (!r) return `<div class="pic"></div><div class="what"><small>${day}</small><span class="muted">Left empty</span></div><div class="acts"><button class="btn" data-act="offer-swap" data-i="${i}" aria-label="Suggest a dinner for ${day}">Suggest</button></div>`;
-    return `<div class="pic" data-peek="${esc(r.name)}"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="what"><small>${day}${time(r) ? `<span class="long">, ${esc(time(r))}</span>` : ''}</small><b>${esc(r.name)}</b><small class="why">${esc(lead(why(r, p)))}</small></div>
-      <div class="acts"><button class="icon" data-act="offer-swap" data-i="${i}" title="Swap" aria-label="Swap ${esc(r.name)}, ${day}">${SWAP}</button><button class="icon" data-act="offer-drop" data-i="${i}" title="Leave empty" aria-label="Leave ${day} empty">${DROP}</button></div><div class="whys">${whyHtml(r, p, i)}</div>`;
+    const r = p.name && recipe(p.name), day = esc(fullDay(p.day)), brief = /\d/.test(day) ? day.replace(/[A-Za-z]{4,}/g, (w) => w.slice(0, 3)) : day; // "Mon 4 Jan", so it stays on one line on a phone
+    if (!r) return `<div class="pic"></div><div class="what"><small>${brief}</small><span class="muted">Left empty</span></div><div class="acts"><button class="btn" data-act="offer-swap" data-i="${i}" aria-label="Suggest a dinner for ${day}">Suggest</button></div>`;
+    return `<div class="pic" data-peek="${esc(r.name)}"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="what"><small>${brief}${time(r) ? `<span class="long">, ${esc(time(r))}</span>` : ''}</small><b>${esc(r.name)}</b></div>
+      <div class="acts"><button class="icon why" data-act="offer-why" data-i="${i}" aria-expanded="${!!p.open}" title="Why this one" aria-label="Why ${esc(r.name)}">${WHY}</button><button class="icon" data-act="offer-swap" data-i="${i}" title="Swap" aria-label="Swap ${esc(r.name)}, ${day}">${SWAP}</button><button class="icon" data-act="offer-drop" data-i="${i}" title="Leave empty" aria-label="Leave ${day} empty">${DROP}</button></div><div class="whys">${whyHtml(r, p)}</div>`;
   }
   const rowOf = (i) => $(`#sheet .auto [data-pick="${i}"]`);
   function drawRow(i) { // one row, and what it changes for the others
