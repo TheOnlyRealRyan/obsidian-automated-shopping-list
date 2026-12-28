@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import * as D from '../docs/dates.js';
-import { isDish, missedOf, outcome } from '../docs/missed.js';
+import { isDish, outcome, unsettled } from '../docs/missed.js';
 import { swapsOf } from '../docs/reorder.js';
 import { readPlan, setWeek } from '../docs/vault.js';
 import { world } from './sync.test.mjs';
@@ -100,8 +100,8 @@ test('what became of a planned dinner', () => {
   const o = { weeks: w, cooked: [{ day: '2026-12-26', name: 'A' }, { day: '2026-12-29', name: 'b' }], isRecipe: (n) => n !== 'Leftovers', today: '2026-12-30' };
   const days = D.daysOf(0, { plan: plan('', 'b', '', 'Leftovers', 'e'), weeks: w, today: o.today });
   assert.deepEqual(days.slice(0, 5).map((d) => outcome(d, o)), [{ name: 'A', is: 'cooked' }, { name: 'b', is: 'cooked', on: '2026-12-29' }, { name: 'Curry', is: 'skipped' }, { name: 'Leftovers', is: '' }, null]);
-  assert.deepEqual(missedOf({ plan: days, ...o }).map((d) => [d.date.slice(5), d.name, d.is]), [['12-28', 'Curry', 'skipped'], ['12-21', 'Stew', 'skipped'], ['12-20', 'Pho', 'ask']]); // Fish is planned again
-  assert.deepEqual(missedOf({ plan: days, ...o, cooked: [{ day: '2026-12-29', name: 'curry' }, { day: '2026-12-20', name: 'Pho' }] }).map((d) => d.name), ['b', 'A', 'Stew'].slice(0, 1).concat('Stew'));
+  assert.deepEqual(unsettled({ plan: days, ...o }), [{ date: '2026-12-20', name: 'Pho' }]); // skipped, cooked on another day and Leftovers stay as they are
+  assert.deepEqual(unsettled({ plan: D.daysOf(0, { plan: plan('Pho', '', '', '', 'b'), weeks: weeks({}), today: o.today }), ...o, weeks: weeks({}), cooked: [] }), [{ date: '2026-12-26', name: 'Pho' }]); // today is not over
 });
 
 test('a dinner for another week reaches Drive, and the Dinner Plan note stays as it is', async () => {

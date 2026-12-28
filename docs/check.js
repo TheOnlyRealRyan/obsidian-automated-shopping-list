@@ -1,4 +1,4 @@
-// The recipe check: the dinners that were planned but not cooked (missed.js), and which recipes have no season, time, servings or ingredients, with a quick way to fill each one in.
+// The recipe check: which recipes have no season, time, servings or ingredients, with a quick way to fill each one in.
 import { filters } from './vault-scripts.js';
 import { ANY_SEASON, PARTS, SEASONS, norm } from './vault.js';
 
@@ -14,7 +14,7 @@ export const gapsOf = (r) => Object.keys(CHECKS).filter((k) => !CHECKS[k][1](r))
 export const unhealthy = (recipes) => recipes.map((r) => ({ r, gaps: gapsOf(r) })).filter((x) => x.gaps.length)
   .sort((a, b) => a.r.types.some((t) => PARTS.includes(t)) - b.r.types.some((t) => PARTS.includes(t)) || b.gaps.length - a.gaps.length || a.r.name.localeCompare(b.r.name));
 
-export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, link, acts, forms, sheet, refresh, missed }) {
+export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, link, acts, forms, sheet, refresh }) {
   let only = '';
   const save = (name, fields) => store.add({ doc: recipeDoc(name), do: 'edit', fields });
   const list = () => unhealthy(recipes()).filter((x) => !only || x.gaps.includes(only));
@@ -72,5 +72,5 @@ export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, li
   };
 
   const intro = '<p class="muted" style="margin-bottom:14px">Suggestions, filters and the shopping list work from these details. What you fill in goes into the recipe’s note.</p>';
-  return { id: 'check', label: 'Recipe check', html: () => missed.html() + intro + html() }; // a section of Analytics
+  return { id: 'check', label: 'Recipe check', html: () => intro + html() }; // a section of Analytics
 }

@@ -31,7 +31,7 @@ export function pastlog({ $, esc, store, recipe, link, node, price, meal, person
   }
   function list() {
     const found = matching(rows(), q), shown = all ? found : found.slice(0, FIRST), months = [...new Set(shown.map((x) => x.date.slice(0, 7)))];
-    if (!found.length) return `<p class="nothing">${q ? 'No dinner matches your search.' : 'Nothing is recorded yet. Dinners show here once they are marked as cooked.'}</p>`;
+    if (!found.length) return `<p class="nothing">${q ? 'No dinner matches your search.' : 'Nothing is recorded yet. Dinners show here once their day is over.'}</p>`;
     return `<div class="log past">${months.map((m) => `<section><h3><span>${MONTH(m)}</span><span>${found.filter((x) => x.date.startsWith(m)).length}</span></h3><ul>${shown.filter((x) => x.date.startsWith(m)).map(row).join('')}</ul></section>`).join('')}</div>${found.length > shown.length ? `<button class="btn" data-act="past-all">Show all ${found.length}</button>` : ''}`;
   }
 

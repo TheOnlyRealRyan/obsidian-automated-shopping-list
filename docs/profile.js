@@ -9,9 +9,9 @@ export const GUEST = 'Guest';
 export const USERS = [...MEMBERS, GUEST];
 
 // What changes something in Drive. A guest does not see these, and they do nothing if one is reached anyway
-const EDITS = ['text', 'other', 'cooked', 'scale', 'planit', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
+const EDITS = ['text', 'other', 'scale', 'planit', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
-  'was-it', 'was-cooked', 'was-skipped', 'was-moved', 'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'shop-off', 'shop-add', 'shop-own', 'shop-week-on', 'shop-recipe', 'shop-empty', 'shop-clear',
+  'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'shop-off', 'shop-add', 'shop-own', 'shop-week-on', 'shop-recipe', 'shop-empty', 'shop-clear',
   'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'day-edit', 'slot-del', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped', 'use-macros'];
 const FORMS = ['other', 'date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'eat', 'line', 'food', 'goals', 'weight'];
 const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view

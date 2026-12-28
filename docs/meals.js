@@ -27,13 +27,13 @@ export function settle(typed, suggested) {
 export const macrosOf = (e) => (e && e.kcal !== null ? { kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat, own: !e.est } : null);
 
 // Every dinner of one date: [{ name, planned }]. What was cooked, and what else is on the plan. `planned` is one that is still to come;
-// a recipe on a day that is over counts only once it is known to be cooked, and what is not cooked at all counts as eaten
+// the dinner of today counts already. A recipe on a day that is over counts once it is in the history, and what is not cooked at all counts as eaten
 export function dinnersOn(date, { cooked, plan, weeks, isRecipe, today }) {
   const names = new Map(cooked.filter((c) => c.day === date).map((c) => [norm(c.name), { name: c.name, planned: false }])), note = weeks.days.get(date);
   for (const [name, said] of [[plan.find((d) => d.date === date)?.name, ''], [note?.name, note?.said]]) {
     if (!name || said === 'no' || names.has(norm(name))) continue;
     if (date < today && isRecipe(name) && said !== 'yes') continue;
-    names.set(norm(name), { name, planned: date > today || (date === today && isDish(name) && said !== 'yes') });
+    names.set(norm(name), { name, planned: date > today });
   }
   return [...names.values()];
 }
@@ -81,7 +81,7 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     const s = mine() ? separate(date) ?? separate.joined(date) : null;
     if (!s) return dinners(date);
     const r = recipe(s.name) ?? null, now = today(), made = s.made || when.cooked().some((c) => c.day === date && norm(c.name) === norm(s.name));
-    return [{ name: s.name, date, meal: 'dinner', planned: date >= now && !made, r, e: null, v: r ? food.serving(r) : null, cost: r ? price.of(r) : null }];
+    return [{ name: s.name, date, meal: 'dinner', planned: date > now && !made, r, e: null, v: r ? food.serving(r) : null, cost: r ? price.of(r) : null }];
   }
 
   // The dinners of the plan as lines of a meal, before anything is changed there

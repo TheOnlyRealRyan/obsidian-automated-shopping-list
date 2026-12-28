@@ -48,7 +48,7 @@ test('what counts as the dinner of a day', () => {
   const o = { cooked: [{ name: 'Soup', day: '2026-12-26' }], plan: [{ date: '2026-12-25', name: 'Lasagna' }, { date: '2026-12-26', name: 'Takeaways' }, { date: '2026-12-27', name: 'Lasagna' }, { date: '2026-12-28', name: 'Takeaways' }], weeks: { days: new Map([['2026-12-20', { name: 'Leftovers', said: '' }], ['2026-12-19', { name: 'Braai', said: 'no' }]]) }, isRecipe: (n) => n === 'Lasagna', today: '2026-12-27' };
   assert.deepEqual(dinnersOn('2026-12-25', o), []); // nobody said that it was cooked
   assert.deepEqual(dinnersOn('2026-12-26', o), [{ name: 'Soup', planned: false }, { name: 'Takeaways', planned: false }]);
-  assert.deepEqual(dinnersOn('2026-12-27', o), [{ name: 'Lasagna', planned: true }]);
+  assert.deepEqual(dinnersOn('2026-12-27', o), [{ name: 'Lasagna', planned: false }]); // the dinner of today counts today
   assert.deepEqual(dinnersOn('2026-12-28', o), [{ name: 'Takeaways', planned: true }]);
   assert.deepEqual([dinnersOn('2026-12-20', o).length, dinnersOn('2026-12-19', o).length], [1, 0]);
   assert.deepEqual(['takeaways', 'Eating out', 'Leftovers'].map(isSold), [true, true, false]);

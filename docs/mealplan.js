@@ -103,7 +103,7 @@ const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
 
 // ---------- on the page ----------
 
-export function mealplan({ $, esc, store, person, wide, when, missed, meal, recipe, recipes, node, paint, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
+export function mealplan({ $, esc, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
   const me = () => person.me(), pair = () => !PLANNERS[me()], partner = () => MATCHERS.find((p) => p !== me());
   let read = {}, their = {};
   const slots = () => { const text = store.view().mealplan; if (read.text !== text) read = { text, list: readSlots(text) }; return read.list; };
@@ -158,7 +158,7 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
         const opens = r && !(edit && own(m)), act = opens || still || m.other ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : m.slot ? `data-act="slot" data-i="${slots().indexOf(m.slot)}"` : `data-act="day" data-row="${m.row}"`;
         const tag = [m.with, said === 'Cooked' ? '' : said].filter(Boolean).join(', ');
         const bin = edit && own(m) ? `<button type="button" class="icon bin" data-act="slot-del" data-day="${esc(keyOf(x))}" data-i="${i}" title="Remove" aria-label="Remove ${esc(m.name || cap(m.meal))}">${BIN}</button>` : '';
-        return `<li><button ${act}><span class="dish"${paint(r)}>${ICONS[m.meal]}</span><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}<span class="under"><small class="kind">${cap(m.meal)}</small>${said === 'Cooked' ? `<small class="cooked">${CHECK}Cooked</small>` : ''}${tag ? `<small>${esc(tag)}</small>` : ''}</span></span></button>${m.d && !edit ? missed.mark(m.d, end) : ''}${bin}</li>`;
+        return `<li><button ${act}><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${said === 'Cooked' || tag ? `<span class="under">${said === 'Cooked' ? `<small class="cooked">${CHECK}Cooked</small>` : ''}${tag ? `<small>${esc(tag)}</small>` : ''}</span>` : ''}</span><small class="kind">${cap(m.meal)}</small></button>${bin}</li>`;
       }).join('');
       const none = still ? '<p>Nothing planned</p>' : wide.matches ? `<button ${pick}><span class="what empty">Nothing planned</span></button>` : `<button data-act="slot-add" data-date="${x.date ?? ''}"${x.date ? '' : ` data-row="${x.row}"`}><span class="what empty">Nothing planned</span></button>`;
       const d = shortDay(x.d).split(' '), name = x.date ? spoken(x.date) : x.day, label = d[1] ? `<i>${esc(d[0])}</i><b>${esc(d[1])}</b>` : esc(d[0]);
@@ -213,7 +213,7 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
     const name = m.name || 'Dinner';
     if (!m.slot && m.d.date && (when.at < 0 || missed.of(m.d)?.is === 'cooked')) return acts['was-not']({ dataset: { date: m.d.date, name } });
     const shared = m.slot ? m.slot.who.length > 1 && !m.same : pair();
-    if (dataset.ask && !await ask(`Remove ${name}?`, `It is taken off ${x.date ? spoken(x.date) : x.day}${shared ? ', for everyone who shares it' : ''}. It is not marked as cooked.`, 'Remove', 'Keep it', true)) return wide.matches ? undefined : acts.day({ dataset: { row: x.row } });
+    if (dataset.ask && !await ask(`Remove ${name}?`, `It is taken off ${x.date ? spoken(x.date) : x.day}${shared ? ', for everyone who shares it' : ''}.`, 'Remove', 'Keep it', true)) return wide.matches ? undefined : acts.day({ dataset: { row: x.row } });
     run([m.slot ? slotOp(m.slot, without(m.slot)) : dayOp({ ...m.d, row: m.row }, '')], `${name} removed.`);
   }
 

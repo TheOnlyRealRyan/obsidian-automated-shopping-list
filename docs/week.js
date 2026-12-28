@@ -10,9 +10,9 @@ export const whichWeek = (k) => (k === 0 ? 'this week' : k === 1 ? 'next week' :
 export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText, slots }) {
   const op = (row, day, from, to, link) => ({ doc: 'plan', do: 'plan', row, day, from, to, link });
 
-  acts['clear-plan'] = async () => { // the week in view. Nothing is marked as cooked
+  acts['clear-plan'] = async () => { // the week in view
     const full = plan().map((d, row) => ({ ...d, row })).filter((d) => d.name), others = slots.clearing(), n = full.length + others.length;
-    if (!n || !await ask(`Clear ${whichWeek(when.at)}?`, `${n === 1 ? 'The meal' : `All ${n} meals`} on your plan for ${when.name()} will be removed, shared ones too. Nothing is marked as cooked.`, 'Clear week', n === 1 ? 'Keep it' : 'Keep them', true)) return;
+    if (!n || !await ask(`Clear ${whichWeek(when.at)}?`, `${n === 1 ? 'The meal' : `All ${n} meals`} on your plan for ${when.name()} will be removed, shared ones too. Days that are over stay in the history.`, 'Clear week', n === 1 ? 'Keep it' : 'Keep them', true)) return;
     const now = (d) => (isDate(d.day) ? when.weeks().days.get(d.day)?.name : plan0()[d.row]?.name) ?? '';
     store.add(...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))), ...others.map(([op]) => op));
     redrawPlan();
