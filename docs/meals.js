@@ -180,5 +180,5 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
 
   const eat = eating({ $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate });
 
-  return { editFood: eat.editFood, foods: eat.foods, about, cost, macros, short, button, follow, drop, open, entry, eaten, dinnersSoFar, mine };
+  return { openDay: eat.openDay, shown: eat.shown, sumOn: eat.sumOn, editFood: eat.editFood, foods: eat.foods, about, cost, macros, short, button, follow, drop, open, entry, eaten, dinnersSoFar, mine };
 }

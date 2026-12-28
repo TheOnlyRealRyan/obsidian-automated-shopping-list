@@ -49,17 +49,21 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
     store.add({ doc: store.log, do: 'meal', date, meal: m, to: { name: SKIPPED, from: '', details: '', cost: null, kcal: 0, protein: 0, carbs: 0, fat: 0, est: false } });
   };
 
-  function ringsHtml() {
+  function ringsHtml() { // for the day that the Macros page is on
     if (!mine()) return '';
-    const now = today(), t = on(now), sum = days().get(now)?.sum;
+    const now = today(), date = meal.shown(), [first] = note().targets, early = !!first && date < first.date, t = early ? targetOn([first], first.date) : on(date), sum = date > now ? meal.sumOn(date) : days().get(date)?.sum;
     if (!t) return `<div class="goals none"><div><h2>Daily targets</h2><p class="muted">Set your kcal and protein for the day to see what is left, fill the rings and start a protein streak.</p></div><div class="row"><button class="btn" data-act="goals">Set targets</button></div></div>`;
-    const list = rings(t, sum), open = t.kcal ? t.kcal - Math.round(sum?.kcal ?? 0) : null, s = proteinStreak(days(), note().targets, now), start = monday(now), was = title(plus(start, -7)), so = title(start);
-    setTimeout(() => cheer(now, list, s.now));
-    const lines = [t.protein && s.now ? `<b>${count(s.now, 'day')} in a row</b> on your protein target${s.best > s.now ? `, best ${s.best}` : ''}` : '',
-      so ? `On course for <b>${so.title}</b> this week` : was ? `Last week: <b>${was.title}</b>. ${esc(was.why)}` : ''].filter(Boolean);
-    return `<div class="goals">${EDIT}<div class="now-left"><div class="rings">${drawn(list)}</div><div><h2>Today</h2>${open === null ? '' : `<p class="big"><b>${num(Math.abs(open))}</b> kcal ${open < 0 ? 'over' : 'left'}</p>`}
+    if (date !== now) return cardHtml(date, t, sum, [date > now && sum ? 'Counts what is planned for this day' : '', early ? `Your targets start on ${esc(spoken(first.date))}. This day is held against those` : '']);
+    const s = proteinStreak(days(), note().targets, now), start = monday(now), was = title(plus(start, -7)), so = title(start);
+    setTimeout(() => cheer(now, rings(t, sum), s.now));
+    return cardHtml(now, t, sum, [t.protein && s.now ? `<b>${count(s.now, 'day')} in a row</b> on your protein target${s.best > s.now ? `, best ${s.best}` : ''}` : '',
+      so ? `On course for <b>${so.title}</b> this week` : was ? `Last week: <b>${was.title}</b>. ${esc(was.why)}` : ''], gapHtml());
+  }
+  function cardHtml(date, t, sum, lines, more = '') {
+    const list = rings(t, sum), open = t.kcal ? t.kcal - Math.round(sum?.kcal ?? 0) : null;
+    return `<div class="goals">${EDIT}<div class="now-left"><div class="rings">${drawn(list)}</div><div><h2>${date === today() ? 'Today' : esc(spoken(date).replace(/^(\w{3})\w*/, '$1'))}</h2>${open === null ? '' : `<p class="big"><b>${num(Math.abs(open))}</b> kcal ${open < 0 ? 'over' : date < today() ? 'under' : 'left'}</p>`}
       <ul>${list.map((r) => `<li><i class="key" style="background:${COLOUR[r.k]}"></i><span>${cap(r.k)}</span><b>${r.n} <small>of ${r.of} g</small></b></li>`).join('')}</ul></div></div>
-      ${lines.map((l) => `<p class="said">${l}</p>`).join('')}${gapHtml()}</div>`;
+      ${lines.filter(Boolean).map((l) => `<p class="said">${l}</p>`).join('')}${more}</div>`;
   }
   shared.rings = ringsHtml;
 

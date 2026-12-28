@@ -37,9 +37,9 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
   const tile = (label, value, text = '') => `<div class="tile"><dl><dt>${label}</dt><dd>${value}</dd>${text ? `<dd class="more">${text}</dd>` : ''}</dl></div>`;
   const line = (v) => `<b>${say(v)}</b> <span>${M_KEYS.slice(1).filter((k) => v[k] !== null).map((k) => `${Math.round(v[k])} g ${k}`).join(', ')}</span>`;
 
-  function chart(list, from) {
+  function chart(list, from, open) { // open: a day can be chosen, to see and change what was eaten
     const by = spread(list, { from, to: today(), months: span !== '7' && span !== '30' }), unit = key === 'kcal' ? 'kcal' : 'g', used = MEALS.filter((m) => list.some((x) => x.meal === m && x.v));
-    const cols = by.map((s, i) => ({ label: s.month ? s.label : by.length > 7 ? ((by.length - 1 - i) % 5 ? '' : String(Number(s.key.slice(8)))) : shortDay({ day: s.key }), title: s.month ? `${s.label} ${s.key.slice(0, 4)}, a day on average` : spoken(s.key), parts: used.map((m) => ({ label: used.length > 1 ? cap(m) : '', n: Math.round(s.meals[m]?.[key] ?? 0), color: used.length > 1 ? COLOUR[m] : 'var(--accent)' })) }));
+    const cols = by.map((s, i) => ({ ...(s.month || !open ? {} : { act: `data-act="macro-day" data-date="${s.key}"`, open: true }), label: s.month ? s.label : by.length > 7 ? ((by.length - 1 - i) % 5 ? '' : String(Number(s.key.slice(8)))) : shortDay({ day: s.key }), title: s.month ? `${s.label} ${s.key.slice(0, 4)}, a day on average` : spoken(s.key), parts: used.map((m) => ({ label: used.length > 1 ? cap(m) : '', n: Math.round(s.meals[m]?.[key] ?? 0), color: used.length > 1 ? COLOUR[m] : 'var(--accent)' })) }));
     return (used.length > 1 ? legend(used.map((m) => ({ label: cap(m), color: COLOUR[m] }))) : '') + columns(cols, { name: `${WHAT[key]} per ${by[0]?.month ? 'month' : 'day'}`, amount: (n) => `${n} ${unit}` });
   }
 
@@ -62,7 +62,7 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
     const averages = MEALS.map((m) => { const l = known.filter((x) => x.meal === m && !isSkipped(x)); return { label: cap(m), n: l.length ? Math.round(total(l.map((x) => x.v)).kcal / new Set(l.map((x) => x.date)).size) : 0 }; }).filter((x) => x.n);
     const seg = `<div class="seg" role="group" aria-label="Show">${M_KEYS.map((k) => `<button data-act="macro-key" data-v="${k}" aria-pressed="${key === k}">${WHAT[k]}</button>`).join('')}</div>`;
     return `${done && !done.size ? '<div class="banner"><p><b>No complete day in this period yet.</b> The averages count days with breakfast, lunch and dinner. A meal you did not have can be marked as skipped on the Macros tab.</p></div>' : known.length ? `<div class="tiles macro">${tile(`Calories ${per}`, `${sign}${Math.round(each('kcal'))} kcal`, mine() ? `over ${count(done.size, 'complete day')}${half ? `, ${half} half-logged left out` : ''}` : `over ${count(known.length, 'dinner')} with macros`)}${M_KEYS.slice(1).map((k) => tile(`${WHAT[k]} ${per}`, each(k) === null ? 'Not known' : `${sign}${Math.round(each(k))} g`, each(k) === null ? '' : `${share[k]}% of the energy`)).join('')}</div>` : ''}
-      <div class="cards">${known.length ? card(span === '7' || span === '30' ? 'Day by day' : 'Month by month', chart(span === '7' || span === '30' ? known : full, from), { cls: 'full', note: `${key === 'kcal' ? 'Calories' : WHAT[key] + ' in grams'}${mine() ? ', by meal' : ' of dinners'}${span === '7' || span === '30' ? '' : `, average of the ${mine() ? 'complete days' : 'days with macros'}`}`, side: seg }) + card('Where the energy comes from', donut(['protein', 'carbs', 'fat'].map((k, i) => ({ label: WHAT[k], n: share[k], color: `var(--step${i + 1})` })), { unit: 'of the energy', total: '100%', shares: false }), { note: 'Share of the calories' }) : ''}
+      <div class="cards">${known.length ? card(span === '7' || span === '30' ? 'Day by day' : 'Month by month', chart(span === '7' || span === '30' ? known : full, from, mine() && !made), { cls: 'full', note: `${key === 'kcal' ? 'Calories' : WHAT[key] + ' in grams'}${mine() ? ', by meal' : ' of dinners'}${mine() && !made && (span === '7' || span === '30') ? '. Choose a day to see and change its food' : ''}${span === '7' || span === '30' ? '' : `, average of the ${mine() ? 'complete days' : 'days with macros'}`}`, side: seg }) + card('Where the energy comes from', donut(['protein', 'carbs', 'fat'].map((k, i) => ({ label: WHAT[k], n: share[k], color: `var(--step${i + 1})` })), { unit: 'of the energy', total: '100%', shares: false }), { note: 'Share of the calories' }) : ''}
         ${mine() && averages.length ? card('By meal', bars(averages), { note: 'Average kcal on days you had it' }) : ''}
         ${sold.length ? card('Takeaways and eating out', bars([...places.values()].sort((a, b) => b.n - a.n).slice(0, 8)), { note: `${count(sold.length, 'time')}${spent ? `, ${price.rand(spent)} in all` : ''}`, cls: mine() ? 'full' : '' }) : ''}
         ${made ? '' : goal.cards(card)}
@@ -70,6 +70,7 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
   }
 
   acts['macro-key'] = (b) => { key = b.dataset.v; refresh(); };
+  acts['macro-day'] = (b) => meal.openDay(b.dataset.date);
   acts['macro-more'] = () => { more = !more; refresh(); };
   document.addEventListener('change', (e) => { if (e.target.dataset.span === undefined) return; span = e.target.value; more = false; keep.set('macro span', span); refresh(); $('[data-span]')?.focus(); });
 

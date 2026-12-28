@@ -42,7 +42,7 @@ export const mealAt = (now) => { const h = now.getHours() + now.getMinutes() / 6
 
 export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate }) {
   const today = () => iso(new Date());
-  let day = null, now = null, over = null; // the date in the panel, the meal by the clock, and the { date, meal } that is open in a sheet
+  let day = null, now = null, over = null; // the date in the panel, the meal by the clock, and the { date, meal } that is open in a sheet. whole: opened as a day, and then without a meal it shows all of them
   const kind = () => { const m = route()[1]; return m === 'dinner' || (!SUB.includes(m) && (now ??= mealAt(new Date())) === 'dinner') ? MY_DINNER : SUB.includes(m) ? m : now; };
   const inView = () => { const days = [...new Set(when.days().map((d) => d.date).filter(Boolean))]; if (!days.includes(day)) day = days.includes(today()) ? today() : days[0] ?? null; return days; };
   const at = () => over ?? { date: day, meal: kind() };
@@ -101,13 +101,13 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
 
   const macroText = (v) => ['protein', 'carbs', 'fat'].filter((k) => v[k] !== null && v[k] !== undefined).map((k) => `${Math.round(v[k])} g ${k}`).join(', ');
   const facts = (sub, v) => { const list = [esc(sub ?? ''), v ? macroText(v) : ''].filter(Boolean); return list.length ? `<small class="detail">${list.map((x) => `<span>${x}</span>`).join(' ')}</small>` : ''; };
-  function linesHtml() {
-    const { date, meal } = at(), list = date ? linesOf(date, meal) : [], own = rows(date, meal), v = list.map(macrosOf).filter(Boolean), sum = total(v);
-    const back = '<button class="link" data-act="eat-plan">Back to the meal plan</button>', changed = meal !== MY_DINNER && own.some((l) => ofPlan(l));
+  function linesHtml(meal = at().meal, brief = false) { // brief: one of the meals of a whole day, which says once for all of them what a change does
+    const { date } = at(), list = date ? linesOf(date, meal) : [], own = rows(date, meal), v = list.map(macrosOf).filter(Boolean), sum = total(v);
+    const back = `<button class="link" data-act="eat-plan" data-meal="${meal}">Back to the meal plan</button>`, changed = meal !== MY_DINNER && own.some((l) => ofPlan(l));
     if (!list.length) return `<p class="nothing">${meal === DRINKS ? 'No drinks yet.' : `Nothing yet for ${labelOf(meal)}.`}</p>${changed ? back : ''}`;
-    return `<ul class="eaten">${list.map((l, i) => { const m = macrosOf(l), r = recipe(l.name), sub = [ofPlan(l) ? 'From the meal plan' : l.from, l.details || (r ? '1 serving' : '')].filter(Boolean).join(', '); return `<li><button class="line" data-act="eat-line" data-i="${i}" aria-label="Change ${esc(l.name)}"><span><b>${esc(l.name)}</b>${facts(sub, m)}</span><span class="n${m ? '' : ' ask'}">${m ? `<b>${say(m)}</b>` : '<b>Add macros</b>'}</span></button><button class="icon" data-act="eat-off" data-i="${i}" aria-label="Remove ${esc(l.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`; }).join('')}</ul>
+    return `<ul class="eaten">${list.map((l, i) => { const m = macrosOf(l), r = recipe(l.name), sub = [ofPlan(l) ? 'From the meal plan' : l.from, l.details || (r ? '1 serving' : '')].filter(Boolean).join(', '); return `<li><button class="line" data-act="eat-line" data-meal="${meal}" data-i="${i}" aria-label="Change ${esc(l.name)}"><span><b>${esc(l.name)}</b>${facts(sub, m)}</span><span class="n${m ? '' : ' ask'}">${m ? `<b>${say(m)}</b>` : '<b>Add macros</b>'}</span></button><button class="icon" data-act="eat-off" data-meal="${meal}" data-i="${i}" aria-label="Remove ${esc(l.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`; }).join('')}</ul>
       ${list.length > 1 && v.length ? `<p class="sum"><span>Total${v.length < list.length ? ` of ${v.length} of ${list.length}` : ''}<small>${macroText(sum)}</small></span><b>${say(sum)}</b></p>` : ''}
-      ${meal !== MY_DINNER ? `${changed ? back : ''}${list.some((l) => l.slot) ? `<p class="muted small">${date > today() ? 'The meal plan counts from the day itself. ' : ''}What you change here does not change the meal plan.</p>` : ''}` : own.length ? (planned(date).length ? back : '') : `<p class="muted small">From the meal plan. ${list.some((l) => l.planned) ? 'It counts once it is marked as cooked. ' : ''}What you change here counts only in your macros.</p>`}`;
+      ${brief ? (changed || (meal === MY_DINNER && own.length && planned(date).length) ? back : '') : meal !== MY_DINNER ? `${changed ? back : ''}${list.some((l) => l.slot) ? `<p class="muted small">${date > today() ? 'The meal plan counts from the day itself. ' : ''}What you change here does not change the meal plan.</p>` : ''}` : own.length ? (planned(date).length ? back : '') : `<p class="muted small">From the meal plan. ${list.some((l) => l.planned) ? 'It counts once it is marked as cooked. ' : ''}What you change here counts only in your macros.</p>`}`;
   }
 
   const box = () => $('#sheet [data-form=eat]') ?? $('[data-form=eat]');
@@ -175,7 +175,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const cells = (v) => MACROS.map((k) => `<td>${v && v[k] !== null ? Math.round(v[k]) : ''}</td>`).join('');
     return `<h3>The whole day</h3><div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${list.map((x) => `<tr><td>${x.label}<small>${esc(x.l.map((l) => l.name + (l.planned ? ', planned' : '')).join(', ') || 'Nothing yet')}</small></td>${cells(x.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((x) => x.v)))}</tr></tfoot>` : ''}</table></div>${list.some((x) => x.gap) ? '<p class="muted small">Foods without macros are not in the total yet.</p>' : ''}${open.length > 1 ? `<button class="btn" data-act="eat-copy" data-date="${d}" data-meals="${open.join()}">Repeat ${open.length === REPEAT.length ? 'all of ' : and(open) + ' of '}${esc(dayName(d, date))}</button>` : ''}`;
   }
-  Object.assign(shared, { 'eat-lines': linesHtml, 'eat-see': seeHtml, 'eat-drop': dropHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
+  Object.assign(shared, { 'eat-lines': () => linesHtml(), 'eat-day': dayHtml, 'eat-see': seeHtml, 'eat-drop': dropHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
   const bodyHtml = (id = 'eat') => (at().meal === DRINKS ? `${sips.body}<div data-part="eat-lines"></div>` : `<div data-part="eat-lines"></div><form data-form="eat" novalidate><div class="search"><label for="${id}-text">Add what you had</label><div class="with"><input class="field" id="${id}-text" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="2 eggs, 75 g chocolate" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-drop">${SCAN_ICON}<button class="btn main">Add</button></div><div data-part="eat-see" role="status"></div><ul class="drop" id="${id}-drop" role="listbox" aria-label="Suggestions" data-part="eat-drop"></ul></div><p class="problem" role="alert"></p></form>`) + `<div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
 
   document.addEventListener('input', (e) => {
@@ -205,14 +205,15 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     else if (over) daySheet();
   }
 
-  acts['eat-line'] = (b) => { const { date, meal } = at(), l = linesOf(date, meal)[b.dataset.i]; if (l && !sips.open(l, { date, meal })) lineSheet(l, { date, meal }); };
+  const of = (b) => ({ date: at().date, meal: b.dataset.meal });
+  acts['eat-line'] = (b) => { const { date, meal } = of(b), l = linesOf(date, meal)[b.dataset.i]; if (l && !sips.open(l, { date, meal })) lineSheet(l, { date, meal }); };
   acts['eat-off'] = (b) => {
-    const { date, meal } = at(), own = [...rows(date, meal)], l = linesOf(date, meal)[b.dataset.i];
+    const { date, meal } = of(b), own = [...rows(date, meal)], l = linesOf(date, meal)[b.dataset.i];
     if (!l) return;
     if (own.length === 1 && isSkipped(l)) restore(date, meal, []); else change(date, meal, l, []);
     toast(`${l.name} removed.`, ['Undo', () => restore(date, meal, own)], 8000);
   };
-  acts['eat-plan'] = () => { const { date, meal } = at(), own = [...rows(date, meal)]; restore(date, meal, meal === MY_DINNER ? [] : own.filter((l) => !ofPlan(l))); toast(`Back to the meal plan for ${labelOf(meal)}.`, ['Undo', () => restore(date, meal, own)], 8000); };
+  acts['eat-plan'] = (b) => { const { date, meal } = of(b), own = [...rows(date, meal)]; restore(date, meal, meal === MY_DINNER ? [] : own.filter((l) => !ofPlan(l))); toast(`Back to the meal plan for ${labelOf(meal)}.`, ['Undo', () => restore(date, meal, own)], 8000); };
   acts['eat-copy'] = (b) => {
     const { date } = at(), meals = b.dataset.meals.split(',').filter((m) => !linesOf(date, m).length);
     for (const m of meals) add(date, m, linesOf(b.dataset.date, m).filter((l) => !isSkipped(l)).map((l) => (ofPlan(l) ? { ...l, from: '' } : l)));
@@ -410,9 +411,24 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   }
   const panelHtml = () => { inView(); return day ? `<h2>${esc(cap(labelOf(kind())))}, ${esc(spoken(day))}</h2>${bodyHtml()}` : ''; };
   const draw = () => { refresh(); refresh(); }; // the panel first, then what is in it
-  const toPanel = () => { if (!wide.matches) $('.eat .panel')?.scrollIntoView({ block: 'start' }); };
-  acts['meal-day'] = (b) => { day = b.dataset.date; draw(); toPanel(); };
-  function daySheet() { sheet(`${head(cap(labelOf(over.meal)))}<div class="in"><p class="muted">${esc(spoken(over.date))}</p>${bodyHtml('had')}</div>`, '', () => { over = null; }); refresh(); }
+  const toPanel = (el = $('.eat .panel')) => { if (!wide.matches) el?.scrollIntoView({ block: 'start' }); };
+  acts['meal-day'] = (b) => { day = b.dataset.date; draw(); const goals = $('.eat .goals'); if (goals && wide.matches) goals.scrollIntoView({ block: 'nearest' }); else toPanel(goals ?? undefined); }; // the day's goals are in view, on a phone with the meal under them
+  function daySheet() {
+    const { date, meal, whole } = over, from = location.hash;
+    if (meal) sheet(`${head(cap(labelOf(meal)))}<div class="in"><p class="muted">${esc(spoken(date))}</p>${bodyHtml('had')}</div>`, '', () => { if (whole && location.hash === from) openDay(date); else over = null; });
+    else sheet(`${head(cap(spoken(date)))}<div class="in"><div class="row other-days"><button class="btn" data-act="eat-step" data-n="-1">Day before</button><button class="btn" data-act="eat-step" data-n="1"${date < today() ? '' : ' disabled'}>Day after</button></div><div data-part="eat-day"></div></div>`, '', () => { over = null; });
+    refresh();
+  }
+  // A whole day in a sheet, for Analytics: every meal with its foods to change, and a button that opens one meal to add to it
+  const openDay = (date) => { over = { date, meal: null, whole: true }; daySheet(); };
+  const mealOf = (s) => (s === 'dinner' ? MY_DINNER : s);
+  const sumOn = (date) => { const v = SUB.flatMap((s) => linesOf(date, mealOf(s))).map(macrosOf).filter(Boolean); return v.length ? total(v) : null; };
+  function dayHtml() {
+    const { date } = at(), sum = sumOn(date);
+    return `<p class="day-sum">${sum ? `<b>${say(sum)}</b> <span class="muted">${macroText(sum)}</span>` : '<span class="muted">Nothing with macros yet.</span>'}</p>${SUB.map((s) => `<section class="of-day"><header><h3>${cap(s)}</h3><button class="btn" data-act="eat-more" data-meal="${mealOf(s)}" aria-label="Add to ${s}">Add</button></header>${linesHtml(mealOf(s), true)}</section>`).join('')}<p class="muted small">What you change here counts only in your macros. The meal plan stays as it is.</p>`;
+  }
+  acts['eat-more'] = (b) => { over = { ...over, meal: b.dataset.meal }; daySheet(); };
+  acts['eat-step'] = (b) => { openDay(plus(over.date, Number(b.dataset.n))); };
   function openMeal({ date, meal }) { // on the page when that week is in view there, else in a sheet
     if (route()[0] !== 'meals' || !inView().includes(date)) { over = { date, meal }; return daySheet(); }
     day = date;
@@ -437,5 +453,6 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     parts: { 'food-list': foodListHtml, weeks: () => when.nav(), 'meal-week': weekHtml, 'meal-day': panelHtml },
   };
 
-  return { openMeal, had, editFood, foods: saved, intake: (text) => intake(text, ctx()) };
+  const shown = () => { inView(); return day ?? today(); }; // the day that the Macros page is on
+  return { openMeal, openDay, shown, sumOn, had, editFood, foods: saved, intake: (text) => intake(text, ctx()) };
 }

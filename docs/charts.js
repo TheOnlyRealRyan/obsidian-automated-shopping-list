@@ -39,12 +39,13 @@ export function bars(rows) {
 const grid = (steps) => `<div class="grid" aria-hidden="true">${steps.map((t) => `<span style="bottom:${(t / steps.at(-1)) * 100}%"><em>${t}</em></span>`).join('')}</div>`;
 
 // cols: [{ label, parts: [{ label, n, color }], act }]. Standing bars, split into parts when there is more than one
+// A column with an `act` is a button, also when it is empty if it says `open`
 export function columns(cols, { name, amount = (n) => `${n} ${n === 1 ? 'time' : 'times'}` }) {
   const sum = (c) => c.parts.reduce((n, p) => n + p.n, 0), steps = ticks(Math.max(...cols.map(sum))), top = steps.at(-1);
   return `<div class="plot">${grid(steps)}<div class="cols" role="group" aria-label="${esc(name)}">${cols.map((c) => {
     const n = sum(c), some = c.parts.filter((p) => p.n), tip = `${amount(n)}\n${c.title ?? c.label}${some.length > 1 || some[0]?.label ? '\n' + some.map((p) => `${p.label}: ${p.n}`).join('\n') : ''}`;
-    const tag = c.act && n ? 'button' : 'div';
-    return `<${tag} class="col" ${n ? `data-tip="${esc(tip)}"` : ''} ${tag === 'button' ? c.act + ` aria-label="${esc(tip.replace(/\n/g, ', '))}"` : `role="img" aria-label="${esc((c.title ?? c.label) + ': ' + amount(n))}"`}><span class="stack" style="height:${(n / top) * 100}%">${some.map((p) => `<i style="flex:${p.n};background:${p.color}"></i>`).reverse().join('')}</span></${tag}>`;
+    const tag = c.act && (n || c.open) ? 'button' : 'div';
+    return `<${tag} class="col" ${n || tag === 'button' ? `data-tip="${esc(tip)}"` : ''} ${tag === 'button' ? c.act + ` aria-label="${esc(tip.replace(/\n/g, ', '))}"` : `role="img" aria-label="${esc((c.title ?? c.label) + ': ' + amount(n))}"`}><span class="stack" style="height:${(n / top) * 100}%">${some.map((p) => `<i style="flex:${p.n};background:${p.color}"></i>`).reverse().join('')}</span></${tag}>`;
   }).join('')}</div></div><div class="axis" aria-hidden="true">${cols.map((c) => `<span>${esc(c.label)}</span>`).join('')}</div>`;
 }
 
