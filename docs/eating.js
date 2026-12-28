@@ -12,7 +12,7 @@ import { total } from './tally.js';
 import { macrosOf, say, settle } from './meals.js';
 import { SCAN, SCAN_ICON, barcodes, codeOf } from './barcode.js';
 import { alike } from './alike.js';
-import { DRINKS, drinks } from './drinks.js';
+import { DRINKS, LABEL, drinks } from './drinks.js';
 
 const SUB = ['breakfast', 'lunch', 'dinner', 'snacks', DRINKS], REPEAT = ['breakfast', 'lunch', 'snacks', DRINKS];
 const NONE = { from: '', details: '', cost: null, kcal: null, protein: null, carbs: null, fat: null, est: false };
@@ -275,11 +275,11 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   // in the place of the line `was` if there is one. edit: the saved food that this changes
   let foodAt = null;
   function editFood(prefill = {}, { date = null, meal = null, grams = null, was = null, then = null, edit = null } = {}) {
-    const p = { name: '', kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, each: false, barcode: '', source: '', ...prefill };
+    const p = { name: '', kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, each: false, barcode: '', source: '', ...prefill }, drink = p.source === LABEL;
     foodAt = { p, was, date, meal, then, old: edit?.name ?? null, fresh: false, only: false };
     const opts = [['g', '100 g'], ['ml', '100 ml'], ['1', 'One piece']], on = p.each ? '1' : p.liquid ? 'ml' : 'g';
-    sheet(`${head(edit ? 'Change a food' : 'New food')}<div class="in"><form data-form="food" novalidate>
-      <label><span>Name</span><input class="field" name="name" maxlength="80" autocomplete="off" value="${esc(p.name)}" placeholder="Cadbury Whole Nut"></label><div class="alike" data-alike role="status"></div>
+    sheet(`${head(edit ? 'Change a food' : drink ? 'New drink' : 'New food')}<div class="in"><form data-form="food" novalidate>
+      <label><span>Name</span><input class="field" name="name" maxlength="80" autocomplete="off" value="${esc(p.name)}" placeholder="${drink ? 'Castle Double Malt' : 'Cadbury Whole Nut'}"></label><div class="alike" data-alike role="status"></div>
       <label><span>Figures on the label are for</span><select class="field" name="per">${opts.map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       ${energy.field(p.kcal)}${three(p)}
       <div class="four">${date ? '<label><span>You had, <i data-u></i></span><input class="field" name="had" inputmode="decimal" autocomplete="off" value="' + (p.each ? 1 : grams ?? p.portion ?? '') + '"></label>' : ''}<label><span>Usual portion, <i data-u></i></span><input class="field" name="portion" inputmode="decimal" autocomplete="off" value="${p.portion ?? ''}"></label></div>

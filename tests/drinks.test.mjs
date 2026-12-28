@@ -28,6 +28,7 @@ test('the same cup twice is two rows', () => {
 
 test('the list has what was logged, the drinks of My foods and drink recipes first', () => {
   assert.deepEqual([NUT, MALT, POWDER].map(isDrink), [false, true, true]);
+  assert.ok(isDrink({ ...NUT, source: 'Drink label' }));
   const log = [row('2026-12-27', 'lunch', '3 glasses of coke', '', 400), row('2026-12-27', 'drinks', '500 ml Fanta'), row('2026-12-28', 'drinks', 'Coffee', 'black')], c = ctx(log), all = drinkList({ log, recipes: ['Daiquiri'], ctx: c });
   assert.deepEqual(all.mine.map((x) => x.line.name), ['500 ml Fanta', '330 ml Castle Double Malt', '33 g Kit Kat Chocolate Drink', 'Daiquiri']);
   assert.ok(!all.common.some((x) => /fanta/i.test(x.line.name)));

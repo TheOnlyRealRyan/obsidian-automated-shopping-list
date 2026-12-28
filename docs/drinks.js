@@ -14,7 +14,8 @@ const COMMON = ['Cappuccino', 'Flat white', 'Latte', 'Americano', 'Espresso', 'I
   'Beer', 'Castle Lite', 'Cider', 'Savanna', 'Red wine', 'White wine', 'Gin and tonic', 'Whisky', 'Brandy', 'Rum', 'Vodka'];
 const WORDS = /\b(?:drinks?|cool ?drinks?|coffee|cappuccino|latte|mocha|cocoa|tea|rooibos|juice|smoothie|milkshake|shake|soda|cola|coke|beer|lager|ale|cider|wine)\b/i;
 
-export const isDrink = (f) => f.liquid || WORDS.test(f.name); // a food of My foods: sold by the ml, or a drink by its name, such as a powder
+export const LABEL = 'Drink label'; // the source of what was saved with New drink
+export const isDrink = (f) => f.liquid || f.source === LABEL || WORDS.test(f.name); // a food of My foods: sold by the ml, saved as a drink, or one by its name, such as a powder
 
 // ---------- a cup of coffee or tea ----------
 
@@ -61,7 +62,8 @@ export function findDrinks(q, { mine, common, lineOf }, ctx) {
 
 const COFFEE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1.500 13h-9zM5 8l1-3h12l1 3zM6.700 13h10.600M7.200 17h9.600"/></svg>'; // a cup to go
 const TEA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h14v4a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 10.500h1.500a2.500 2.500 0 0 1 0 5H16.500M4 22h12M8 3c-1 1 1 2 0 3.500M12 3c-1 1 1 2 0 3.500M10 9v3.500M8.500 12.500h3v3h-3z"/></svg>'; // a teacup with steam and the label of its bag
-const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11l-1.300 13H5.300zM4.500 13h10M10 8l1.500-6H15M19.500 3.500v6M16.500 6.500h6"/></svg>'; // a glass with a straw, and a plus
+const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11l-1.300 13H5.300zM4.500 13h10M10 8l1.500-6H15"/></svg>'; // a glass with a straw
+const NEW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h4v4l2 3v11H7V10l2-3zM7 13h8M19.500 3v6M16.500 6h6"/></svg>'; // a bottle and a plus
 
 export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh, scan }, { at, log, recipes, ctx, add, change, remove, restore, rows, ask, editFood, head, shut, macroText, say, macrosOf, amountOf }) {
   let cup = null, q = '', now = []; // the cup in the sheet, the search, and what the list shows
@@ -71,7 +73,7 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh
   function doHtml() {
     const { date } = at(), of = (kind) => { const c = date && lastCup(kind, log(), date); return c ? cupText(c) : 'Set milk and sugar'; };
     const tile = (kind, icon) => `<button type="button" class="fun ${kind}" data-act="cup" data-kind="${kind}" aria-label="Add ${kind}, ${esc(of(kind))}">${icon}<b>Add ${kind}</b><small>${esc(of(kind))}</small></button>`;
-    return `<div class="games drinks">${tile('coffee', COFFEE)}${tile('tea', TEA)}<button type="button" class="fun other" data-act="drinks" aria-label="Add another drink from your list">${GLASS}<b>Add drink</b><small>From your list</small></button></div>`;
+    return `<div class="games drinks">${tile('coffee', COFFEE)}${tile('tea', TEA)}<button type="button" class="fun other" data-act="drinks" aria-label="Add another drink from your list">${GLASS}<b>Add drink</b><small>From your list</small></button><button type="button" class="fun new" data-act="drink-new" aria-label="New drink, from its label">${NEW}<b>New drink</b><small>From its label</small></button></div>`;
   }
   acts.cup = (b) => {
     const to = at(), kind = b.dataset.kind, last = lastCup(kind, log(), to.date);
@@ -108,7 +110,7 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh
   }
   acts.drinks = () => {
     q = '';
-    sheet(`${head('Add a drink')}<div class="in drink-list"><form data-form="drink" novalidate><div class="with"><input class="field" type="search" name="drink-search" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="Search your drinks, or type one with its amount" placeholder="Search, or 500 ml coke">${scan}</div></form><div data-part="drink-list"></div><button type="button" class="btn" data-act="drink-new">New drink from a label</button></div>`, '', shut());
+    sheet(`${head('Add a drink')}<div class="in drink-list"><form data-form="drink" novalidate><div class="with"><input class="field" type="search" name="drink-search" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="Search your drinks, or type one with its amount" placeholder="Search, or 500 ml coke">${scan}</div></form><button type="button" class="btn" data-act="drink-new">New drink from a label</button><div data-part="drink-list"></div></div>`, '', shut());
     refresh();
   };
   document.addEventListener('input', (e) => { if (e.target.name === 'drink-search') { q = e.target.value; refresh(); } });
@@ -119,7 +121,7 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh
   }
   acts.drink = (b) => { const x = now[b.dataset.i]; if (x) pick(x); };
   forms.drink = () => { if (q.trim() && now[0]) pick(now[0]); };
-  acts['drink-new'] = () => { const { date, meal } = at(), name = q.trim() && !now.some((x) => x.line.kcal !== null) ? cap(read(q).food) : ''; editFood({ name, liquid: true }, { date, meal }); };
+  acts['drink-new'] = (b) => { const { date, meal } = at(), name = b.closest('.drink-list') && q.trim() && !now.some((x) => x.line.kcal !== null) ? cap(read(q).food) : ''; editFood({ name, liquid: true, source: LABEL }, { date, meal }); };
   Object.assign(shared, { 'drink-do': doHtml, 'drink-list': listHtml });
 
   return { body: '<div data-part="drink-do"></div>', open: (line, to) => { const c = cupIn(line); if (c) cupSheet(c, { ...to, was: line }); return !!c; } };
