@@ -55,7 +55,7 @@ export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts
   // ---------- the page ----------
 
   const icon = (act, label, path, more = '') => `<button type="button" class="icon" data-act="${act}" title="${label}" aria-label="${label}"${more}>${svg(path)}</button>`;
-  const toolsHtml = () => `${icon('shop-add', 'Add to the list', PLUS)}<a class="icon" href="#/have" title="In my fridge" aria-label="In my fridge">${svg(FRIDGE)}</a>${icon('share-list', 'Share', SHARE)}<button type="button" class="icon${tool.shop ? ' on' : ''}" data-act="tool" data-where="shop" data-v="filters" title="Filters" aria-label="Filters" aria-expanded="${!!tool.shop}">${svg(SLIDERS)}${order() === 'aisle' ? '' : '<i></i>'}</button>`;
+  const toolsHtml = () => `${icon('shop-own', 'Add your own item', PLUS)}<a class="icon" href="#/have" title="In my fridge" aria-label="In my fridge">${svg(FRIDGE)}</a>${icon('share-list', 'Share', SHARE)}<button type="button" class="icon${tool.shop ? ' on' : ''}" data-act="tool" data-where="shop" data-v="filters" title="Filters" aria-label="Filters" aria-expanded="${!!tool.shop}">${svg(SLIDERS)}${order() === 'aisle' ? '' : '<i></i>'}</button>`;
   const barHtml = () => (tool.shop ? `<div class="seg" role="group" aria-label="Show the list">${ORDERS.map(([v, t]) => `<button type="button" data-act="shop-order" data-v="${v}" aria-pressed="${order() === v}">${t}</button>`).join('')}</div>` : '');
 
   function row(i) {
@@ -65,16 +65,16 @@ export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts
   const folded = (key, title, list, button = '') => (list.length ? `<section class="done"><div class="head"><button type="button" class="fold-up" data-act="shop-fold" data-v="${key}" aria-expanded="${shown[key]}">${svg(DOWN)}<h2>${title}</h2><span>${list.length}</span></button>${button}</div>${shown[key] ? `<ul class="buy">${list.map(row).join('')}</ul>` : ''}</section>` : '');
 
   const upcoming = (k) => { const today = iso(new Date()); return plannedMeals(k).filter((m) => m.date >= today); };
-  function emptyHtml() {
-    if (person.guest()) return '<p class="muted">The list is empty.</p>';
-    const ks = [0, 1].filter((k) => upcoming(k).some((m) => linesOf(m.name).length));
-    return `<div class="none"><p class="muted">${ks.length ? 'The list is empty. Add what the planned meals need.' : 'The list is empty, and no recipe is planned for this week or the next.'}</p><div class="row">${ks.map((k, n) => `<button type="button" class="btn${n ? '' : ' main'}" data-act="shop-week-on" data-v="${k}">Add ${k ? 'next' : 'this'} week</button>`).join('')}${ks.length ? '<button type="button" class="btn" data-act="shop-add">Choose recipes</button>' : '<a class="btn main" href="#/plan">Plan meals</a><button type="button" class="btn" data-act="shop-add">Add an item</button>'}</div></div>`;
+  // Beside the title. A week goes once all of it is on the list, and is grey while it has no recipes. Add recipe always stays
+  function addsHtml() {
+    const { weeks, found } = coming();
+    return weeks.filter((w) => w.k < 2 && !(w.usable.length && w.usable.every((m) => found.has(m)))).map(({ k, usable }) => `<button type="button" class="btn" data-act="shop-week-on" data-v="${k}"${usable.length ? '' : ` disabled title="No recipes planned"`}>Add ${k ? 'next' : 'this'} week</button>`).join('') + '<button type="button" class="btn" data-act="shop-add">Add recipe</button>';
   }
   function listHtml() {
     const list = items(), going = (i) => leaving.has(i.key), open = list.filter((i) => !i.have || going(i)), left = list.filter((i) => !i.have).length;
     const ticked = list.filter((i) => i.have && !i.kitchen && !going(i)), home = list.filter((i) => i.kitchen && !going(i));
     const now = ORDERS.find(([v]) => v === order());
-    return `${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}</div>` : emptyHtml()}
+    return `${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}</div>` : '<p class="muted none">The list is empty.</p>'}
       ${open.length ? `<div class="buys">${grouped(open).map(([title, l]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${esc(title)}</h2>` : ''}<ul class="buy">${l.map(row).join('')}</ul></section>`).join('')}</div>` : ''}
       ${folded('ticked', 'Ticked', ticked, '<button type="button" class="btn" data-act="shop-clear">Remove ticked</button>')}${folded('home', 'Already in my fridge', home)}
       <button type="button" class="btn order" disabled>${svg(CART)}<span>Order groceries<small>Woolworths or Checkers Sixty60</small></span><em>In development</em></button>`;
@@ -82,9 +82,9 @@ export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts
 
   pages.shopping = {
     title: 'Shopping list',
-    html: () => `<div class="pad shopping"><div class="top"><h1>Shopping list</h1><div class="tools" data-part="shop-tools">${toolsHtml()}</div></div><div class="drawer" data-part="shop-bar">${barHtml()}</div><div data-part="shop">${listHtml()}</div></div>`,
+    html: () => `<div class="pad shopping"><div class="top"><h1>Shopping list</h1><div class="adds" data-part="shop-adds">${addsHtml()}</div><div class="tools" data-part="shop-tools">${toolsHtml()}</div></div><div class="drawer" data-part="shop-bar">${barHtml()}</div><div data-part="shop">${listHtml()}</div></div>`,
     after: () => { leaving.clear(); refresh(); },
-    parts: { shop: listHtml, 'shop-tools': toolsHtml, 'shop-bar': barHtml, 'shop-meals': () => mealsHtml() },
+    parts: { shop: listHtml, 'shop-tools': toolsHtml, 'shop-bar': barHtml, 'shop-adds': addsHtml, 'shop-own': () => ownHtml(), 'shop-meals': () => mealsHtml() },
   };
   acts['shop-order'] = (b) => { keep.set('shop order', b.dataset.v); refresh(); };
   acts['shop-fold'] = (b) => { shown[b.dataset.v] = !shown[b.dataset.v]; refresh(); };
@@ -121,7 +121,9 @@ export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts
       return `<section><div class="head"><h3>${title}</h3>${usable.length ? `<button type="button" class="btn${on < usable.length ? ' main' : ''}" data-act="shop-week-on" data-v="${k}">${on < usable.length ? on ? 'Add the rest' : 'Add week' : 'Remove week'}</button>` : ''}</div>${usable.length ? `<ul class="buy">${usable.map((m) => line(m, found.get(m))).join('')}</ul>` : '<p class="muted">No recipes planned.</p>'}${none.length ? `<p class="muted">No ingredients known for ${esc(none.join(', '))}.</p>` : ''}</section>`;
     }).join('') + (old.length ? `<section><h3>No longer planned</h3><ul class="buy">${old.map((m) => line(m, m)).join('')}</ul></section>` : '');
   }
-  acts['shop-add'] = () => sheet(`<div class="shut"><h2>Add to shopping list</h2><button class="btn" data-act="close">Done</button></div><div class="in shop-add"><form data-form="extra" class="find"><input type="text" class="field" name="extra" aria-label="Item to buy" placeholder="Add milk, 2 sponges..." maxlength="300" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form><div data-part="shop-meals">${mealsHtml()}</div></div>`);
+  acts['shop-add'] = () => sheet(`<div class="shut"><h2>Add recipe</h2><button class="btn" data-act="close">Done</button></div><div class="in shop-add"><div data-part="shop-meals">${mealsHtml()}</div></div>`);
+  const ownHtml = () => { const own = items().filter((i) => i.extra && !i.have); return own.length ? `<h3>Your own items</h3><ul class="buy">${own.map((i) => `<li><label><b>${esc(i.name)}</b><span class="amount">${esc(readExtra(i.extra).amount)}</span></label></li>`).join('')}</ul>` : ''; };
+  acts['shop-own'] = () => { sheet(`<div class="shut"><h2>Add your own item</h2><button class="btn" data-act="close">Done</button></div><div class="in shop-add"><form data-form="extra" class="find"><input type="text" class="field" name="extra" aria-label="Item to buy" placeholder="Add milk, 2 sponges..." maxlength="300" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form><section data-part="shop-own">${ownHtml()}</section></div>`); $('#sheet [name=extra]').focus(); };
   acts['shop-week-on'] = (b) => {
     const { weeks, found } = coming(), usable = weeks.find((w) => w.k === Number(b.dataset.v))?.usable ?? [], add = usable.filter((m) => !found.has(m));
     if (add.length) put(add); else if (usable.length) drop(usable.map((m) => found.get(m)));
