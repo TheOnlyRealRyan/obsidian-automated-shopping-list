@@ -10,7 +10,7 @@ import { iso, plus, shortDay, spoken } from './dates.js';
 import { norm } from './vault.js';
 import { total } from './tally.js';
 import { macrosOf, say, settle } from './meals.js';
-import { SCAN, barcodes, codeOf } from './barcode.js';
+import { SCAN, SCAN_ICON, barcodes, codeOf } from './barcode.js';
 import { alike } from './alike.js';
 
 const SUB = ['breakfast', 'lunch', 'dinner', 'snacks'], REPEAT = ['breakfast', 'lunch', 'snacks'];
@@ -66,10 +66,11 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   // ---------- one meal ----------
 
   const macroText = (v) => ['protein', 'carbs', 'fat'].filter((k) => v[k] !== null && v[k] !== undefined).map((k) => `${Math.round(v[k])} g ${k}`).join(', ');
+  const facts = (sub, v) => { const list = [esc(sub ?? ''), v ? macroText(v) : ''].filter(Boolean); return list.length ? `<small class="detail">${list.map((x) => `<span>${x}</span>`).join(' ')}</small>` : ''; };
   function linesHtml() {
     const { date, meal } = at(), list = date ? linesOf(date, meal) : [], own = rows(date, meal), v = list.map(macrosOf).filter(Boolean), sum = total(v);
     if (!list.length) return `<p class="nothing">Nothing yet for ${labelOf(meal)}.</p>`;
-    return `<ul class="eaten">${list.map((l, i) => { const m = macrosOf(l), r = recipe(l.name), sub = [l.from, l.details || (r ? '1 serving' : '')].filter(Boolean).join(', '); return `<li><button class="line" data-act="eat-line" data-i="${i}" aria-label="Change ${esc(l.name)}"><span><b>${esc(l.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${m && macroText(m) ? `<small>${macroText(m)}</small>` : ''}</span><span class="n${m ? '' : ' ask'}">${m ? `<b>${say(m)}</b>` : '<b>Add macros</b>'}</span></button><button class="icon" data-act="eat-off" data-i="${i}" aria-label="Remove ${esc(l.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`; }).join('')}</ul>
+    return `<ul class="eaten">${list.map((l, i) => { const m = macrosOf(l), r = recipe(l.name), sub = [l.from, l.details || (r ? '1 serving' : '')].filter(Boolean).join(', '); return `<li><button class="line" data-act="eat-line" data-i="${i}" aria-label="Change ${esc(l.name)}"><span><b>${esc(l.name)}</b>${facts(sub, m)}</span><span class="n${m ? '' : ' ask'}">${m ? `<b>${say(m)}</b>` : '<b>Add macros</b>'}</span></button><button class="icon" data-act="eat-off" data-i="${i}" aria-label="Remove ${esc(l.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`; }).join('')}</ul>
       ${list.length > 1 && v.length ? `<p class="sum"><span>Total${v.length < list.length ? ` of ${v.length} of ${list.length}` : ''}<small>${macroText(sum)}</small></span><b>${say(sum)}</b></p>` : ''}
       ${meal !== MY_DINNER ? '' : own.length ? (planned(date).length ? '<button class="link" data-act="eat-plan">Back to the dinner plan</button>' : '') : `<p class="muted small">From the dinner plan. ${list.some((l) => l.planned) ? 'It counts once it is marked as cooked. ' : ''}What you change here counts only in your macros.</p>`}`;
   }
@@ -82,15 +83,48 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     return [x.kind === 'recipe' ? x.details || '1 serving' : x.kind === 'typed' ? 'as you typed it' : x.kind === 'before' ? `as on ${spoken(x.date)}` : x.details, x.kind === 'mine' && 'from My foods', x.usual && 'your usual amount'].filter(Boolean).join(', ');
   };
   function seeHtml() { // every food in the box, with its working
-    const text = box()?.elements.text.value ?? '', items = intake(text, ctx()), v = items.filter((x) => x.v).map((x) => ({ ...x.v, own: !x.est }));
-    return `${items.length ? `<ul class="eaten see">${items.map((x) => `<li${x.v ? '' : ' class="ask"'}><span><b>${esc(x.text)}</b><small>${esc(why(x))}</small>${x.v ? `<small>${macroText(x.v)}</small>` : ''}</span><span class="n">${x.v ? `<b>${say({ ...x.v, own: !x.est })}</b>` : ''}</span></li>`).join('')}</ul>` : ''}${v.length > 1 ? `<p class="sum"><span>Together<small>${macroText(total(v))}</small></span><b>${say(total(v))}</b></p>` : ''}`;
+    const text = box()?.elements.text.value ?? '', items = intake(text, ctx());
+    if (drop.open && items.at(-1)?.ask === 'macros' && suggestions().length) items.pop(); // still being typed
+    const v = items.filter((x) => x.v).map((x) => ({ ...x.v, own: !x.est }));
+    return `${items.length ? `<ul class="eaten see">${items.map((x) => `<li${x.v ? '' : ' class="ask"'}><span><b>${esc(x.text)}</b>${facts(why(x), x.v)}</span><span class="n">${x.v ? `<b>${say({ ...x.v, own: !x.est })}</b>` : ''}</span></li>`).join('')}</ul>` : ''}${v.length > 1 ? `<p class="sum"><span>Together<small>${macroText(total(v))}</small></span><b>${say(total(v))}</b></p>` : ''}`;
   }
-  function chipsHtml() {
-    const text = box()?.elements.text.value ?? '', { meal } = at(), some = complete(text, ctx(), meal, ctx().names);
-    return some.length ? `<div class="row again" role="group" aria-label="${text.trim() ? 'Suggestions' : 'Had before'}">${some.map((c) => `<button type="button" class="chip" data-act="eat-pick" data-text="${esc(c.text)}">${esc(c.label)}${c.note && c.note !== 'had before' ? `<small>${esc(c.note)}</small>` : ''}</button>`).join('')}</div>` : '';
+  // The suggestions, in a list that drops down while the box is in use. at: the one the arrow keys are on
+  const drop = { open: false, at: -1 };
+  const suggestions = () => complete(box()?.elements.text.value ?? '', ctx(), at().meal, ctx().names, 8);
+  function dropHtml() {
+    if (!drop.open) return '';
+    return suggestions().map((c, i) => `<li id="eat-${i}" role="option" aria-selected="${i === drop.at}" data-act="eat-pick" data-text="${esc(c.text)}"><span>${esc(c.label)}</span>${c.note ? `<small>${esc(c.note)}</small>` : ''}</li>`).join('');
   }
-  const paint = () => { for (const [part, draw] of [['eat-see', seeHtml], ['eat-chips', chipsHtml]]) for (const el of document.querySelectorAll(`[data-part=${part}]`)) { const html = draw(); if (el.was !== html) { el.innerHTML = html; el.was = html; } } };
-  function fill(text) { const f = box(); if (!f) return; f.elements.text.value = text; paint(); f.elements.text.focus(); }
+  const options = () => [...(box()?.querySelectorAll('[role=option]') ?? [])];
+  function paint() {
+    for (const [part, draw] of [['eat-see', seeHtml], ['eat-drop', dropHtml]]) for (const el of document.querySelectorAll(`[data-part=${part}]`)) { const html = draw(); if (el.was !== html) { el.innerHTML = html; el.was = html; } }
+    const input = box()?.elements.text, list = options(), on = list[drop.at];
+    if (!input) return;
+    input.setAttribute('aria-expanded', String(list.length > 0));
+    if (on) { input.setAttribute('aria-activedescendant', on.id); on.scrollIntoView({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
+  }
+  const show = (open) => {
+    const news = open && !drop.open; drop.open = open; drop.at = -1; paint();
+    if (news) requestAnimationFrame(() => box()?.querySelector('.drop').scrollIntoView({ block: 'nearest' }));
+  };
+  function fill(text) { const f = box(); if (!f) return; f.elements.text.value = text; f.elements.text.focus(); show(false); }
+  const isBox = (el) => el?.name === 'text' && el.form?.dataset.form === 'eat';
+  document.addEventListener('focusin', (e) => { if (isBox(e.target)) show(true); });
+  document.addEventListener('focusout', (e) => { if (isBox(e.target)) show(false); });
+  document.addEventListener('click', (e) => { if (isBox(e.target) && !drop.open) show(true); });
+  document.addEventListener('mousedown', (e) => { if (e.target.closest?.('.drop')) e.preventDefault(); }); // the box keeps its focus, so the list stays until the choice is made
+  document.addEventListener('keydown', (e) => {
+    if (!isBox(e.target) || e.isComposing) return;
+    const list = options(), step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) {
+      e.preventDefault();
+      if (!list.length) return show(true);
+      drop.at = drop.at < 0 && step < 0 ? list.length - 1 : (drop.at + step + list.length + 1) % (list.length + 1); // one place past the end is the box itself
+      if (drop.at === list.length) drop.at = -1;
+      paint();
+    } else if (e.key === 'Enter' && list[drop.at]) { e.preventDefault(); fill(list[drop.at].dataset.text); }
+    else if (e.key === 'Escape' && list.length) { e.preventDefault(); show(false); }
+  });
 
   const last = (date, meals) => { let d = null; for (const m of all().list) if (m.date < date && (!d || m.date > d) && meals.includes(m.meal) && !isSkipped(m)) d = m.date; return d; };
   const dayName = (d, date) => (d === plus(date, -1) ? (date === today() ? 'yesterday' : 'the day before') : spoken(d));
@@ -106,12 +140,12 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const cells = (v) => MACROS.map((k) => `<td>${v && v[k] !== null ? Math.round(v[k]) : ''}</td>`).join('');
     return `<h3>The whole day</h3><div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${list.map((x) => `<tr><td>${x.label}<small>${esc(x.l.map((l) => l.name + (l.planned ? ', planned' : '')).join(', ') || 'Nothing yet')}</small></td>${cells(x.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((x) => x.v)))}</tr></tfoot>` : ''}</table></div>${list.some((x) => x.gap) ? '<p class="muted small">Foods without macros are not in the total yet.</p>' : ''}${open.length > 1 ? `<button class="btn" data-act="eat-copy" data-date="${d}" data-meals="${open.join()}">Repeat ${open.length === REPEAT.length ? 'all of ' : and(open) + ' of '}${esc(dayName(d, date))}</button>` : ''}`;
   }
-  Object.assign(shared, { 'eat-lines': linesHtml, 'eat-see': seeHtml, 'eat-chips': chipsHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
-  const bodyHtml = () => `<div data-part="eat-lines"></div><form data-form="eat" novalidate><label><span>Add what you had</span><input class="field" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="2 eggs, 75 g chocolate"></label><div data-part="eat-see" role="status"></div><div data-part="eat-chips"></div><p class="problem" role="alert"></p><div class="row add-tools"><button class="btn main">Add</button><button type="button" class="btn" data-act="my-foods">My foods</button>${SCAN}</div></form><div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
+  Object.assign(shared, { 'eat-lines': linesHtml, 'eat-see': seeHtml, 'eat-drop': dropHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
+  const bodyHtml = (id = 'eat') => `<div data-part="eat-lines"></div><form data-form="eat" novalidate><div class="search"><label for="${id}-text">Add what you had</label><div class="with"><input class="field" id="${id}-text" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="2 eggs, 75 g chocolate" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-drop">${SCAN_ICON}<button class="btn main">Add</button></div><div data-part="eat-see" role="status"></div><ul class="drop" id="${id}-drop" role="listbox" aria-label="Suggestions" data-part="eat-drop"></ul></div><p class="problem" role="alert"></p></form><div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
 
   document.addEventListener('input', (e) => {
     const f = e.target.closest?.('form');
-    if (f?.dataset.form === 'eat') { $('.problem', f).textContent = ''; paint(); }
+    if (f?.dataset.form === 'eat') { $('.problem', f).textContent = ''; show(true); }
     if (f?.dataset.form === 'line') {
       open.dirty = true;
       if (MACROS.includes(e.target.name)) open.fixed = true;
@@ -126,7 +160,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const items = intake(d.get('text'), ctx()), { date, meal } = at();
     if (!items.length) return wrong('Type what you had, such as 2 eggs.');
     add(date, meal, items.map(lineOf));
-    f.reset(); paint();
+    f.reset(); show(false);
     ask(date, meal, items.filter((x) => x.ask).map((x) => ({ line: lineOf(x), plate: x.ask === 'pot' ? x.grams : null })));
   };
   function ask(date, meal, list) { // one sheet after the other for the foods that are not known, and only for those
@@ -248,7 +282,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
       ${energy.field(p.kcal)}${three(p)}
       <div class="four">${date ? '<label><span>You had, <i data-u></i></span><input class="field" name="had" inputmode="decimal" autocomplete="off" value="' + (p.each ? 1 : grams ?? p.portion ?? '') + '"></label>' : ''}<label><span>Usual portion, <i data-u></i></span><input class="field" name="portion" inputmode="decimal" autocomplete="off" value="${p.portion ?? ''}"></label></div>
       ${p.barcode || p.source ? `<p class="muted small">${esc([p.source, p.barcode && `Barcode ${p.barcode}`].filter(Boolean).join('. '))}</p>` : ''}
-      <p class="problem" role="alert"></p><div class="row">${date ? `<button class="btn main">${was ? 'Save and update meal' : 'Add to meal'}</button><button type="button" class="btn grey" data-act="food-only">Just save to My foods</button>` : '<button class="btn main">Save</button>'}${edit && !date ? '<button type="button" class="btn" data-act="food-off">Remove</button>' : ''}</div></form></div>`, '', shut(then ?? (date || inList() ? null : back)));
+      <p class="problem" role="alert"></p><div class="row">${date ? `<button class="btn main">${was ? 'Save and update meal' : 'Add to meal'}</button><button type="button" class="btn grey" data-act="food-only">Just save to My foods</button>` : '<button class="btn main">Save</button>'}${edit && !date ? '<button type="button" class="btn" data-act="food-off">Remove</button>' : ''}</div></form></div>`, '', shut(then));
     const f = $('[data-form=food]'); units(f); showAlike(f);
   }
   function units(f) { const u = f.elements.per.value; for (const [i, el] of [...f.querySelectorAll('i[data-u]')].entries()) el.textContent = u === '1' ? (f.elements.had && !i ? 'pieces' : 'g') : u; }
@@ -321,20 +355,8 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   }
   const foodsPage = () => `<div class="pad my-foods"><div class="top"><h1>My foods</h1><a class="btn" href="#/meals">Back to meals</a></div><div class="row"><button class="btn main" data-act="food-new">Add a food</button>${SCAN}</div><input class="field" type="search" name="food-search" aria-label="Search my foods" placeholder="Search" autocomplete="off" value="${esc(look)}"><div data-part="food-list">${foodListHtml()}</div></div>`;
   barcodes({ $, acts, forms, sheet, toast }, { foods: saved, editFood, knownFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });
-  function back() { foodsSheet(); }
-  function foodsSheet() {
-    const list = saved();
-    sheet(`${head('My foods')}<div class="in"><p class="muted">Save a food once from its label, then type an amount of it at any meal, such as 75 g Whole Nut. They are only for your macros.</p><div class="row" style="margin:14px 0"><button class="btn main" data-act="food-new">Add a food</button><a class="btn" href="#/meals/foods">See and edit all</a></div>
-      ${list.length ? `<ul class="list foods">${list.map((f) => `<li><button class="line" data-act="food-use" data-name="${esc(f.name)}"><span><b>${esc(f.name)}</b><small>${per(f)}${f.portion && !f.each ? `, usually ${f.portion} ${f.liquid ? 'ml' : 'g'}` : ''}</small></span></button><button class="btn" data-act="food-edit" data-name="${esc(f.name)}" aria-label="Change ${esc(f.name)}">Change</button></li>`).join('')}</ul>` : ''}</div>`, '', shut(null));
-  }
-  acts['my-foods'] = foodsSheet;
   acts['food-new'] = () => editFood();
   acts['food-edit'] = (b) => { const f = saved().find((x) => x.name === b.dataset.name); if (f) editFood(f, { edit: f }); };
-  acts['food-use'] = (b) => {
-    const f = saved().find((x) => x.name === b.dataset.name), text = f.each ? `1 ${f.name}` : f.portion ? `${f.portion} ${f.liquid ? 'ml' : 'g'} ${f.name}` : `100 ${f.liquid ? 'ml' : 'g'} ${f.name}`;
-    if (over) daySheet(); else $('#sheet').close();
-    const had = box()?.elements.text.value.trim().replace(/,$/, ''); fill(had ? `${had}, ${text}` : text);
-  };
 
   // ---------- the page, and one meal in a sheet from elsewhere ----------
 
@@ -350,7 +372,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   const draw = () => { refresh(); refresh(); }; // the panel first, then what is in it
   const toPanel = () => { if (!wide.matches) $('.eat .panel')?.scrollIntoView({ block: 'start' }); };
   acts['meal-day'] = (b) => { day = b.dataset.date; draw(); toPanel(); };
-  function daySheet() { sheet(`${head(cap(labelOf(over.meal)))}<div class="in"><p class="muted">${esc(spoken(over.date))}</p>${bodyHtml()}</div>`, '', () => { over = null; }); refresh(); }
+  function daySheet() { sheet(`${head(cap(labelOf(over.meal)))}<div class="in"><p class="muted">${esc(spoken(over.date))}</p>${bodyHtml('had')}</div>`, '', () => { over = null; }); refresh(); }
   function openMeal({ date, meal }) { // on the page when that week is in view there, else in a sheet
     if (route()[0] !== 'meals' || !inView().includes(date)) { over = { date, meal }; return daySheet(); }
     day = date;
@@ -369,7 +391,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     html: () => {
       if (route()[1] === 'foods') return foodsPage();
       if (!SUB.includes(route()[1])) { now = mealAt(new Date()); day = today(); }
-      return `<div class="plan eat"><section class="week head"><div class="top"><h1>Macros</h1><div class="row"><a class="btn" href="#/meals/foods">My foods</a><a class="btn" href="#/analytics/macros">Charts</a></div></div><div data-part="rings"></div>${nav()}</section><section class="panel" aria-label="${cap(labelOf(kind()))}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section><section class="week rest"><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol>${kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}<p class="muted only">Only on your profile.</p></section></div>`;
+      return `<div class="plan eat"><section class="week head"><div class="top"><h1>Macros</h1><div class="row"><a class="btn" href="#/meals/foods">My foods</a><button class="btn" data-act="weight">Log weight</button><a class="icon" href="#/analytics/macros" title="Charts" aria-label="Charts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/></svg></a></div></div><div data-part="rings"></div>${nav()}</section><section class="panel" aria-label="${cap(labelOf(kind()))}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section><section class="week rest"><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol>${kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}<p class="muted only">Only on your profile.</p></section></div>`;
     },
     after: draw,
     parts: { 'food-list': foodListHtml, weeks: () => when.nav(), 'meal-week': weekHtml, 'meal-day': panelHtml },

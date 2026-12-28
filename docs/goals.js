@@ -35,7 +35,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
 
   const R = [52, 39, 26];
   const drawn = (list) => `<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${list.map((r, i) => { const round = 2 * Math.PI * R[i], part = r.closed ? 1 : r.part; return `<circle cx="60" cy="60" r="${R[i]}" stroke="var(--raise)"/>${part ? `<circle cx="60" cy="60" r="${R[i]}" stroke="${COLOUR[r.k]}" stroke-linecap="round" stroke-dasharray="${part * round} ${round}"/>` : ''}`; }).join('')}</g></svg>`;
-  const buttons = (target) => `<div class="row"><button class="btn" data-act="goals">${target ? 'Change targets' : 'Set targets'}</button><button class="btn" data-act="weight">Log weight</button></div>`;
+  const EDIT = '<button class="icon" data-act="goals" title="Change targets" aria-label="Change targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1zM14.5 6.5l3 3"/></svg></button>';
 
   function gapHtml() { // the latest half-logged day of the last three, once breakfast or lunch is being tracked
     const first = meal.eaten().find((x) => x.meal !== 'dinner')?.date;
@@ -53,14 +53,14 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
   function ringsHtml() {
     if (!mine()) return '';
     const now = today(), t = on(now), sum = days().get(now)?.sum;
-    if (!t) return `<div class="goals none"><div><h2>Daily targets</h2><p class="muted">Set your kcal and protein for the day to see what is left, fill the rings and start a protein streak.</p></div>${buttons(t)}</div>`;
+    if (!t) return `<div class="goals none"><div><h2>Daily targets</h2><p class="muted">Set your kcal and protein for the day to see what is left, fill the rings and start a protein streak.</p></div><div class="row"><button class="btn" data-act="goals">Set targets</button></div></div>`;
     const list = rings(t, sum), open = t.kcal ? t.kcal - Math.round(sum?.kcal ?? 0) : null, s = proteinStreak(days(), note().targets, now), start = monday(now), was = title(plus(start, -7)), so = title(start);
     setTimeout(() => cheer(now, list, s.now));
-    const lines = [t.protein ? (s.now ? `<b>${count(s.now, 'day')} in a row</b> on your protein target${s.best > s.now ? `, best ${s.best}` : ''}` : `Reach your protein target to start a streak${s.best ? `, best ${count(s.best, 'day')}` : ''}`) : '',
+    const lines = [t.protein && s.now ? `<b>${count(s.now, 'day')} in a row</b> on your protein target${s.best > s.now ? `, best ${s.best}` : ''}` : '',
       so ? `On course for <b>${so.title}</b> this week` : was ? `Last week: <b>${was.title}</b>. ${esc(was.why)}` : ''].filter(Boolean);
-    return `<div class="goals"><div class="now-left"><div class="rings">${drawn(list)}</div><div><h2>Today</h2>${open === null ? '' : `<p class="big"><b>${num(Math.abs(open))}</b> kcal ${open < 0 ? 'over' : 'left'}</p>`}
+    return `<div class="goals">${EDIT}<div class="now-left"><div class="rings">${drawn(list)}</div><div><h2>Today</h2>${open === null ? '' : `<p class="big"><b>${num(Math.abs(open))}</b> kcal ${open < 0 ? 'over' : 'left'}</p>`}
       <ul>${list.map((r) => `<li><i class="key" style="background:${COLOUR[r.k]}"></i><span>${cap(r.k)}</span><b>${r.n} <small>of ${r.of} g</small></b></li>`).join('')}</ul></div></div>
-      ${lines.map((l) => `<p class="said">${l}</p>`).join('')}${buttons(t)}${gapHtml()}</div>`;
+      ${lines.map((l) => `<p class="said">${l}</p>`).join('')}${gapHtml()}</div>`;
   }
   shared.rings = ringsHtml;
 

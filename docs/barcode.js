@@ -62,6 +62,7 @@ async function own() { // zxing, on a still of the picture
 }
 
 export const SCAN = '<button type="button" class="btn" data-act="scan">Scan barcode</button>';
+export const SCAN_ICON = '<button type="button" class="icon scan-icon" data-act="scan" title="Scan barcode" aria-label="Scan barcode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7.5 8.5v7M11 8.5v7M13.5 8.5v7M16.5 8.5v7"/></svg></button>';
 
 // eat, from eating.js: { foods, editFood, knownFood, at: the date and meal in view, shut: what a sheet does once it is closed }
 export function barcodes({ $, acts, forms, sheet, toast }, eat) {

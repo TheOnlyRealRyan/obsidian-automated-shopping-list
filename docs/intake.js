@@ -195,7 +195,7 @@ export function complete(text, ctx, meal, names = [], limit = 6) {
     const s = fits(h.food), u = usual(h);
     if (s) put(h.food, 40 + s * 5 + Math.min(h.n, 20) + (h.meals[meal] ? 8 : 0), last.qty !== null ? typed(h.food) : u ? written({ ...u, food: h.food }) : h.food, u?.n > 1 && last.qty === null ? 'usual' : 'had before');
   }
-  for (const f of ctx.mine) { const s = fits(f.name); if (s) put(f.name, (found.has(keyOf(f.name)) ? 0 : 30) + s * 5, last.qty !== null ? typed(f.name) : f.each || !f.portion ? (f.each ? '1 ' : '') + f.name : written({ qty: f.portion, unit: f.liquid ? 'ml' : 'g', food: f.name }), 'My foods'); }
+  for (const f of ctx.mine) { const s = fits(f.name); if (s) put(f.name, (found.has(keyOf(f.name)) ? 0 : 30) + s * 5, last.qty !== null ? typed(f.name) : f.each ? '1 ' + f.name : written({ qty: f.portion || 100, unit: f.liquid ? 'ml' : 'g', food: f.name }), 'My foods'); }
   if (!fresh) {
     for (const n of names) { const s = fits(n); if (s) put(n, 15 + s * 5, last.qty !== null ? typed(n) : n, 'recipe'); }
     for (const r of ctx.lists.eaten.values()) { const s = fits(r.name); if (s) put(r.name, s * 5 + (r.words.length === q.length ? 3 : 0) - r.words.length, typed(r.name), ''); }
