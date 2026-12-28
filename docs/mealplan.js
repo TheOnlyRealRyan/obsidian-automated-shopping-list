@@ -219,7 +219,7 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
 
   // ---------- Add to meal plan: the day, the meal, who it is for, and what it is ----------
 
-  let form = null; // { dates, date, meal, together, name, fixed: the name is chosen already, was, q }
+  let form = null; // { dates, date, meal, together, name, given: it was opened for that name, was, q }
   const PART = { breakfast: ['Breakfast', 'Oats, eggs...'], lunch: ['Lunch', 'Sandwich, leftovers...'], dinner: ['Dinner', 'Search recipes or type a dinner'], snack: ['Snack', 'Fruit, biltong...'] };
   const both = () => (pair() ? `${partner()} and me` : 'With Ryan and Micaela');
   const joining = () => !pair() && form.meal === 'dinner' && form.together; // Abby has what they have
@@ -250,7 +250,7 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
     const who = `<div class="field-of"><h3 id="slot-who">Who is it for?</h3><div class="seg" role="group" aria-labelledby="slot-who">${[[true, both()], [false, form.meal === 'dinner' && pair() ? 'Separate dinner' : 'Just me']].sort(([a]) => (a === usual() ? -1 : 1)).map(([v, t]) => `<button type="button" data-act="slot-who" data-v="${v}" aria-pressed="${form.together === v}">${esc(t)}</button>`).join('')}</div></div>`;
     if (joining() && form.was && !form.name) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>.` : 'They have no dinner planned yet.'} Your plan follows it if they change it.</p><div class="row"><button type="button" class="btn main" data-act="slot-save">Save</button><button type="button" class="btn" data-act="slot-off">Remove</button></div>`;
     if (joining() && (now || form.name)) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>. Your plan follows it if they change it.` : `<b>${esc(form.name)}</b> becomes the dinner for all three of you.`}</p><button type="button" class="btn main" data-act="slot-save">${now ? 'Join them' : 'Add for everyone'}</button>`;
-    if (form.name) return `${who}<div class="field-of"><h3>What</h3><div class="chosen">${node(recipe(form.name), recipe(form.name) ? '' : 'empty')}<b>${esc(form.name)}</b><button type="button" class="link" data-act="slot-other">Change</button></div></div>${note}<div class="row"><button type="button" class="btn main" data-act="slot-save">${form.was ? 'Save' : 'Add'}</button>${form.was ? `${recipe(form.name) ? `<a class="btn" href="${link(form.name)}">Open recipe</a>` : ''}<button type="button" class="btn" data-act="slot-off">${form.was.who.length > 1 && pair() ? 'Remove for everyone' : 'Remove'}</button>` : ''}</div>`;
+    if (form.name) return `${who}${form.given ? '' : `<div class="field-of"><h3>What</h3><div class="chosen">${node(recipe(form.name), recipe(form.name) ? '' : 'empty')}<b>${esc(form.name)}</b><button type="button" class="link" data-act="slot-other">Change</button></div></div>`}${note}<div class="row"><button type="button" class="btn main" data-act="slot-save">${form.was ? 'Save' : 'Add'}</button>${form.was ? `${recipe(form.name) ? `<a class="btn" href="${link(form.name)}">Open recipe</a>` : ''}<button type="button" class="btn" data-act="slot-off">${form.was.who.length > 1 && pair() ? 'Remove for everyone' : 'Remove'}</button>` : ''}</div>`;
     return `${who}${joining() ? '<p class="muted">They have no dinner planned yet. Choose one for all three, or join whatever it will be.</p><button type="button" class="btn" data-act="slot-save">Join them anyway</button>' : ''}${note}<div class="field-of"><h3>What</h3><input type="search" class="field" data-slot-q value="${esc(form.q)}" placeholder="${esc(PART[form.meal][1])}" aria-label="What to eat" autocomplete="off" enterkeyhint="search"><div data-slot-list>${listHtml()}</div></div>`;
   }
   const usual = () => pair() && form.meal === 'dinner'; // dinner is together unless said otherwise, and the rest is not
@@ -261,13 +261,14 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
     if (key) [...$('#sheet').querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
   }
   function open(o) {
-    const week = (k) => when.days(k).map((d) => d.date).filter(Boolean), near = o.was || o.name ? [...week(0), ...week(1)] : week(when.at);
+    const week = (k) => when.days(k).map((d) => d.date).filter(Boolean), near = o.was || (o.name && !o.date) ? [...week(0), ...week(1)] : week(when.at);
     const dates = [...new Set(near.filter((d) => d === o.date || o.any || !gone({ date: d })))];
     if (o.date && !dates.includes(o.date)) dates.unshift(o.date);
     if (!dates.length) return toast('The days of this plan have no dates, so a meal cannot be added.');
-    form = { date: dates[0], meal: '', together: false, name: '', q: '', was: null, ...o, dates };
+    form = { date: dates[0], meal: '', together: false, name: '', q: '', was: null, ...o, dates, given: !!o.name && !o.was };
     const title = form.was ? 'Change meal' : 'Add to meal plan';
     sheet(`<div class="shut"><h2>${title}</h2><button class="btn" data-act="close">Close</button></div><div class="in slot-form">
+      ${form.given ? `<div class="chosen">${node(recipe(form.name), recipe(form.name) ? '' : 'empty')}<b>${esc(form.name)}</b></div>${o.go && recipe(form.name) ? `<a class="btn" href="${link(recipe(form.name).name)}">Open the recipe instead</a>` : ''}` : ''}
       <label class="field-of"><h3>Day</h3><select class="field" data-slot-day>${dates.map((d) => `<option value="${d}"${d === form.date ? ' selected' : ''}>${esc(spoken(d))}${d === iso(new Date()) ? ', today' : ''}</option>`).join('')}</select></label>
       <div class="field-of"><h3 id="slot-meal">Which meal?</h3><div class="which-meal" role="group" aria-labelledby="slot-meal" data-slot-meals></div></div><div class="stack" data-slot-what></div></div>`, form.was ? '' : 'tall');
     draw();
@@ -289,6 +290,7 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   acts['slot-add'] = (b) => (b.dataset.date ? open({ date: b.dataset.date, any: when.at < 0 }) : acts.day(b));
   acts.planmeal = () => open({});
   acts.planit = (b) => open({ name: b.dataset.name });
+  const offer = (date, name) => open({ date, name, go: true, any: when.at < 0 }); // a recipe from the list beside the week
   acts.slot = (b) => { const was = slots()[Number(b.dataset.i)]; if (was) open({ date: was.date, meal: was.meal, was, name: norm(was.name) === norm(SAME) ? '' : was.name, together: was.who.length > 1 || norm(was.name) === norm(SAME) }); };
   acts['slot-meal'] = (b) => { form.meal = b.dataset.v; if (!form.was) form.together = usual(); draw(); };
   acts['slot-who'] = (b) => { form.together = b.dataset.v === 'true'; draw(); };
@@ -311,5 +313,5 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   const mealDates = () => slots().filter((s) => eats(s) || (norm(s.name) === norm(SAME) && s.who.includes(me()))).map((s) => s.date);
   const joinedDinner = (date) => { const name = joinOf(date) ? theirs(date) : ''; return name ? { name, made: shared().cooked.some((c) => c.day === date && norm(c.name) === norm(name)) } : null; };
 
-  return { dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
+  return { offer, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
 }

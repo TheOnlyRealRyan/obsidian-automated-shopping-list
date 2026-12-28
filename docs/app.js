@@ -228,7 +228,7 @@ function nowHtml() {
     return chosen({ name: m.name || 'Nothing planned yet', r, kind: m.meal, meta: withWho(r && time(r), m.with), side: r && slots.own(m) ? serve.stepper(r) : '', off: change + off });
   }) : [];
   return items.length ? `<div class="now"><ul>${items.join('')}</ul>${add}</div>`
-    : `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a dinner from the recipes below.'}</p>${add}</div>`;
+    : `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a recipe below.'}</p>${add}</div>`;
 }
 function planned({ d, with: who }, off) {
   const r = recipe(d.name);
@@ -241,13 +241,13 @@ function choicesHtml() {
   const when = (r) => days.filter((d) => V.norm(d.name) === V.norm(r.name)).map(shortDay).join(', ');
   const same = (r) => { const s = f.sort === 'shared' && !f.q ? shares()(r) : []; return s.length ? 'shares ' + s.join(', ') : ''; };
   const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${slim(r, [when(r) && 'planned for ' + when(r), same(r), ['protein', 'light'].includes(f.sort) && food.brief(r)])}</button></li>`).join('');
-  const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="text" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
+  const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="choose" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
   return `${tallyHtml('plan', list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}<ul class="list slim">${rows}</ul>${own}`;
 }
 
 const over = () => { const d = plan()[sel]; return d && gone(d) ? { d, end: missed.of(d) } : null; }; // the chosen day, if it has passed
 const dayTitle = () => esc(fullDay(over() ? over().d.date : plan()[sel]?.day ?? ''));
-const swapTitle = () => (person.guest() ? 'Recipes' : over() ? (over().end.name ? 'Had something else for dinner?' : 'What was for dinner?') : plan()[sel]?.name ? 'Swap the dinner for' : 'Choose a dinner');
+const swapTitle = () => (person.guest() ? 'Recipes' : over() ? 'Add what you had' : 'Add a recipe');
 const panelHtml = () => `<h2 data-part="title">${dayTitle()}</h2>`;
 const panelBody = () => `<div class="slot" data-part="now">${nowHtml()}</div><section class="pickers"><h3 data-part="swap">${swapTitle()}</h3>${finder('plan')}<div data-part="choices">${choicesHtml()}</div></section>`;
 
@@ -277,7 +277,7 @@ const pages = {};
 pages.plan = {
   title: 'Meal plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts">${factsHtml()}</div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="Choose a dinner"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts">${factsHtml()}</div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="The chosen day"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Meal plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     if (!wide.matches || when.at < -BACK) { sel = null; if (wide.matches) drawPanel(); return; }
@@ -674,7 +674,10 @@ function refresh() {
 
 const acts = {
   day: (b) => openDay(Number(b.dataset.row)),
-  choose: (b) => (person.guest() ? acts.went(b) : choose(b.dataset.name, true)),
+  choose(b) { // asks which meal it is for. A plan without dates only has dinners
+    const { name } = b.dataset, date = plan()[sel]?.date;
+    if (person.guest()) acts.went(b); else if (date) slots.offer(date, name); else choose(name, !!recipe(name));
+  },
   text: (b) => choose(b.dataset.name, false),
   other: () => { other = !other; filtered('plan'); $('[data-form=other] input')?.focus(); },
   filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
