@@ -7,7 +7,7 @@ import { covers } from './have.js';
 
 // ---------- the callouts ----------
 
-const EXTRAS = '[!info] Extra shopping items', NEEDED = '[!info]- Needed anyway (in the kitchen, but still to buy)', SECTIONS = '[!info]- Shop sections (moved by hand)';
+const EXTRAS = '[!info] Extra shopping items', NEEDED = '[!info]- Needed anyway (in the kitchen, but still to buy)', SECTIONS = '[!info]- Shop sections (moved by hand)', PLANNED = '[!info]- On the list (the planned meals it was filled from)';
 const label = (head) => norm(head.replace(/^\[!\w+\][+-]?\s*/, '').replace(/\s*\(.*/, ''));
 
 function calloutAt(all, head) {
@@ -57,11 +57,51 @@ function setSection(text, item, to) { // no section: back to the one worked out 
   return writeCallout(text, SECTIONS, [...all].sort((a, b) => a[0].localeCompare(b[0])).map(([k, a]) => k + ': ' + a));
 }
 
+// ---------- the planned meals on the list ----------
+
+// The list is empty until meals are put on it. Each is a line: 2026-12-28 dinner: Lasagna | bought: onion; garlic
+// A meal that is not shared has a name after it (2026-12-28 lunch Ryan: ...). What was bought or taken off stays with the meal it was for
+export const mealId = ({ date, meal, who, name }) => `${date} ${meal}${who ? ' ' + who : ''}: ${name}`;
+export function readMeal(line) {
+  const [id, got = ''] = line.split(/\s*\|\s*bought:\s*/), m = id.match(/^(\d{4}-\d\d-\d\d) (\S+)(?: ([^:]+))?: (.*\S)\s*$/);
+  return m && { id: mealId({ date: m[1], meal: m[2], who: m[3] ?? '', name: m[4] }), date: m[1], meal: m[2], who: m[3] ?? '', name: m[4], got: new Set(got.split(';').map(norm).filter(Boolean)) };
+}
+export const mealLine = (m) => mealId(m) + (m.got?.size ? ' | bought: ' + [...m.got].sort().join('; ') : '');
+export const readMeals = (text) => [...new Map(readCallout(text, PLANNED).map(readMeal).filter(Boolean).map((m) => [norm(m.id), m])).values()];
+
+// One step on the list, all of it optional, so that one step can also take back another:
+// drop: ids of meals, add: their lines, got and notgot: [id, item] bought for a meal or not, tick and untick: items, extras and noextras: items added by hand
+function setList(text, { drop = [], add = [], got = [], notgot = [], tick = [], untick = [], extras = [], noextras = [] }) {
+  const meals = new Map(readMeals(text).map((m) => [norm(m.id), m]));
+  for (const id of drop) meals.delete(norm(id));
+  for (const m of add.map(readMeal)) if (m && !meals.has(norm(m.id))) meals.set(norm(m.id), m);
+  for (const [id, item] of got) meals.get(norm(id))?.got.add(norm(item));
+  for (const [id, item] of notgot) meals.get(norm(id))?.got.delete(norm(item));
+  text = writeCallout(text, PLANNED, [...meals.values()].map(mealLine).sort());
+  if (tick.length || untick.length) text = writeTicks(text, (s) => { untick.forEach((k) => s.delete(k)); tick.forEach((k) => s.add(k)); });
+  if (untick.length) text = writeCallout(text, NEEDED, readCallout(text, NEEDED).filter((t) => !untick.includes(norm(t))));
+  for (const x of noextras) text = setExtra(text, x, false);
+  for (const x of extras) text = setExtra(text, x, true);
+  return text;
+}
+
+// Which planned meal is on the list. One that was moved to another day since is still the same meal
+export function matchMeals(planned, listed) {
+  const left = new Map(listed.map((m) => [norm(m.id), m])), found = new Map();
+  for (const p of planned) { const id = norm(mealId(p)); if (left.has(id)) { found.set(p, left.get(id)); left.delete(id); } }
+  for (const p of planned) {
+    const moved = !found.has(p) && [...left.values()].find((m) => norm(m.name) === norm(p.name) && m.meal === p.meal && norm(m.who) === norm(p.who));
+    if (moved) { found.set(p, moved); left.delete(norm(moved.id)); }
+  }
+  return { found, rest: [...left.values()] };
+}
+
 // The store's changes to the shopping note
 export const shopOps = {
   tick: (text, op) => { const t = writeTicks(text, (s) => (op.on ? s.add(op.item) : s.delete(op.item))); return op.on ? setNeeded(t, op.item, false) : t; },
   need: (text, op) => setNeeded(text, op.item, op.on),
   extra: (text, op) => setExtra(text, op.item, op.on),
+  list: (text, op) => setList(text, op),
   section: (text, op) => setSection(text, op.item, op.to),
   untick: (text, op) => writeCallout((op.extras ?? []).reduce((t, x) => setExtra(t, x, false), writeTicks(text, (s) => s.clear())), NEEDED, []),
 };
@@ -71,7 +111,7 @@ export const shopOps = {
 // "Butter" at home is not butter beans and "onions" are not spring onions, so the shop must also keep both in one place
 export const atHome = (kitchen, item) => kitchen.some((h) => covers(h, item) && aisle(h) === aisle(item) && /\bspring\b/i.test(h) === /\bspring\b/i.test(item));
 
-// planned: the items of the planned dinners. Each comes back with `aisle`, `have` (ticked), `kitchen` (ticked because it is at home) and `extra`
+// planned: the items of the meals on the list. Each comes back with `aisle`, `have` (ticked), `kitchen` (ticked because it is at home) and `extra`
 export function shopItems(planned, shop, kitchenNote) {
   const ticks = readTicks(shop), moved = readSections(shop), needed = new Set(readCallout(shop, NEEDED).map(norm)), kitchen = readKitchen(kitchenNote);
   const items = planned.map((i) => ({ ...i }));
@@ -86,49 +126,4 @@ export function shopItems(planned, shop, kitchenNote) {
     i.have = ticks.has(i.key) || i.kitchen;
   }
   return items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-}
-
-// ---------- on the page ----------
-
-export const moreButton = (i, esc) => `<button type="button" class="more" data-act="shop-item" data-item="${esc(i.key)}" aria-label="Change ${esc(i.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>`;
-
-export function shop({ $, esc, store, acts, forms, sheet, toast, items, fresh }) {
-  const op = (o) => store.add({ doc: 'shop', ...o });
-  const find = (key) => items().find((i) => i.key === key);
-
-  acts.tick = (b) => {
-    const { item } = b.dataset, i = find(item);
-    if (b.checked) { fresh.add(item); op({ do: 'tick', item, on: true }); }
-    else op(i?.kitchen ? { do: 'need', item, on: true } : { do: 'tick', item, on: false });
-  };
-  acts['shop-item'] = (b) => {
-    const i = find(b.dataset.item);
-    if (!i) return;
-    sheet(`<div class="shut"><h2>${esc(i.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><section><h3>Section in the shop</h3><div class="row" role="group" aria-label="Section">${AISLES.map((a) => `<button type="button" class="chip" data-act="shop-move" data-item="${esc(i.key)}" data-to="${esc(a)}" aria-pressed="${a === i.aisle}">${esc(a)}</button>`).join('')}</div></section>
-      ${i.extra ? `<section><button type="button" class="btn" data-act="extra-off" data-item="${esc(i.key)}">${i.recipes.length ? 'Remove what you added' : 'Remove from the list'}</button></section>` : ''}</div>`);
-  };
-  acts['shop-move'] = (b) => {
-    const { item, to } = b.dataset, i = find(item);
-    $('#sheet').close();
-    if (!i || i.aisle === to) return;
-    const was = i.aisle, put = (a) => op({ do: 'section', item, to: a === aisle(i.name) ? '' : a });
-    put(to);
-    toast(`${i.name} moved to ${to}.`, ['Undo', () => put(was)], 8000);
-  };
-  acts['extra-off'] = (b) => {
-    const i = find(b.dataset.item);
-    $('#sheet').close();
-    if (!i?.extra) return;
-    op({ do: 'extra', item: i.extra, on: false });
-    toast(`${i.name} removed.`, ['Undo', () => op({ do: 'extra', item: i.extra, on: true })], 8000);
-  };
-  forms.extra = (f) => {
-    const typed = f.extra.value.split(/[,\n]/).map(cleanExtra).filter(Boolean);
-    f.extra.value = '';
-    if (!typed.length) return;
-    for (const item of typed) op({ do: 'extra', item, on: true });
-    const added = typed.map((t) => { const { key } = readExtra(t); return items().find((i) => i.key === key || norm(i.name) === key); }).filter(Boolean);
-    for (const i of added) { fresh.delete(i.key); if (i.have) op({ do: 'tick', item: i.key, on: false }); } // ticked last time, wanted again
-    toast(added.length === 1 ? `${added[0].name} added under ${added[0].aisle}.` : `${added.length} items added.`);
-  };
 }

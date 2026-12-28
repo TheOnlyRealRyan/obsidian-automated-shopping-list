@@ -1,0 +1,176 @@
+// The Shopping list page. The list is empty until planned meals are put on it, a week or a recipe at a time, or items are typed in.
+// What is ticked goes grey and moves to a section of its own at the bottom. docs/shop.js reads and writes the note.
+import { norm } from './vault.js';
+import { lib } from './vault-scripts.js';
+import { AISLES, aisle, byAisle, listText } from './aisles.js';
+import { cleanExtra, mealLine, matchMeals, readExtra, readMeals, shopItems } from './shop.js';
+import { SLIDERS, svg, offChip } from './lean.js';
+import { iso, shortDay } from './dates.js';
+
+const LEAVE = 750; // how long a ticked item takes to go, as in style.css
+const ORDERS = [['aisle', 'By section'], ['recipe', 'By recipe'], ['name', 'A to Z']];
+const PLUS = '<path d="M12 5v14M5 12h14"/>', FRIDGE = '<path d="M6.500 3h11A1.500 1.500 0 0 1 19 4.500v15a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500v-15A1.500 1.500 0 0 1 6.500 3zM5 10h14M8.500 6v1.500M8.500 13v3"/>';
+const SHARE = '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="5.500" r="2.500"/><circle cx="17.500" cy="18.500" r="2.500"/><path d="M8.200 10.800l7.100-4M8.200 13.200l7.100 4"/>', DOWN = '<path d="M7 10l5 5 5-5"/>', CART = '<path d="M3 4h2.500l2.200 10.500h9.800L20 7.500H6.300"/><circle cx="9" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>';
+const DOTS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+
+export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals }) {
+  const change = (o) => store.add({ doc: 'shop', ...o });
+  const order = () => keep.get('shop order', 'aisle');
+  const leaving = new Map(); // ticked a moment ago: item -> when. They stay in place while they fade
+  const shown = { ticked: true, home: false }; // the sections at the bottom that are open
+
+  // ---------- what is on the list ----------
+
+  const linesOf = (name) => (recipe(name)?.ingredients ?? '').split('\n').filter((l) => l.trim() && !/^#/.test(l));
+  const parts = (m) => linesOf(m.name).flatMap((l) => lib.parseItems(l, {})); // the same steps as Dev/Scripts/shopping-planner
+  const needs = (m) => { const r = recipe(m.name); return parts(m).filter((i) => !m.got.has(norm(i.name))).map((i) => ({ ...i, qty: i.qty === null ? null : i.qty * r.scale, recipe: r.name, day: '' })); };
+  let read = {};
+  function all() { // { meals, items }, kept until something changes
+    const v = store.view();
+    if (read.v !== v) { const meals = readMeals(v.shop); read = { v, meals, items: shopItems(lib.aggregate(meals.flatMap(needs)), v.shop, v.kitchen) }; }
+    return read;
+  }
+  const items = () => all().items, itemOf = (key) => items().find((i) => i.key === key);
+
+  function byRecipe(list) { // an item that two recipes need is under both, each with its own amount
+    const { meals } = all(), now = new Map(list.map((i) => [i.key, i])), names = [...new Map(meals.map((m) => [norm(m.name), recipe(m.name)?.name])).values()].filter(Boolean);
+    const groups = names.map((name) => [name, lib.aggregate(meals.filter((m) => norm(m.name) === norm(name)).flatMap(needs)).filter((i) => now.has(i.key)).map((i) => ({ ...now.get(i.key), amounts: i.amounts }))]);
+    const own = list.filter((i) => i.extra).map((i) => ({ ...i, amounts: [readExtra(i.extra).amount].filter(Boolean) }));
+    return [...groups, ['Added by hand', own]].filter(([, l]) => l.length);
+  }
+  const grouped = (list) => (order() === 'aisle' ? byAisle(list) : order() === 'recipe' ? byRecipe(list) : [['', list]]);
+  const text = () => { const left = items().filter((i) => !i.have); return left.length ? listText(grouped(left)) : ''; };
+
+  // ---------- the page ----------
+
+  const icon = (act, label, path, more = '') => `<button type="button" class="icon" data-act="${act}" title="${label}" aria-label="${label}"${more}>${svg(path)}</button>`;
+  const toolsHtml = () => `${icon('shop-add', 'Add to the list', PLUS)}<a class="icon" href="#/have" title="In my fridge" aria-label="In my fridge">${svg(FRIDGE)}</a>${icon('share-list', 'Share', SHARE)}<button type="button" class="icon${tool.shop ? ' on' : ''}" data-act="tool" data-where="shop" data-v="filters" title="Filters" aria-label="Filters" aria-expanded="${!!tool.shop}">${svg(SLIDERS)}${order() === 'aisle' ? '' : '<i></i>'}</button>`;
+  const barHtml = () => (tool.shop ? `<div class="seg" role="group" aria-label="Show the list">${ORDERS.map(([v, t]) => `<button type="button" data-act="shop-order" data-v="${v}" aria-pressed="${order() === v}">${t}</button>`).join('')}</div>` : '');
+
+  function row(i) {
+    const since = leaving.has(i.key) ? performance.now() - leaving.get(i.key) : null; // drawn again halfway, it goes on where it was
+    return `<li${since === null ? '' : ` class="going" style="--since:-${Math.round(since)}ms"`}><label class="${i.have ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${i.have ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span></label><button type="button" class="more" data-act="shop-item" data-item="${esc(i.key)}" aria-label="Change ${esc(i.name)}">${DOTS}</button></li>`;
+  }
+  const folded = (key, title, list, button = '') => (list.length ? `<section class="done"><div class="head"><button type="button" class="fold-up" data-act="shop-fold" data-v="${key}" aria-expanded="${shown[key]}">${svg(DOWN)}<h2>${title}</h2><span>${list.length}</span></button>${button}</div>${shown[key] ? `<ul class="buy">${list.map(row).join('')}</ul>` : ''}</section>` : '');
+
+  const upcoming = (k) => { const today = iso(new Date()); return plannedMeals(k).filter((m) => m.date >= today); };
+  function emptyHtml() {
+    if (person.guest()) return '<p class="muted">The list is empty.</p>';
+    const ks = [0, 1].filter((k) => upcoming(k).some((m) => linesOf(m.name).length));
+    return `<div class="none"><p class="muted">${ks.length ? 'The list is empty. Add what the planned meals need.' : 'The list is empty, and no recipe is planned for this week or the next.'}</p><div class="row">${ks.map((k, n) => `<button type="button" class="btn${n ? '' : ' main'}" data-act="shop-week-on" data-v="${k}">Add ${k ? 'next' : 'this'} week</button>`).join('')}${ks.length ? '<button type="button" class="btn" data-act="shop-add">Choose recipes</button>' : '<a class="btn main" href="#/plan">Plan meals</a><button type="button" class="btn" data-act="shop-add">Add an item</button>'}</div></div>`;
+  }
+  function listHtml() {
+    const list = items(), going = (i) => leaving.has(i.key), open = list.filter((i) => !i.have || going(i)), left = list.filter((i) => !i.have).length;
+    const ticked = list.filter((i) => i.have && !i.kitchen && !going(i)), home = list.filter((i) => i.kitchen && !going(i));
+    const now = ORDERS.find(([v]) => v === order());
+    return `${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}</div>` : emptyHtml()}
+      ${open.length ? `<div class="buys">${grouped(open).map(([title, l]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${esc(title)}</h2>` : ''}<ul class="buy">${l.map(row).join('')}</ul></section>`).join('')}</div>` : ''}
+      ${folded('ticked', 'Ticked', ticked, '<button type="button" class="btn" data-act="shop-clear">Remove ticked</button>')}${folded('home', 'Already in my fridge', home)}
+      <button type="button" class="btn order" disabled>${svg(CART)}<span>Order groceries<small>Woolworths or Checkers Sixty60</small></span><em>In development</em></button>`;
+  }
+
+  pages.shopping = {
+    title: 'Shopping list',
+    html: () => `<div class="pad shopping"><div class="top"><h1>Shopping list</h1><div class="tools" data-part="shop-tools">${toolsHtml()}</div></div><div class="drawer" data-part="shop-bar">${barHtml()}</div><div data-part="shop">${listHtml()}</div></div>`,
+    after: () => { leaving.clear(); refresh(); },
+    parts: { shop: listHtml, 'shop-tools': toolsHtml, 'shop-bar': barHtml, 'shop-meals': () => mealsHtml() },
+  };
+  acts['shop-order'] = (b) => { keep.set('shop order', b.dataset.v); refresh(); };
+  acts['shop-fold'] = (b) => { shown[b.dataset.v] = !shown[b.dataset.v]; refresh(); };
+
+  // ---------- putting meals on the list ----------
+
+  // An item that was ticked for one meal is wanted again for the next: the tick becomes "bought" for the first
+  function put(meals) {
+    if (!meals.length) return;
+    const now = all(), wanted = new Set(meals.flatMap(parts).map((i) => norm(i.name)));
+    const again = now.items.filter((i) => i.have && !i.kitchen && wanted.has(i.key) && i.recipes.length);
+    const got = again.flatMap((i) => now.meals.filter((m) => !m.got.has(i.key) && parts(m).some((p) => norm(p.name) === i.key)).map((m) => [m.id, i.key]));
+    change({ do: 'list', add: meals.map((m) => mealLine({ ...m, got: null })), got, untick: again.map((i) => i.key) });
+  }
+  function drop(meals) { // and the ticks of what no other meal needs
+    const ids = new Set(meals.map((m) => m.id)), rest = new Set(all().meals.filter((m) => !ids.has(m.id)).flatMap(needs).map((i) => norm(i.name)));
+    const untick = items().filter((i) => i.have && !i.kitchen && !i.extra && !rest.has(i.key)).map((i) => i.key);
+    change({ do: 'list', drop: [...ids], untick });
+    return () => change({ do: 'list', add: meals.map(mealLine), tick: untick });
+  }
+
+  let offered = []; // the meals in the window, by number
+  function coming() { // the weeks ahead, and which of their meals are on the list. They are matched together, as one meal can be planned in two weeks
+    const weeks = [0, 1, 2, 3, 4].map((k) => { const meals = upcoming(k); return { k, meals, usable: meals.filter((m) => linesOf(m.name).length) }; }).filter((w) => w.k < 2 || w.usable.length);
+    return { weeks, ...matchMeals(weeks.flatMap((w) => w.usable), all().meals) };
+  }
+  function mealsHtml() {
+    const { weeks, found, rest } = coming();
+    offered = [];
+    const line = (m, on) => { const n = offered.push({ m, on }) - 1; return `<li><label><input type="checkbox" data-act="shop-meal" data-v="${n}"${on ? ' checked' : ''}><b>${esc(recipe(m.name)?.name ?? m.name)}</b><span class="amount">${esc([shortDay({ day: m.date }), m.meal === 'dinner' ? '' : cap(m.meal), m.who].filter(Boolean).join(', '))}</span></label></li>`; };
+    const old = rest.filter((m) => !recipe(m.name) || needs(m).length);
+    return weeks.map(({ k, meals, usable }) => {
+      const on = usable.filter((m) => found.has(m)).length, none = meals.filter((m) => !usable.includes(m)).map((m) => m.name), title = k ? k === 1 ? 'Next week' : `In ${k} weeks` : 'This week';
+      return `<section><div class="head"><h3>${title}</h3>${usable.length ? `<button type="button" class="btn${on < usable.length ? ' main' : ''}" data-act="shop-week-on" data-v="${k}">${on < usable.length ? on ? 'Add the rest' : 'Add week' : 'Remove week'}</button>` : ''}</div>${usable.length ? `<ul class="buy">${usable.map((m) => line(m, found.get(m))).join('')}</ul>` : '<p class="muted">No recipes planned.</p>'}${none.length ? `<p class="muted">No ingredients known for ${esc(none.join(', '))}.</p>` : ''}</section>`;
+    }).join('') + (old.length ? `<section><h3>No longer planned</h3><ul class="buy">${old.map((m) => line(m, m)).join('')}</ul></section>` : '');
+  }
+  acts['shop-add'] = () => sheet(`<div class="shut"><h2>Add to shopping list</h2><button class="btn" data-act="close">Done</button></div><div class="in shop-add"><form data-form="extra" class="find"><input type="text" class="field" name="extra" aria-label="Item to buy" placeholder="Add milk, 2 sponges..." maxlength="300" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form><div data-part="shop-meals">${mealsHtml()}</div></div>`);
+  acts['shop-week-on'] = (b) => {
+    const { weeks, found } = coming(), usable = weeks.find((w) => w.k === Number(b.dataset.v))?.usable ?? [], add = usable.filter((m) => !found.has(m));
+    if (add.length) put(add); else if (usable.length) drop(usable.map((m) => found.get(m)));
+  };
+  acts['shop-meal'] = (b) => { const o = offered[Number(b.dataset.v)]; if (!o) return; if (o.on) drop([o.on]); else put([o.m]); };
+
+  // ---------- ticking and taking off ----------
+
+  acts.tick = (b) => {
+    const { item } = b.dataset, i = itemOf(item);
+    if (!b.checked) { leaving.delete(item); change(i?.kitchen ? { do: 'need', item, on: true } : { do: 'tick', item, on: false }); return; }
+    leaving.set(item, performance.now());
+    change({ do: 'tick', item, on: true });
+    setTimeout(() => { if (leaving.delete(item)) refresh(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LEAVE);
+  };
+
+  // Takes items off. Each meal remembers what was bought for it, so adding another meal later starts from nothing
+  function takeOff(list) {
+    const { meals } = all(), keys = new Set(list.map((i) => i.key)), today = iso(new Date());
+    const got = meals.flatMap((m) => [...new Set(needs(m).map((i) => norm(i.name)))].filter((k) => keys.has(k)).map((k) => [m.id, k]));
+    const extras = list.map((i) => i.extra).filter(Boolean), ticks = list.filter((i) => i.have && !i.kitchen).map((i) => i.key);
+    const over = meals.filter((m) => m.date < today && needs(m).every((i) => keys.has(norm(i.name)))); // eaten, and nothing left to buy for it
+    change({ do: 'list', got, noextras: extras, untick: [...keys], drop: over.map((m) => m.id) });
+    return () => change({ do: 'list', add: over.map(mealLine), notgot: got, extras, tick: ticks });
+  }
+  acts['shop-clear'] = () => {
+    const list = items().filter((i) => i.have && !i.kitchen);
+    if (!list.length) return;
+    leaving.clear();
+    const undo = takeOff(list);
+    toast(`${list.length === 1 ? list[0].name : list.length + ' ticked items'} removed.`, ['Undo', undo], 10000);
+  };
+  acts['shop-item'] = (b) => {
+    const i = itemOf(b.dataset.item);
+    if (!i) return;
+    sheet(`<div class="shut"><h2>${esc(i.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><section><h3>Section in the shop</h3><div class="row" role="group" aria-label="Section">${AISLES.map((a) => `<button type="button" class="chip" data-act="shop-move" data-item="${esc(i.key)}" data-to="${esc(a)}" aria-pressed="${a === i.aisle}">${esc(a)}</button>`).join('')}</div></section>
+      <section><button type="button" class="btn" data-act="shop-off" data-item="${esc(i.key)}">Remove from the list</button></section></div>`);
+  };
+  acts['shop-move'] = (b) => {
+    const { item, to } = b.dataset, i = itemOf(item);
+    $('#sheet').close();
+    if (!i || i.aisle === to) return;
+    const was = i.aisle, move = (a) => change({ do: 'section', item, to: a === aisle(i.name) ? '' : a });
+    move(to);
+    toast(`${i.name} moved to ${to}.`, ['Undo', () => move(was)], 8000);
+  };
+  acts['shop-off'] = (b) => {
+    const i = itemOf(b.dataset.item);
+    $('#sheet').close();
+    if (i) toast(`${i.name} removed.`, ['Undo', takeOff([i])], 8000);
+  };
+  forms.extra = (f) => {
+    const typed = f.extra.value.split(/[,\n]/).map(cleanExtra).filter(Boolean);
+    f.extra.value = '';
+    if (!typed.length) return;
+    for (const item of typed) change({ do: 'extra', item, on: true });
+    const added = typed.map((t) => { const { key } = readExtra(t); return items().find((i) => i.key === key || norm(i.name) === key); }).filter(Boolean);
+    for (const i of added) { leaving.delete(i.key); if (i.have) change({ do: 'tick', item: i.key, on: false }); } // ticked last time, wanted again
+    toast(added.length === 1 ? `${added[0].name} added under ${added[0].aisle}.` : `${added.length} items added.`);
+  };
+
+  return { text };
+}

@@ -34,8 +34,7 @@ import { energy } from './energy.js';
 import { goals } from './goals.js';
 import { tracker } from './tracker.js';
 import { pastlog } from './pastlog.js';
-import { byAisle, listText } from './aisles.js';
-import { shop, shopItems, moreButton } from './shop.js';
+import { shopping } from './shopping.js';
 import { svg, toolButton, filtersButton, offChip } from './lean.js';
 import { reorder } from './reorder.js';
 import { facts } from './facts.js';
@@ -85,8 +84,8 @@ function recipes() {
 const recipe = (name) => { recipes(); return listed.by.get(V.norm(name)); };
 const dish = (name) => recipe(name) ?? (isDish(name) ? { name, bare: true, made: '', madeAt: null } : null); // a dinner without a recipe can be cooked too
 const plan0 = () => V.readPlan(store.view().plan) ?? []; // the Dinner Plan note
-// The days of the week in view: the plan page can show any week, shopping this one or a later one, and the rest is about this one
-const plan = (k = { plan: when.at, meals: when.at, shopping: Math.max(0, when.at) }[route()[0]] ?? 0) => when.days(k);
+// The days of the week in view: the plan page can show any week, and the rest is about this one
+const plan = (k = { plan: when.at, meals: when.at }[route()[0]] ?? 0) => when.days(k);
 // The dot of a recipe: its type's colour, or two halves for a recipe tagged with two
 const paint = (r) => { const [a, b] = r?.types ?? []; return a ? ` style="--c:${b ? `linear-gradient(90deg, var(--${a}) 50%, var(--${b}) 50%)` : `var(--${a})`}"` : ''; };
 const node = (r, cls = '') => `<span class="node ${cls}"${paint(r)}></span>`;
@@ -404,57 +403,15 @@ function saveRecipe(form) {
 
 // ---------- shopping ----------
 
-function shopping() { // the same steps as Dev/Scripts/shopping-planner
-  const entries = [], missing = [], bare = [];
-  for (const d of plan()) {
-    if (!d.name) continue;
-    const r = recipe(d.name);
-    if (!r) { missing.push(`${d.name} (${shortDay(d)})`); continue; }
-    const lines = r.ingredients.split('\n').filter((l) => l.trim() && !/^#/.test(l));
-    if (!lines.length) { bare.push(`${r.name} (${shortDay(d)})`); continue; }
-    for (const l of lines) for (const it of lib.parseItems(l, {})) entries.push({ ...it, qty: it.qty === null ? null : it.qty * r.scale, recipe: r.name, day: shortDay(d) });
-  }
-  return { items: lib.aggregate(entries), missing, bare };
-}
-const shopAll = () => { const s = shopping(), v = store.view(); return { ...s, items: shopItems(s.items, v.shop, v.kitchen) }; }; // with what was added by hand, moved or is at home
-let sureReset = false;
-const fresh = new Set(); // ticked on this visit: these stay in place, crossed out, so the list does not jump under a finger
-const shopOrder = () => keep.get('shop order', 'aisle'), showTicked = () => keep.get('ticked', false);
-const shopFilters = () => [shopOrder() === 'name' && ['A to Z', 'data-act="shop-order" data-v="aisle"'], showTicked() && ['Ticked items too', 'data-act="ticked"']].filter(Boolean); // those that are on, and what takes them off
-const shopTools = () => filtersButton('shop', tool.shop === 'filters', shopFilters().length);
-const shopBar = () => (tool.shop ? `<div class="line"><div class="seg" role="group" aria-label="Order">${[['aisle', 'By section'], ['name', 'A to Z']].map(([v, t]) => `<button type="button" data-act="shop-order" data-v="${v}" aria-pressed="${shopOrder() === v}">${t}</button>`).join('')}</div><button type="button" class="chip" data-act="ticked" aria-pressed="${showTicked()}">Ticked items too</button></div>` : '');
-const sendHtml = () => `<button type="button" class="icon" data-act="send-list" title="${sendWord} list" aria-label="${sendWord} list"${off(!shopAll().items.some((i) => !i.have))}>${COPY}</button>`;
-function shopHtml() {
-  const { items, missing, bare } = shopAll(), ticks = V.readTicks(store.view().shop), home = items.filter((i) => i.kitchen).length;
-  const left = items.filter((i) => !i.have), done = items.length - left.length - home, list = showTicked() ? items : items.filter((i) => !i.have || fresh.has(i.key));
-  const groups = shopOrder() === 'aisle' ? byAisle(list) : [['', list]];
-  const row = (i) => `<li><label class="${i.have ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${i.have ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span><span class="sub">${esc([i.kitchen && 'In the kitchen', ...i.recipes.map((r) => r.recipe + (r.days.length ? ' (' + r.days.join(', ') + ')' : '')), i.extra && 'Added by you'].filter(Boolean).join(', '))}</span></label>${moreButton(i, esc)}</li>`;
-  return `<div class="tally"><p class="count" role="status">${!items.length ? 'Nothing on the list' : (left.length ? left.length + ' to buy' : 'Nothing left to buy') + (done ? ', ' + done + ' ticked' : '') + (home ? ', ' + home + ' in the kitchen' : '')}</p>${tool.shop ? '' : shopFilters().map(([label, data]) => offChip(label, data)).join('')}</div>
-    ${list.length ? `<div class="buys">${groups.map(([title, all]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${title}</h2>` : ''}<ul class="buy">${all.map(row).join('')}</ul></section>`).join('')}</div>`
-    : items.length ? '' : '<p class="muted" style="margin-bottom:16px">Plan some dinners and what they need appears here.</p><a class="btn main" href="#/plan">Plan dinners</a>'}
-    ${ticks.size ? `<div class="row">${sureReset ? '<button class="btn main" data-act="reset">Clear all ticks</button><button class="btn" data-act="reset-no">Keep them</button>' : '<button class="btn" data-act="reset-ask">Reset after shopping</button>'}</div>` : ''}
-    ${missing.length ? `<p class="muted" style="margin-top:18px">No recipe for: ${esc(missing.join(', '))}</p>` : ''}${bare.length ? `<p class="muted" style="margin-top:18px">No ingredients in: ${esc(bare.join(', '))}</p>` : ''}`;
-}
-pages.shopping = {
-  title: 'Shopping',
-  html: () => `<div class="pad"><div class="top"><h1>Shopping</h1><div class="tools" data-part="send">${sendHtml()}</div></div><div class="row" data-part="shop-week">${when.pick()}</div>
-    <div class="filters lean"><form data-form="extra" class="find"><input type="text" class="field" name="extra" aria-label="Something else to buy" placeholder="Add milk, 2 sponges..." maxlength="300" autocomplete="off" enterkeyhint="done"><div class="row"><button class="btn">Add</button><span data-part="shop-tools">${shopTools()}</span></div></form><div class="drawer" data-part="shop-bar">${shopBar()}</div></div>
-    <div data-part="shop">${shopHtml()}</div><p class="muted" style="margin-top:18px">What is <a href="#/have">in my fridge</a> is ticked for you.</p></div>`,
-  after: () => { fresh.clear(); sureReset = false; refresh(); },
-  parts: { shop: shopHtml, 'shop-week': () => when.pick(), 'shop-tools': shopTools, 'shop-bar': shopBar, send: sendHtml },
-};
-
-function shopText() { // what is left to buy, in the order the page has it, for a message
-  const left = shopAll().items.filter((i) => !i.have);
-  return listText(keep.get('shop order', 'aisle') === 'aisle' ? byAisle(left) : [['', left]]);
-}
+// The meals planned in week `k`, 0 being this one: [{ date, meal, who, name }]. `who` is '' for a meal that is shared
+const plannedMeals = (k) => when.days(k).filter((d) => d.date && d.name).map((d) => ({ date: d.date, meal: 'dinner', who: '', name: d.name }));
 
 // ---------- frame: tabs, status, messages ----------
 
 const TABS = [
   ['plan', 'Dinner plan', 'Plan', '<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 7.5v9M12 5h8M12 19h8M12 12h8"/>'],
   ['recipes', 'Recipes', 'Recipes', '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5zM5 17.5h14M9 7.5h6"/>'],
-  ['shopping', 'Shopping', 'Shopping', '<path d="M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8"/>'],
+  ['shopping', 'Shopping list', 'Shopping', '<path d="M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8"/>'],
   ['have', 'In my fridge', 'Fridge', '<path d="M6.5 3h11A1.5 1.5 0 0 1 19 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM5 10h14M8.5 6v1.5M8.5 13v3"/>'],
   ['meals', 'Macros', 'Macros', '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M16 3.500A8 8 0 0 1 20.500 8H16z"/>'],
   ['analytics', 'Analytics', 'Analytics', '<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>'],
@@ -680,12 +637,8 @@ const acts = {
   went: (b) => { location.hash = link(b.dataset.name); },
   planon: (b) => { const row = Number(b.dataset.row), d = planDay(row, b.dataset.name, !!recipe(b.dataset.name), plan(Number(b.dataset.week))[row]); $('#sheet').close(); toast(`${b.dataset.name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, d.name, !!recipe(d.name), d)], 8000); },
   shut: (b) => { const [page, arg] = route(); open = open.filter((n) => n !== b.dataset.name); keep.set('open', open); if (page === 'recipe' && V.norm(arg) === V.norm(b.dataset.name)) location.hash = open.length ? link(open.at(-1)) : '#/recipes'; else frame(page, arg); },
-  'shop-order': (b) => { keep.set('shop order', b.dataset.v); refresh(); },
   cook: (b) => openCook(recipe(b.dataset.name)),
   peek: (b) => { $('.door [name=password]').type = b.checked ? 'text' : 'password'; },
-  ticked: () => { keep.set('ticked', !showTicked()); refresh(); },
-  'reset-ask': () => { sureReset = true; refresh(); }, 'reset-no': () => { sureReset = false; refresh(); },
-  reset: () => { sureReset = false; fresh.clear(); store.add({ doc: 'shop', do: 'untick', extras: shopAll().items.filter((i) => i.have && i.extra).map((i) => i.extra) }); },
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
   'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); pictures.clear(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   settings: () => settings(), close: () => $('#sheet').close(),
@@ -771,6 +724,7 @@ const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooke
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check({ ...app, missed }), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
+const list = shopping({ ...app, tool, plannedMeals });
 const fromLink = importing(app), photo = photos({ ...app, pictures });
 
 const redrawPlan = (row) => { // after several days changed at once. null: another week is in view
@@ -781,7 +735,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, meal, redrawPlan: () => redrawPlan() });
-suggest({ ...app, meal, redrawPlan, nearby, edges, missed, food, price, picture, left: (date) => goal.left(date) }); week({ ...app, ask, redrawPlan, when, plan0, listText: shopText }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool }); shop({ ...app, items: () => shopAll().items, fresh });
+suggest({ ...app, meal, redrawPlan, nearby, edges, missed, food, price, picture, left: (date) => goal.left(date) }); week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text() }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: food.brief }) });
 setupCook({ esc, inline: stepHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || ask('Finished cooking?', `${diary.clock.said(r.name)}Mark ${r.name} as cooked, so the planner knows when you last had it.`, 'Mark as cooked', 'Not now').then((yes) => { if (yes) markCooked(recipe(r.name)); })) });
 person.guard();

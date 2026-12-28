@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readTicks } from '../docs/vault.js';
 import { byAisle } from '../docs/aisles.js';
-import { shopOps, shopItems, readExtras, readExtra, readSections } from '../docs/shop.js';
+import { shopOps, shopItems, readExtras, readExtra, readSections, readMeals, matchMeals } from '../docs/shop.js';
 
 const NOTE = '# Full List\n\n```dataviewjs\nawait dv.view("x");\n```\n\n> [!info]- Shopping state (ticked = already have; managed by the shopping list)\n> - carrot\n';
 const run = (text, ...ops) => ops.reduce((t, op) => shopOps[op.do](t, op), text);
@@ -51,4 +51,25 @@ test('a moved item is remembered, and a reset keeps sections and the extra items
   const after = run(t, { do: 'untick', extras: ['milk'] });
   assert.deepEqual([readExtras(after).map((x) => x.key), [...readTicks(after)], [...readSections(after)]], [['tea'], [], [['onion', 'Pantry']]]);
   assert.equal(readSections(run(after, { do: 'section', item: 'onion', to: '' })).size, 0);
+});
+
+test('meals go on the list and off it, and remember what was bought for them', () => {
+  const list = (o) => ({ do: 'list', ...o }), stew = '2026-12-28 dinner: Stew', oats = '2026-12-29 breakfast Ryan: Oats';
+  const on = run(NOTE, list({ add: [oats, stew] }));
+  assert.ok(on.startsWith(NOTE));
+  assert.deepEqual(readMeals(on).map((m) => [m.date, m.meal, m.who, m.name]), [['2026-12-28', 'dinner', '', 'Stew'], ['2026-12-29', 'breakfast', 'Ryan', 'Oats']]);
+  assert.equal(run(on, list({ add: [stew] })), on); // twice is once
+  const bought = run(on, list({ got: [[stew, 'carrot'], [stew, 'onion']], untick: ['carrot'] }));
+  assert.deepEqual([[...readMeals(bought)[0].got], [...readTicks(bought)]], [['carrot', 'onion'], []]);
+  assert.equal(run(bought, list({ notgot: [[stew, 'carrot'], [stew, 'onion']], tick: ['carrot'] })), on); // Undo
+  assert.equal(run(on, list({ drop: [oats, stew] })).trimEnd(), NOTE.trimEnd());
+  const crlf = run(NOTE.replace(/\n/g, '\r\n'), list({ add: [stew] }));
+  assert.ok(!/[^\r]\n/.test(crlf) && readMeals(crlf).length === 1);
+});
+
+test('a planned meal moved to another day is still on the list, and one planned twice is two', () => {
+  const m = (date, name, who = '') => ({ date, meal: 'dinner', who, name }), listed = readMeals(run(NOTE, { do: 'list', add: ['2026-12-28 dinner: Stew', '2026-12-30 dinner: Soup'] }));
+  const a = m('2026-12-29', 'Stew'), b = m('2027-01-05', 'Stew'), c = m('2026-12-29', 'Soup', 'Ryan');
+  const { found, rest } = matchMeals([a, b, c], listed);
+  assert.deepEqual([found.has(a), found.has(b), found.has(c), rest.map((x) => x.name)], [true, false, false, ['Soup']]);
 });
