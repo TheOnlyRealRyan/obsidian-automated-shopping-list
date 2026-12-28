@@ -15,8 +15,8 @@ function compare(x, y) {
   if (!one || !two) return 0;
   if (one === two) return 1;
   const [few, many, long] = one.length <= two.length ? [x, y, two] : [y, x, one], same = many.filter((w) => few.includes(w)).length, near = overlap(one, two);
-  // every word of the shorter name is in the longer one, also where a space differs. One word alone, such as milk, says too little
-  if (few.length > 1 && few.every((w) => long.includes(w))) return Math.max(.8, near);
+  // every word of the shorter name is in the longer one, also where a space differs. One telling word, such as milk or chocolate drink, says too little
+  if (few.filter((w) => !PLAIN.has(w)).length > 1 && few.every((w) => long.includes(w))) return Math.max(.8, near);
   return Math.max((2 * same) / (x.length + y.length), near);
 }
 export function likeness(a, b) { const x = words(a), y = words(b); return Math.max(compare(x, y), compare(core(x), core(y))); } // 0 to 1

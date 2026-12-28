@@ -16,7 +16,7 @@ test('words in another order, and words that say little', () => {
   const mine = [{ name: 'Cadbury Slab Whole Nut' }, { name: 'Nestlé Kit Kat Chocolate Drink' }];
   for (const n of ['cadbury wholenut chocolate', 'Cadbury Wholenut Chocolate Slab', 'Wholenut Cadbury', 'Cadbury Dairy Milk Whole Nut']) assert.deepEqual(alike(n, mine).map((f) => f.name), ['Cadbury Slab Whole Nut'], n);
   assert.deepEqual(alike('Kit Kat drink', mine).map((f) => f.name), ['Nestlé Kit Kat Chocolate Drink']);
-  for (const n of ['Cadbury Top Deck Slab', 'Chocolate drink', 'Milo']) assert.deepEqual(alike(n, mine), [], n);
+  for (const n of ['Cadbury Slab', 'Cadbury Top Deck Slab', 'Chocolate drink', 'Milo']) assert.deepEqual(alike(n, mine), [], n);
 });
 
 test('another food is not', () => {
