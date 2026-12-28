@@ -1,9 +1,10 @@
 // The way in: the list of names on the sign-in screen, and the screen shown while a device gets its recipes and photos for the first time.
-import { DISH } from './match.js';
+import { chef } from './chef.js';
+import { confetti } from './confetti.js';
 
 const COLOUR = { Ryan: 'accent', Micaela: 'dessert', Abby: 'seafood' };
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
-const LEAST = 1200, PHOTOS = 6000, SLOW = 9000, EACH = 1300; // ms: the shortest it shows, the longest it waits for photos, when it says that Google is slow, and how long each photo stays
+const PHOTOS = 6000, SLOW = 9000, LAST = 800; // ms: the longest it waits for photos, when it says that Google is slow, and how long the end stays
 
 // ---------- the list of names ----------
 
@@ -47,55 +48,64 @@ export function names({ users, esc }) {
 
 // ---------- while the recipes and photos arrive ----------
 
-const SETUP = 'Loading your personal setup'; // Ryan's words: the screen does not speak of photos
-
 export const greeting = (hour) => (hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening');
 
-const DOTS = ['vegetarian', 'chicken', 'accent', 'seafood', 'beef']; // the ones of the sign-in screen, now around a plate
-const dot = (c, i) => { const part = (i + 1) / DOTS.length, a = part * 2 * Math.PI; return `<circle class="spot" data-from="${part}" cx="${(120 + 108 * Math.sin(a)).toFixed(1)}" cy="${(120 - 108 * Math.cos(a)).toFixed(1)}" r="9" fill="var(--${c})"/>`; };
-const PLATE = `<div class="plate"><svg class="round" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="108"/><circle class="arc" cx="120" cy="120" r="108" pathLength="100" transform="rotate(-90 120 120)"/>${DOTS.map(dot).join('')}</svg>
-  <div class="pic">${DISH}<svg class="steam" viewBox="0 0 60 40" aria-hidden="true"><path d="M14 36c-6-8 6-12 0-20s6-10 0-14"/><path d="M30 36c-6-8 6-12 0-20s6-10 0-14"/><path d="M46 36c-6-8 6-12 0-20s6-10 0-14"/></svg></div></div>`;
+// What the chef says at each step. The screen does not speak of photos: to who signs in, it is their recipes and their setup that load.
+// about: { recipes: how many, tonight, next: { name, day }, favourites: how many }
+export function lines(who, { recipes, tonight, next, favourites }) {
+  return [
+    `${recipes} ${recipes === 1 ? 'recipe' : 'recipes'}, fresh off the shelf`,
+    who ? `Setting your place at the table, ${who}` : 'Setting an extra place at the table',
+    tonight ? `${tonight} tonight? Good choice` : next ? `Peeking at the menu: ${next.name} on ${next.day}` : 'The menu is wide open this week',
+    favourites ? `Adding a generous pinch of your ${favourites === 1 ? 'favourite' : favourites + ' favourites'}` : 'Tasting everything, just to be sure',
+    who ? `Order up, ${who}!` : 'Order up!',
+  ];
+}
 
-// who: '' for a guest. read(): reads the notes. dinners(): [{ image, says }] to show, once they are read.
+const DOTS = ['vegetarian', 'chicken', 'accent', 'seafood', 'beef'], STEPS = DOTS.length; // the ones of the sign-in screen, now around a circle. Each step fills the part of the ring that ends in one
+const part = (c, i) => `<circle class="arc" cx="120" cy="120" r="108" pathLength="100" transform="rotate(${-90 + (360 / STEPS) * i} 120 120)" style="--c:var(--${c})"/>`;
+const spot = (c, i) => {
+  const a = ((i + 1) / STEPS) * 2 * Math.PI, rays = Array.from({ length: 8 }, (_, n) => `<path d="M0-15v-7" transform="rotate(${n * 45})"/>`).join('');
+  return `<g class="spot" transform="translate(${(120 + 108 * Math.sin(a)).toFixed(1)} ${(120 - 108 * Math.cos(a)).toFixed(1)})" style="--c:var(--${c})"><circle class="wave" r="11"/><g class="rays">${rays}</g><circle class="bead" r="9"/></g>`;
+};
+
+// who: '' for a guest. read(): reads the notes. about(): what lines() needs, once they are read.
 // photos(tell): fetches the photos and calls tell(names that are here, how many there will be)
-export async function welcome({ box, esc, who, read, dinners, photos, picture, now = () => new Date() }) {
-  const began = performance.now(), pause = (ms) => new Promise((done) => setTimeout(done, ms));
-  box.innerHTML = `<div class="hello">${PLATE}<h1>${greeting(now().getHours())}${who ? ', ' + esc(who) : ''}</h1><p class="telling" role="status">Loading your recipes</p><p class="count"></p></div>`;
-  const $ = (s) => box.querySelector(s), says = $('.telling'), pic = $('.pic');
-  const ring = (part, ms = 500) => {
-    const done = $('.arc'); if (!done) return;
-    done.style.transitionDuration = ms + 'ms'; done.style.strokeDashoffset = 100 - 100 * part;
-    for (const d of box.querySelectorAll('.spot')) if (part >= Number(d.dataset.from) - 0.001) d.classList.add('here');
-  };
-  pic.offsetWidth; ring(0.3, 5000); // how long the notes take is not known, so the first part moves slowly
-  const slow = setTimeout(() => { says.textContent = 'Still loading your recipes. Google Drive is slow right now.'; }, SLOW);
+export async function welcome({ box, esc, who, read, about, photos, now = () => new Date() }) {
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms)), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box.innerHTML = `<div class="hello"><div class="plate"><svg class="round" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="108"/>${DOTS.map(part).join('')}${DOTS.map(spot).join('')}</svg><div class="stage">${chef(COLOUR[who] ?? 'side')}</div><div class="burst" aria-hidden="true"></div></div>
+    <h1>${greeting(now().getHours())}${who ? ', ' + esc(who) : ''}</h1><p class="telling" role="status">Dusting off the recipe book</p><p class="while">Loading your recipes and personal setup</p></div>`;
+  const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], arcs = all('.arc'), spots = all('.spot'), foods = all('.food'), says = $('.telling');
+  const say = (t) => { says.textContent = t; if (!still) says.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); };
+  const fill = (i, share, ms) => { const a = arcs[i]; if (!a) return; a.style.transitionDuration = ms + 'ms'; a.style.strokeDasharray = `${(100 / STEPS) * share} 100`; a.style.opacity = 1; };
+  $('.plate').getBoundingClientRect(); fill(0, 0.75, 5000); // how long a step takes is not known, so the ring creeps towards its end
+  const slow = setTimeout(() => say('Google Drive is slow today. Keeping things warm'), SLOW);
   try { await read(); } finally { clearTimeout(slow); }
 
-  says.textContent = SETUP;
-  const show = dinners(), here = new Set();
-  let total = 0, over = false, all;
-  const complete = new Promise((done) => { all = done; });
+  const said = lines(who, about()), here = new Set();
+  let step = 0, reached = 1, settle = null;
+  const complete = new Promise((done) => { settle = done; });
   const tell = (names, of) => {
-    names.forEach((n) => here.add(n)); total = of;
-    ring(0.3 + 0.7 * (total ? here.size / total : 1));
-    if (here.size >= total) all();
+    names.forEach((n) => here.add(n));
+    if (here.size >= of) return settle();
+    reached = Math.max(reached, 1 + Math.floor((here.size / of) * (STEPS - 1)));
   };
-  const slides = (async () => { // the person's own dinners, each as soon as its photo is here
-    let left = show;
-    while (!over) {
-      const next = left.find((d) => here.has(d.image));
-      if (!next) { await pause(60); continue; }
-      left = left.filter((d) => d !== next);
-      const img = new Image(); img.alt = ''; img.src = await picture(next.image);
-      if (over || !img.src || !await img.decode().then(() => true, () => false)) continue;
-      const old = pic.querySelectorAll('img');
-      pic.append(img); says.textContent = next.says; $('.count').textContent = SETUP;
-      setTimeout(() => old.forEach((o) => o.remove()), 600);
-      await pause(EACH);
+  const climb = (async () => { // one step at a time, so that each is seen, also when several are reached at once
+    while (step < STEPS) {
+      if (step >= reached) { await pause(40); continue; }
+      const i = step++;
+      fill(i, 1, 260); spots[i].classList.add('here'); say(said[i]);
+      foods.forEach((f, n) => f.classList.toggle('now', n === step % foods.length));
+      if (!still) $('.chef').animate([{ transform: 'none' }, { transform: 'scale(1.08, .9)', offset: 0.2 }, { transform: 'translateY(-9%) scale(.96, 1.06)', offset: 0.5 }, { transform: 'scale(1.05, .95)', offset: 0.8 }, { transform: 'none' }], { duration: 460, easing: 'ease-out' });
+      await pause(260);
+      fill(step, 0.7, 4000);
+      await pause(reached === STEPS ? 240 : 500);
     }
   })();
   await Promise.race([Promise.resolve(photos(tell)).catch(() => {}), complete, pause(PHOTOS)]);
-  ring(1);
-  await pause(Math.max(450, LEAST - (performance.now() - began)));
-  over = true; await slides;
+  reached = STEPS;
+  await climb;
+  $('.hello').classList.add('served');
+  if (!still) confetti($('.burst'), DOTS, { bits: 40, reach: 1.3 });
+  await pause(LAST);
 }

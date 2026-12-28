@@ -541,20 +541,20 @@ const hail = (who) => (!who ? 'Sign in to plan the week.' : who === GUEST ? 'Gue
 // `arriving` is remembered for the reload that sets the page up for another person
 const arriving = { get: () => { try { return !!sessionStorage.getItem('arriving'); } catch { return false; } }, set: (on) => { try { if (on) sessionStorage.setItem('arriving', '1'); else sessionStorage.removeItem('arriving'); } catch { /* private window */ } } };
 let greeting = false;
-function toShow() { // the person's own dinners: today, the rest of the week, and favourites
-  const today = iso(new Date()), week = plan(0).filter((d) => d.name && d.date && !gone(d)), says = (d) => (d.date === today ? 'Tonight' : spoken(d.date).split(' ')[0]) + ': ';
-  const all = [...week.map((d) => [recipe(d.name), says(d)]), ...(person.me() ? recipes().filter((r) => r.liked).sort(() => Math.random() - 0.5).map((r) => [r, 'One of your favourites: ']) : [])];
-  return [...new Map(all.filter(([r]) => r?.image).reverse().map(([r, t]) => [r.image, { image: r.image, says: t + r.name }])).values()].reverse().slice(0, 8);
+const ahead = () => plan(0).filter((d) => d.name && d.date && !gone(d)); // the dinners of this week that are still to come
+function about() { // what the welcome says about the person's own things
+  const [d] = ahead(), tonight = d?.date === iso(new Date());
+  return { recipes: recipes().length, tonight: tonight ? d.name : '', next: d && !tonight ? { name: d.name, day: spoken(d.date).split(' ')[0] } : null, favourites: person.me() ? recipes().filter((r) => r.liked).length : 0 };
 }
 async function arrive() {
   if (greeting) return;
   greeting = true;
   document.body.classList.add('out'); $('#side').hidden = true; $('#tabs').innerHTML = $('#nav').innerHTML = '';
   try {
-    await welcome({ box: $('#main'), esc, who: person.me(), dinners: toShow, picture: pictures.thumb, photos: (tell) => warm(toShow().map((d) => d.image), tell),
+    await welcome({ box: $('#main'), esc, who: person.me(), about, photos: (tell) => warm(ahead().map((d) => recipe(d.name)?.image).filter(Boolean), tell),
       read: async () => { if (!store.s.synced) await store.sync().catch((e) => { if (!store.s.synced) throw e; }); } });
     greeting = false; arriving.set(false);
-    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(start); else start();
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(start).ready.catch(() => {}); else start(); // turning the phone at that moment ends the fade, and nothing else
     pull();
   } catch (e) {
     greeting = false;
