@@ -110,3 +110,14 @@ test('many photos come in few requests, and one that Drive did not send is left 
   assert.deepEqual(store.calls, ['small', 'small', 'small', 'small', 'small', 'images', 'images', 'images', 'images']);
   assert.deepEqual(disk.names().sort(), names.filter((n) => n !== '3.jpg').sort());
 });
+
+test('a list asks for the small photos it is missing together, never for sharp ones, and not again for one that does not exist', async () => {
+  const store = drive((n, small) => (n === 'gone.jpg' ? { missing: true } : either(n, small))), p = photoStore({ store, disk: fakeDisk() });
+  const names = [...'abcdefghi'].map((x) => x + '.jpg').concat('gone.jpg');
+  const got = await Promise.all(names.map((n) => p.thumb(n)));
+  assert.equal(got[0], 'data:image/png;base64,small a.jpg');
+  assert.equal(got[9], '');
+  assert.deepEqual(store.calls, ['small', 'small']); // ten photos, eight in a request
+  await Promise.all(names.map((n) => p.thumb(n)));
+  assert.equal(store.calls.length, 2);
+});

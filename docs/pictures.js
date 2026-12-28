@@ -36,7 +36,7 @@ function shelf(place, disk, now) {
 
 export function photoStore({ store, disk = globalThis.caches, now = Date.now }) {
   const sharp = shelf('dinners-photos', disk, now), little = shelf('dinners-previews', disk, now);
-  const held = new Map(), heldSmall = new Map(); // name -> a promise of its address, for this visit
+  const held = new Map(), heldSmall = new Map(), heldThumb = new Map(); // name -> a promise of its address, for this visit
   const coming = new Map(), comingSmall = new Map(); // the same, while the background fetches it
   const failed = new Set(), failedSmall = new Set(); // not asked for again until the next visit
   let queue = [], busy = 0, turn = 0;
@@ -73,6 +73,19 @@ export function photoStore({ store, disk = globalThis.caches, now = Date.now }) 
   const small = (name) => once(heldSmall, name, async () => (await little.read(name)) || (await comingSmall.get(name)?.catch(() => '')) || get(name));
   const card = async (name) => { await sharp.list(); return sharp.has(name) ? get(name) : small(name); }; // for a small picture: whichever is here first
 
+  // For a list with many of them: never the sharp one from Drive, and those that are missing are asked for together
+  const THUMBS = 50; // ms to gather them, which also lets the background go first
+  let gathered = null;
+  const together = (name) => {
+    gathered ??= { names: [], it: new Promise((done) => setTimeout(done, THUMBS)).then(() => {
+      const names = gathered.names.filter((n) => !comingSmall.has(n)); gathered = null;
+      for (let i = 0; i < names.length; i += SMALL) { const part = names.slice(i, i + SMALL); fetched(part, comingSmall, little, true).then((got) => { for (const [n, data] of got) if (!data) failedSmall.add(n); }, () => {}); }
+    }) };
+    gathered.names.push(name);
+    return gathered.it.then(() => comingSmall.get(name));
+  };
+  const thumb = (name) => once(heldThumb, name, async () => (await little.read(name)) || (await sharp.read(name)) || (store.connected && !failedSmall.has(name) ? comingSmall.get(name) ?? together(name) : ''));
+
   async function draw(name, show) { // the small one until the sharp one is here
     await sharp.list();
     const first = sharp.has(name) ? '' : await small(name);
@@ -82,7 +95,7 @@ export function photoStore({ store, disk = globalThis.caches, now = Date.now }) 
     return data || first;
   }
 
-  function put(name, data) { for (const [map, place] of [[held, sharp], [heldSmall, little]]) { map.set(name, Promise.resolve(data)); place.save(name, data); } }
+  function put(name, data) { for (const [map, place] of [[held, sharp], [heldSmall, little], [heldThumb]]) { map.set(name, Promise.resolve(data)); place?.save(name, data); } }
 
   async function next() {
     if (busy >= AT_ONCE || !queue.length) return;
@@ -122,10 +135,10 @@ export function photoStore({ store, disk = globalThis.caches, now = Date.now }) 
 
   function clear() { // signing out leaves nothing behind
     turn++; queue = [];
-    for (const x of [held, heldSmall, coming, comingSmall, failed, failedSmall]) x.clear();
+    for (const x of [held, heldSmall, heldThumb, coming, comingSmall, failed, failedSmall]) x.clear();
     return Promise.all([sharp.clear(), little.clear()]);
   }
 
   sharp.list(); little.list(); // so that has() knows from the start
-  return { get, card, draw, put, warm, clear, has: (name) => sharp.has(name) || little.has(name) }; // here already
+  return { get, card, thumb, draw, put, warm, clear, has: (name) => sharp.has(name) || little.has(name) }; // here already
 }

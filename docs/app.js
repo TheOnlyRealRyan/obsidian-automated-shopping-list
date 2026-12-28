@@ -19,6 +19,7 @@ import { DISH, match } from './match.js';
 import { GUEST, profile } from './profile.js';
 import { OWNER, readPeople } from './people.js';
 import { photoStore } from './pictures.js';
+import { thumbs } from './thumbs.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook, begun } from './cook.js';
 import { importing } from './import.js';
@@ -90,6 +91,8 @@ const plan = (k = { plan: when.at, meals: when.at }[route()[0]] ?? 0) => when.da
 // The dot of a recipe: its type's colour, or two halves for a recipe tagged with two
 const paint = (r) => { const [a, b] = r?.types ?? []; return a ? ` style="--c:${b ? `linear-gradient(90deg, var(--${a}) 50%, var(--${b}) 50%)` : `var(--${a})`}"` : ''; };
 const node = (r, cls = '') => `<span class="node ${cls}"${paint(r)}></span>`;
+// A recipe in a list: a small photo, the name and the time. `more` is a second line, only for what the list was asked about
+const slim = (r, more = []) => { const sub = more.filter(Boolean).join(', '); return `${thumb.html(r)}<span class="what"><b>${esc(r.name)}</b>${sub ? `<small>${esc(cap(sub))}</small>` : ''}</span><span class="end">${esc(time(r))}</span>`; };
 const time = (r) => r.time.replace(/ plus .*/, '');
 const typeNames = (r) => r.types.map(cap).join(', ');
 const made = (r) => (r.madeAt ? 'Made ' + cooked.ago(r.madeAt) : 'Not made yet');
@@ -223,9 +226,9 @@ function choicesHtml() {
   const list = search('plan'), f = find.plan, days = plan(), name = V.cleanName(f.q);
   const when = (r) => days.filter((d) => V.norm(d.name) === V.norm(r.name)).map(shortDay).join(', ');
   const same = (r) => { const s = f.sort === 'shared' && !f.q ? shares()(r) : []; return s.length ? 'shares ' + s.join(', ') : ''; };
-  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${node(r)}<b>${esc(r.name)}</b><span class="sub">${esc(cap([r.time, when(r) ? 'planned for ' + when(r) : made(r).toLowerCase(), same(r), ['protein', 'light'].includes(f.sort) ? food.brief(r) : ''].filter(Boolean).join(', ')))}</span></button></li>`).join('');
+  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${slim(r, [when(r) && 'planned for ' + when(r), same(r), ['protein', 'light'].includes(f.sort) && food.brief(r)])}</button></li>`).join('');
   const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="text" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
-  return `${tallyHtml('plan', list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}<ul class="list">${rows}</ul>${own}`;
+  return `${tallyHtml('plan', list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}<ul class="list slim">${rows}</ul>${own}`;
 }
 
 const over = () => { const d = plan()[sel]; return d && gone(d) ? { d, end: missed.of(d) } : null; }; // the chosen day, if it has passed
@@ -276,14 +279,14 @@ const bookHtml = () => {
   const list = search('book'), group = groupOf(recipes(), find.book.group);
   if (find.book.group && !group) return '<p class="muted">Nothing is in this group any more. <a href="#/recipes">Show all recipes</a></p>';
   if (group && !group.list.length) return '<p class="muted">No favourites yet. Star a recipe in the list or on its page. <a href="#/recipes">Show all recipes</a></p>';
-  const about = (r) => cap([typeNames(r).toLowerCase(), r.time, r.servings && (/^\d+$/.test(r.servings) ? 'serves ' + r.servings : r.servings), made(r).toLowerCase(), ['protein', 'light'].includes(find.book.sort) ? food.brief(r) : ''].filter(Boolean).join(', '));
+  const about = (r) => [['protein', 'light'].includes(find.book.sort) && food.brief(r)];
   return `${tallyHtml('book', !list.length ? (find.book.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.') : list.length === recipes().length ? list.length + ' recipes' : list.length + ' of ' + recipes().length + ' recipes')}
-  <ul class="book">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${node(r)}<b>${esc(r.name)}</b><span class="sub">${esc(about(r))}</span></a>${tag.star(r)}</li>`).join('')}</ul>`;
+  <ul class="book slim">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${slim(r, about(r))}</a>${tag.star(r)}</li>`).join('')}</ul>`;
 };
 pages.recipes = {
   title: 'Recipes',
   html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/analytics/check">Check recipes</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book')}<div data-part="book">${bookHtml()}</div></div>`),
-  parts: { tools: () => toolsHtml('book'), book: bookHtml },
+  after: showImages, parts: { tools: () => toolsHtml('book'), book: bookHtml },
 };
 
 // ---------- one recipe ----------
@@ -334,8 +337,9 @@ function recipeHtml(name) {
     ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
 }
 
-const pictures = photoStore({ store }), picture = pictures.card; // a promise of the address of a photo for a card
+const pictures = photoStore({ store }), picture = pictures.card, thumb = thumbs({ esc, pictures }); // a promise of the address of a photo for a card
 async function showImages() {
+  thumb.paint();
   for (const img of document.querySelectorAll('img[data-image]')) {
     const src = await pictures.draw(img.dataset.image, (to) => { if (img.isConnected) { img.src = to; img.hidden = false; } });
     if (!img.isConnected) continue;
@@ -637,11 +641,11 @@ const acts = {
   cook: (b) => openCook(recipe(b.dataset.name)),
   peek: (b) => { $('.door [name=password]').type = b.checked ? 'text' : 'password'; },
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
-  'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); pictures.clear(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
+  'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); pictures.clear(); thumb.clear(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   settings: () => settings(), close: () => $('#sheet').close(),
   theme: (b) => { keep.set('theme', b.dataset.v); setTheme(); for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); },
   sync: async () => { await store.sync().catch(() => {}); if ($('#sheet').open) settings(); },
-  signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); pictures.clear(); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
+  signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); pictures.clear(); thumb.clear(); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
 };
 function filtered(where) {
   for (const el of document.querySelectorAll(`[data-bar=${where}]`)) {
