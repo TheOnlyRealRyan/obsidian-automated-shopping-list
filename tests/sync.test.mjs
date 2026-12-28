@@ -16,7 +16,7 @@ export function world({ old = false } = {}) {
   const drive = new Map(), props = {}, cache = {}, web = {};
   let n = 0;
   const add = (name, parent, text) => { const id = 'id' + ++n; drive.set(id, { id, name, parents: [parent], text, trashed: false, t: n }); return id; };
-  const meta = (f) => ({ id: f.id, name: f.name, parents: f.parents, trashed: f.trashed, md5Checksum: md5(f.text), size: '9', mimeType: /\.jpg$/.test(f.name) ? 'image/jpeg' : 'text/markdown' });
+  const meta = (f) => ({ id: f.id, name: f.name, parents: f.parents, trashed: f.trashed, md5Checksum: md5(f.text), size: '9', mimeType: f.type ?? (/\.jpg$/.test(f.name) ? 'image/jpeg' : 'text/markdown') });
   const answer = (code, body, type = 'application/json') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)), getBlob: () => ({ getContentType: () => type, getBytes: () => Buffer.from(body) }) });
   const fetch = (url, o = {}) => {
     const u = new URL(url), id = u.pathname.split('/files/')[1];
@@ -24,12 +24,16 @@ export function world({ old = false } = {}) {
     if (u.hostname === 'lh3.example') return answer(200, 'jpeg ' + url, 'image/jpeg');
     if (web[url]) { assert.equal(o.headers.Authorization, undefined); return web[url]; }
     assert.equal(o.headers.Authorization, 'Bearer token');
-    if (u.pathname.startsWith('/upload/') && !id) {
+    if (u.searchParams.get('uploadType') === 'multipart') {
       const [, m, t] = Buffer.from(o.payload).toString('utf8').split(/--part\w+(?:\r\n|--)/), after = (s) => s.slice(s.indexOf('\r\n\r\n') + 4, -2);
-      const j = JSON.parse(after(m)); return answer(200, meta(drive.get(add(j.name, j.parents[0], /base64/.test(t) ? Buffer.from(after(t), 'base64').toString('latin1') : after(t)))));
+      const j = JSON.parse(after(m)), text = /base64/.test(t) ? Buffer.from(after(t), 'base64').toString('latin1') : after(t), f = drive.get(id || add(j.name, j.parents[0], ''));
+      Object.assign(f, { text, type: j.mimeType ?? f.type }); return answer(200, meta(f));
     }
+    if (!id && o.method === 'post') { const j = JSON.parse(o.payload), f = drive.get(add(j.name, j.parents[0], '')); f.type = j.mimeType; return answer(200, meta(f)); }
     if (u.pathname.startsWith('/upload/')) { const f = drive.get(id); f.text = Buffer.from(o.payload).toString('utf8'); f.t = ++n; return answer(200, meta(f)); }
     if (id) { const f = drive.get(id); if (!f) return answer(404, {}); if (o.method === 'patch') { f.trashed = JSON.parse(o.payload).trashed; return answer(200, meta(f)); } return answer(200, u.searchParams.get('alt') === 'media' ? f.text : meta(f)); }
+    const typed = u.searchParams.get('q').match(/^'(\w+)' in parents and name = '((?:\\.|[^'\\])*)' and mimeType = '([^']+)' and trashed = false$/);
+    if (typed) return answer(200, { files: [...drive.values()].filter((f) => !f.trashed && f.parents[0] === typed[1] && f.name === typed[2].replace(/\\(.)/g, '$1') && f.type === typed[3]).map(meta) });
     const q = u.searchParams.get('q'), img = /name = '/.test(q);
     if (img) return answer(200, { files: [...q.matchAll(/name = '((?:\\.|[^'\\])*)'/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).flatMap((name) => {
       const f = [...drive.values()].find((x) => x.name === name && x.parents[0] === 'I');

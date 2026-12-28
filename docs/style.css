@@ -331,6 +331,15 @@ form.add, .from .add { display: grid; grid-template-columns: 1fr auto; gap: 8px;
 .steps li { counter-increment: s; position: relative; padding: 0 0 18px 36px; line-height: 1.55; }
 .steps li::before { content: counter(s); position: absolute; left: 0; color: var(--accent); font-weight: 700; }
 
+/* Exporting a recipe */
+#sheet.exports { width: min(880px, 100vw); }
+.export { display: grid; gap: 16px; } .export .ways { display: grid; gap: 10px; align-content: start; } .export .ways .btn { min-height: 44px; } .export .ways .btn:disabled { opacity: .5; cursor: default; }
+.preview { overflow: auto; overscroll-behavior: contain; height: min(46dvh, 480px); padding: 12px; border-radius: 8px; background: var(--raise); } .preview > p { padding: 24px 0; text-align: center; }
+.preview button { display: grid; gap: 12px; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; } .preview [aria-pressed=true] { width: 200%; cursor: zoom-out; }
+.preview svg { display: block; width: 100%; background: #ffffff; box-shadow: 0 1px 6px #0003; }
+@media (min-width: 700px) { .export { grid-template-columns: minmax(0, 1fr) 250px; gap: 24px; } }
+@media (min-width: 861px) and (min-height: 501px) { .preview { height: calc(75dvh - 118px); } }
+
 /* Forms */
 form { display: grid; gap: 20px; max-width: 720px; }
 label, fieldset { display: grid; gap: 6px; align-content: start; }

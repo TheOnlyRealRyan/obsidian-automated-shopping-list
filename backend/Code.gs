@@ -3,7 +3,7 @@
  * Runs in the vault owner's own Google account and answers only to the site's password.
  * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's own copies of six of them, the meals and goals of Micaela and Abby, and nothing else in Drive.
  * A deleted recipe goes to the trash of Drive.
- * It adds photos of recipes to Media/Images, and reads the web page of a recipe when the site asks for it.
+ * It adds photos of recipes to Media/Images, saves recipes as PDF in a folder "Recipe PDFs" in My Drive, and reads the web page of a recipe when the site asks for it.
  *
  * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
  */
@@ -32,7 +32,7 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
+    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, pdf: pdf_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
     if (q.action === 'login') out = login_(q);
     else if (!role) out = { error: 'key' };
     else if (role === 'guest' && !GUEST_MAY.includes(q.action)) out = { error: 'A guest can look, but not change anything.' };
@@ -271,6 +271,25 @@ function photo_(q) {
       '\r\n--' + edge + '\r\nContent-Type: image/jpeg\r\nContent-Transfer-Encoding: base64\r\n\r\n' + data + '\r\n--' + edge + '--';
     call_(UPLOAD + '?uploadType=multipart&fields=id', { method: 'post', contentType: 'multipart/related; boundary=' + edge, payload: Utilities.newBlob(body).getBytes() });
     return { name };
+  } finally { lock.releaseLock(); }
+}
+
+/** Saves a recipe as a PDF in the folder "Recipe PDFs" of My Drive, which is made when it is first needed. The PDF that this made earlier for the same recipe gets a new version. */
+function pdf_(q) {
+  const name = String(q.name || '').replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120), data = String(q.data || '');
+  if (!name) return { error: 'The PDF needs the name of a recipe.' };
+  if (!/^JVBERi[A-Za-z0-9+/]+=*$/.test(data) || data.length > 8e6) return { error: 'The file is not a PDF or is too large.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const first = (parent, n, type) => JSON.parse(call_(API + query_({ q: "'" + parent + "' in parents and name = '" + n.replace(/'/g, "\\'") + "' and mimeType = '" + type + "' and trashed = false", fields: 'files(id)' })).getContentText()).files[0];
+    const FOLDER = 'application/vnd.google-apps.folder';
+    const folder = first('root', 'Recipe PDFs', FOLDER) || JSON.parse(call_(API + '?fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: 'Recipe PDFs', parents: ['root'], mimeType: FOLDER }) }).getContentText());
+    const old = first(folder.id, name + '.pdf', 'application/pdf'), edge = 'part' + random_();
+    const about = old ? {} : { name: name + '.pdf', parents: [folder.id], mimeType: 'application/pdf' };
+    const body = '--' + edge + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(about) +
+      '\r\n--' + edge + '\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n' + data + '\r\n--' + edge + '--';
+    const r = call_(UPLOAD + (old ? '/' + old.id : '') + '?uploadType=multipart&fields=id', { method: old ? 'patch' : 'post', contentType: 'multipart/related; boundary=' + edge, payload: Utilities.newBlob(body).getBytes() });
+    return { id: JSON.parse(r.getContentText()).id };
   } finally { lock.releaseLock(); }
 }
 

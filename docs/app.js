@@ -26,6 +26,7 @@ import { setupCook, openCook, begun } from './cook.js';
 import { importing } from './import.js';
 import { photos } from './photo.js';
 import { remove } from './remove.js';
+import { exporting } from './export.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
 import { macros } from './macros.js';
@@ -350,7 +351,7 @@ function recipeHtml(name) {
     ['Tags', person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
   const steps = r.directions.split('\n').filter((l) => l.trim()), go = begun(r.name) ? 'Carry on cooking' : 'Start cooking', half = V.norm(side.name) === V.norm(r.name) ? side.v : 'ingredients';
-  return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${photo.button(r)}<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}</div>
+  return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${photo.button(r)}${exporter.button(r)}<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}</div>
     <div class="begin">${steps.length ? `<button class="go-cook" data-act="cook" data-name="${esc(r.name)}" title="${go}" aria-label="${go}">${PLAY}</button>` : ''}<div class="does">${serve.control(r)}<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan this</button></div></div>
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}${diary.notes(r)}
@@ -789,7 +790,7 @@ const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytic
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const list = shopping({ ...app, tool, plannedMeals, thumb });
-const fromLink = importing(app), photo = photos({ ...app, pictures });
+const fromLink = importing(app), photo = photos({ ...app, pictures }), exporter = exporting({ ...app, pictures, copy: (...a) => copy(...a) });
 const removing = remove({ ...app, ask, plannedOn: (r) => plannedOn(r, [0, 1]), cooks: (name) => past.read(store.view().history).filter((x) => V.norm(x.name) === V.norm(name)).length,
   left: (name) => { dirty = false; open = open.filter((n) => V.norm(n) !== V.norm(name)); keep.set('open', open); location.replace(bookAt); } });
 
@@ -801,7 +802,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, meal, redrawPlan: () => redrawPlan() });
-suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
+suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: (r) => (person.macros() ? food.brief(r) : '') }) });
 setupCook({ esc, inline: stepHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || diary.done(r.name)) });
 person.guard();

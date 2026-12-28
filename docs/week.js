@@ -2,7 +2,7 @@
 import { isDate } from './dates.js';
 
 // A phone sends through its own share sheet. Elsewhere the text is copied
-const shares = typeof navigator !== 'undefined' && !!navigator.share && globalThis.matchMedia?.('(pointer: coarse)').matches;
+export const shares = typeof navigator !== 'undefined' && !!navigator.share && globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const sendWord = shares ? 'Send' : 'Copy';
 
 export const whichWeek = (k) => (k === 0 ? 'this week' : k === 1 ? 'next week' : 'the week');
@@ -52,4 +52,5 @@ export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, shee
     const none = listText() ? '' : ' disabled';
     sheet(`<div class="shut"><h2>Share shopping list</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><button type="button" class="btn main" data-act="send-link">${shares ? 'Share link' : 'Copy link'}</button><p class="muted">Always shows the latest list. Opening it asks for the site’s password.</p><button type="button" class="btn" data-act="copy-list"${none}>Copy list as text</button>${shares ? `<button type="button" class="btn" data-act="send-list"${none}>Send list as text</button>` : ''}</div>`);
   };
+  return { copy };
 }

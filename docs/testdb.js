@@ -31,6 +31,7 @@ export async function testPost(q) {
     db[from] = db[from].filter((x) => x !== n); (db[to] ??= []).push(n); write(db);
     return { done: true };
   }
+  if (q.action === 'pdf') return { error: 'The test data cannot save to Drive.' };
   if (q.action === 'page') return { error: 'The test data cannot read web pages.' };
   if (q.action === 'write') {
     const n = find(db, q.id);
