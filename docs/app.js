@@ -761,7 +761,7 @@ const slots = mealplan({ ...app, when, missed, paint, plan0, meal, redrawPlan: (
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check({ ...app, missed }), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
-const list = shopping({ ...app, tool, plannedMeals });
+const list = shopping({ ...app, tool, plannedMeals, thumb });
 const fromLink = importing(app), photo = photos({ ...app, pictures });
 
 const redrawPlan = (row) => { // after several days changed at once. null: another week is in view

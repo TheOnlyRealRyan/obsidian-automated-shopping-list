@@ -61,6 +61,7 @@ function setSection(text, item, to) { // no section: back to the one worked out 
 
 // The list is empty until meals are put on it. Each is a line: 2026-12-28 dinner: Lasagna | bought: onion; garlic
 // A meal that is not shared has a name after it (2026-12-28 lunch Ryan: ...). What was bought or taken off stays with the meal it was for
+export const ANY = 'recipe'; // the meal of a recipe that was added without being planned
 export const mealId = ({ date, meal, who, name }) => `${date} ${meal}${who ? ' ' + who : ''}: ${name}`;
 export function readMeal(line) {
   const [id, got = ''] = line.split(/\s*\|\s*bought:\s*/), m = id.match(/^(\d{4}-\d\d-\d\d) (\S+)(?: ([^:]+))?: (.*\S)\s*$/);
@@ -85,12 +86,13 @@ function setList(text, { drop = [], add = [], got = [], notgot = [], tick = [], 
   return text;
 }
 
-// Which planned meal is on the list. One that was moved to another day since is still the same meal
+// Which planned meal is on the list. One that was moved to another day since is still the same meal,
+// and a recipe added without being planned is the first meal planned with it
 export function matchMeals(planned, listed) {
   const left = new Map(listed.map((m) => [norm(m.id), m])), found = new Map();
   for (const p of planned) { const id = norm(mealId(p)); if (left.has(id)) { found.set(p, left.get(id)); left.delete(id); } }
   for (const p of planned) {
-    const moved = !found.has(p) && [...left.values()].find((m) => norm(m.name) === norm(p.name) && m.meal === p.meal && norm(m.who) === norm(p.who));
+    const moved = !found.has(p) && [...left.values()].find((m) => norm(m.name) === norm(p.name) && (m.meal === ANY || (m.meal === p.meal && norm(m.who) === norm(p.who))));
     if (moved) { found.set(p, moved); left.delete(norm(moved.id)); }
   }
   return { found, rest: [...left.values()] };

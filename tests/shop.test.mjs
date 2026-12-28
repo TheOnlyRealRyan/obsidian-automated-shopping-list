@@ -73,6 +73,8 @@ test('a planned meal moved to another day is still on the list, and one planned 
   const m = (date, name, who = '') => ({ date, meal: 'dinner', who, name }), listed = readMeals(run(NOTE, { do: 'list', add: ['2026-12-28 dinner: Stew', '2026-12-30 dinner: Soup'] }));
   const a = m('2026-12-29', 'Stew'), b = m('2027-01-05', 'Stew'), c = m('2026-12-29', 'Soup', 'Ryan');
   const { found, rest } = matchMeals([a, b, c], listed);
+  const any = readMeals(run(NOTE, { do: 'list', add: ['2026-12-28 recipe: Stew'] }));
+  assert.deepEqual([...matchMeals([a, b], any).found.keys()], [a]);
   assert.deepEqual([found.has(a), found.has(b), found.has(c), rest.map((x) => x.name)], [true, false, false, ['Soup']]);
 });
 

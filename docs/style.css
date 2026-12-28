@@ -729,3 +729,5 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 /* A recipe in a list: a small photo, the name and the time */
 .slim .pick { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 48px; padding: 4px 8px 4px 4px; } .slim .what { min-width: 0; line-height: 1.25; } .slim .what b { display: block; line-height: 1.25; } .slim .what small { display: block; font-size: .8125rem; color: var(--muted); }
 .slim .end { grid-row: auto; } .thumb { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; } .thumb svg { width: 32px; height: auto; }
+.shop-add .field[type=search] { position: sticky; top: calc(69px + env(safe-area-inset-top)); z-index: 1; width: 100%; margin-bottom: 6px; } .shop-add label:has(.thumb) { grid-template-columns: 24px 40px minmax(0, 1fr) auto; min-height: 52px; } .shop-add label:has(.thumb) > * { grid-row: 1; } .shop-add label:has(.thumb) .amount { grid-column: 4; } .shop-add .off { opacity: .55; cursor: default; }
+.empty-list { margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--warn); font-weight: 550; font-size: .9375rem; }
