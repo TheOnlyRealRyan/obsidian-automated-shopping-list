@@ -4,6 +4,7 @@ import { DISH } from './match.js';
 import { readCooks } from './cooks.js';
 import { readPeople, recent } from './people.js';
 import { iso } from './dates.js';
+import { SLIDERS } from './lean.js';
 import { icon, reasons, signed } from './reasons.js';
 import { OPTIONS, fillDays, isWeekday, rank, scorer, shortlist, thrift } from './weights.js';
 
@@ -30,7 +31,7 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
       known: { tonight: !!open && days().some((d) => d.date === now && !d.name), scores: scores.size, swipes: swiped.size + matches.size, kitchen: kitchen.length, favourites: all.some((r) => r.liked) } };
   }
   const shown = (o) => OPTIONS.filter(([k]) => o.known[k] === undefined || o.known[k]);
-  const head = (title) => `<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div>`;
+  const head = (title, tools = '') => `<div class="shut"><h2>${esc(title)}</h2>${tools}<button class="btn" data-act="close" autofocus>Close</button></div>`;
   const dinners = (n) => (n === 1 ? '1 dinner' : n + ' dinners');
 
   // ---------- why: one icon a dinner, with the points of each weight and their total behind it ----------
@@ -103,7 +104,7 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
   function drawOptions() {
     const list = shown(O), n = list.filter(([k]) => off.has(k)).length, b = $('#sheet [data-act=offer-more]');
     b.classList.toggle('on', more); b.setAttribute('aria-expanded', more);
-    $('span', b).textContent = n ? `Options, ${n} off` : 'Options';
+    b.title = n ? `Options, ${n} off` : 'Options'; b.setAttribute('aria-label', b.title); $('i', b).textContent = n || '';
     $('#sheet [data-options]').innerHTML = !more ? '' : `<p class="muted">Everything that is on makes a dinner more likely. Tap one to leave it out.</p><div class="row" role="group" aria-label="What counts">${list.map(([k, label]) => `<button type="button" class="chip" data-act="offer-option" data-k="${k}" aria-pressed="${!off.has(k)}">${icon(k)}${label}</button>`).join('')}</div>
       ${off.has('protein') ? '' : `<label class="aim"><span>Protein a dinner, on average</span><select class="field" data-aim>${GOALS.map((g) => `<option value="${g}"${g === goal() ? ' selected' : ''}>${g} g</option>`).join('')}</select></label>`}`;
   }
@@ -118,7 +119,7 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     const list = pick(fresh);
     picks.forEach((_, i) => drawRow(i)); list.forEach((i, k) => run(i, 500 + k * 120)); drawFoot();
   }
-  acts['offer-more'] = () => { more = !more; drawOptions(); };
+  acts['offer-more'] = () => { more = !more; drawOptions(); if (more) $('#sheet').scrollTop = 0; }; // they open at the top of the list
   acts['offer-option'] = (b) => { const { k } = b.dataset; if (!off.delete(k)) off.add(k); drawOptions(); $(`#sheet [data-k=${k}]`).focus({ preventScroll: true }); again(false); };
   acts['offer-again'] = () => again(true);
   document.addEventListener('change', (e) => { if (e.target.dataset.aim === undefined) return; keep.set('protein goal', Number(e.target.value)); again(false); });
@@ -127,7 +128,8 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     finish(); picks = []; off = new Set(); more = false; pick(true);
     const none = plan().length ? 'Every day has a dinner already.' : 'There is no plan to fill.';
     if (!picks.length) return sheet(`${head('Auto suggest')}<div class="in"><p>${none}</p></div>`);
-    sheet(`${head('Auto suggest')}<div class="in auto"><div class="row tune"><button type="button" class="btn" data-act="offer-more" aria-expanded="false"><span>Options</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></button><button type="button" class="btn" data-act="offer-again">Suggest again</button></div><div class="drawer" data-options></div>
+    const tools = `<div class="tune"><button type="button" class="icon" data-act="offer-more" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true">${SLIDERS}</svg><i></i></button><button type="button" class="icon" data-act="offer-again" title="Suggest again" aria-label="Suggest again">${SWAP}</button></div>`;
+    sheet(`${head('Auto suggest', tools)}<div class="in auto"><div class="drawer" data-options></div>
       <ul class="list">${picks.map((_, i) => `<li data-pick="${i}"></li>`).join('')}</ul><div class="foot"><p class="muted" data-mean role="status"></p><button class="btn main" data-act="offer-take"></button></div></div>`, '', finish);
     drawOptions();
     picks.forEach((_, i) => drawRow(i));
