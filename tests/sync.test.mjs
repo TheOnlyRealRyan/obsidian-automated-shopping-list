@@ -29,7 +29,7 @@ export function world({ old = false } = {}) {
       const j = JSON.parse(after(m)); return answer(200, meta(drive.get(add(j.name, j.parents[0], /base64/.test(t) ? Buffer.from(after(t), 'base64').toString('latin1') : after(t)))));
     }
     if (u.pathname.startsWith('/upload/')) { const f = drive.get(id); f.text = Buffer.from(o.payload).toString('utf8'); f.t = ++n; return answer(200, meta(f)); }
-    if (id) { const f = drive.get(id); if (!f) return answer(404, {}); return answer(200, u.searchParams.get('alt') === 'media' ? f.text : meta(f)); }
+    if (id) { const f = drive.get(id); if (!f) return answer(404, {}); if (o.method === 'patch') { f.trashed = JSON.parse(o.payload).trashed; return answer(200, meta(f)); } return answer(200, u.searchParams.get('alt') === 'media' ? f.text : meta(f)); }
     const q = u.searchParams.get('q'), img = /name = '/.test(q);
     if (img) return answer(200, { files: [...q.matchAll(/name = '((?:\\.|[^'\\])*)'/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).flatMap((name) => {
       const f = [...drive.values()].find((x) => x.name === name && x.parents[0] === 'I');
@@ -199,6 +199,24 @@ test('pictures', async () => {
   assert.equal(many.images["Mom's pie.jpg"].type, 'image/jpeg');
   assert.equal(Object.values(many.images).filter((x) => x.missing).length, 30);
   assert.match(Buffer.from((await s.ask('images', { small: true, names: ['a.png'] })).images['a.png'].data, 'base64').toString(), /=s480-rj-l70$/);
+});
+
+test('deleting a recipe: to the trash with its last change saved, back again, and nothing else can go', async () => {
+  const w = world(), s = await w.browser(), of = (name) => [...w.obsidian.drive.values()].find((f) => f.name === name + '.md');
+  s.add({ doc: recipeDoc('Lasagna'), do: 'edit', fields: { servings: '8' } });
+  const file = await s.trash('Lasagna');
+  assert.deepEqual([of('Lasagna').trashed, /servings: 8/.test(of('Lasagna').text), s.view().recipes.size], [true, true, 0]);
+  assert.match(w.obsidian.text('Dinner Plan'), /Lasagna/);
+  await s.untrash(file); await s.sync();
+  assert.deepEqual([of('Lasagna').trashed, s.view().recipes.size], [false, 1]);
+  w.obsidian.edit('Lasagna', (t) => t + '\nmore');
+  await assert.rejects(s.trash('Lasagna'), /just changed in Obsidian/);
+  assert.equal(of('Lasagna').trashed, false);
+  await s.trash('Lasagna'); w.obsidian.add('Lasagna.md', 'R', 'new');
+  await assert.rejects(s.untrash(file), /new recipe with this name/);
+  assert.match((await w.post('', { action: 'trash', key: s.s.key, id: s.file('plan').id, ver: s.file('plan').ver })).error, /Only recipes/);
+  const guest = await w.post('', { action: 'guest', key: s.s.key });
+  assert.match((await w.post('', { action: 'trash', key: guest.key, id: file.id })).error, /guest/);
 });
 
 test('a photo: saved under a free name, linked in the note, and shown before Drive has scaled it', async () => {

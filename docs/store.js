@@ -162,6 +162,23 @@ export class Store {
     return r;
   }
 
+  // Moves a recipe to the trash of Drive, once what was changed in it is saved. Returns what untrash() needs
+  async trash(name) {
+    if (!this.mayChange()) throw new Error('A guest cannot delete a recipe.');
+    await this.sync({ pull: false });
+    const file = this.file(recipeDoc(name));
+    if (!file) throw new Error('It is not in Google Drive any more.');
+    const r = await this.ask('trash', { id: file.id, ver: file.ver });
+    if (r.conflict) { await this.sync(); throw new Error('It was just changed in Obsidian. Have a look, and delete it again if you still want to.'); }
+    this.change((s) => { delete s.files[file.id]; });
+    return file;
+  }
+  async untrash(file) {
+    const r = await this.ask('trash', { id: file.id, back: true });
+    if (r.gone) throw new Error('It is not in the trash any more.');
+    this.change((s) => { s.files[file.id] = file; });
+  }
+
   sync({ pull = true } = {}) {
     this.want = (this.want || pull) && true;
     this.again = true;

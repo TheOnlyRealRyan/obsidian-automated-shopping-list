@@ -25,6 +25,7 @@ import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './
 import { setupCook, openCook, begun } from './cook.js';
 import { importing } from './import.js';
 import { photos } from './photo.js';
+import { remove } from './remove.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
 import { macros } from './macros.js';
@@ -332,11 +333,14 @@ function ingredientsHtml(r) {
 const PLAY = svg('<path d="M8 5.500v13l10.500-6.500z"/>');
 const obsidian = (r) => 'obsidian://open?vault=' + encodeURIComponent('Obsidian Vault') + '&file=' + encodeURIComponent('Personal/Food/Recipes/' + r.name);
 
+const plannedOn = (r, weeks = [0]) => weeks.flatMap((k) => slots.days(k)).flatMap((d) => d.meals.filter((m) => V.norm(m.name) === V.norm(r.name) && !m.other).map((m) => shortDay(d.d) + (m.meal === 'dinner' ? '' : ' ' + m.meal))).join(', ');
+let side = {}; // on a narrow screen: the half that is in view, { name, v }
+
 function recipeHtml(name) {
   const r = recipe(name);
   if (!r) return `<h1>${esc(name)}</h1><p class="muted" style="margin:10px 0 18px">There is no recipe with this name. It may have been renamed or removed in Obsidian.</p><a class="btn" href="#/recipes">All recipes</a>`;
   let host = ''; try { host = new URL(r.source).hostname.replace(/^www\./, ''); } catch { /* not a link */ }
-  const planned = slots.days(0).flatMap((d) => d.meals.filter((m) => V.norm(m.name) === V.norm(r.name) && !m.other).map((m) => shortDay(d.d) + (m.meal === 'dinner' ? '' : ' ' + m.meal))).join(', ');
+  const planned = plannedOn(r);
   const props = [
     ['Type', r.types.length ? `<span class="row" style="gap:4px 14px">${r.types.map((t) => `<span class="row"><span class="node" style="--c:var(--${t})"></span>${cap(t)}</span>`).join('')}</span>` : ''],
     ['Season', r.season.map(cap).join(', ')], ['Time', esc(r.time)],
@@ -345,13 +349,14 @@ function recipeHtml(name) {
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
     ['Tags', person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
-  const steps = r.directions.split('\n').filter((l) => l.trim());
+  const steps = r.directions.split('\n').filter((l) => l.trim()), go = begun(r.name) ? 'Carry on cooking' : 'Start cooking', half = V.norm(side.name) === V.norm(r.name) ? side.v : 'ingredients';
   return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${photo.button(r)}<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}</div>
-    <div class="begin">${steps.length ? `<button class="btn main go-cook" data-act="cook" data-name="${esc(r.name)}">${PLAY}${begun(r.name) ? 'Carry on cooking' : 'Start cooking'}</button>` : ''}<button class="btn${steps.length ? '' : ' main'}" data-act="planit" data-name="${esc(r.name)}">Plan this</button>${serve.control(r)}</div>
+    <div class="begin">${steps.length ? `<button class="go-cook" data-act="cook" data-name="${esc(r.name)}" title="${go}" aria-label="${go}">${PLAY}</button>` : ''}<div class="does">${serve.control(r)}<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan this</button></div></div>
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}${diary.notes(r)}
-    <div class="cook"><section><div class="head"><h2>Ingredients</h2><span class="muted">${esc(serve.say(r))}</span></div>${ingredientsHtml(r)}</section>
-    <section><div class="head"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${stepHtml(l, r)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
+    <div class="halves seg" role="group" aria-label="Show">${[['ingredients', 'Ingredients'], ['directions', 'Directions']].map(([v, t]) => `<button type="button" data-act="half" data-v="${v}" data-name="${esc(r.name)}" aria-pressed="${half === v}">${t}</button>`).join('')}</div>
+    <div class="cook" data-half="${half}"><section><div class="head"><h2>Ingredients</h2><span class="muted">${esc(serve.say(r))}</span></div>${ingredientsHtml(r)}</section>
+    <section><div class="head only-wide"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${stepHtml(l, r)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
     ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
 }
 
@@ -386,7 +391,7 @@ function formHtml(r, isNew) {
     ${area('ingredients', 'Ingredients', 'One per line, amount first, such as “500 g beef mince”. Start a line with # to name a group, such as “# Sauce”.')}
     ${area('directions', 'Directions', 'One step per line. The numbers are added for you.')}
     ${area('notes', 'Notes', 'Anything worth remembering next time.')}
-    <div class="save">${isNew ? '' : problem}<div class="row"><button class="btn main">${isNew ? 'Add recipe' : 'Save changes'}</button><a class="btn" href="${isNew ? '#/recipes' : link(r.name)}">Cancel</a></div></div></form></div>`;
+    <div class="save">${isNew ? '' : problem}<div class="row"><button class="btn main">${isNew ? 'Add recipe' : 'Save changes'}</button><a class="btn" href="${isNew ? '#/recipes' : link(r.name)}">Cancel</a>${isNew ? '' : removing.button(r)}</div></div></form></div>`;
 }
 const BLANK = { name: '', season: [], types: [], time: '', servings: '', cuisine: '', source: '', ingredients: '', directions: '', notes: '' };
 pages.new = { title: 'Add recipe', html: (name) => formHtml({ ...BLANK, ...idea.fill(name), name: name ?? '', season: [DEFAULTS.season] }, true), after: () => $('[name=name]').focus() };
@@ -687,6 +692,13 @@ const acts = {
   filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
   tool: (b) => { const { where, v } = b.dataset; other = false; tool[where] = tool[where] === v ? '' : v; if (find[where]) return filtered(where); refresh(); if (where === 'fridge' && tool.fridge && $('.stock .drawer').getBoundingClientRect().top < 100) scrollTo(0, 0); },
   went: (b) => { location.hash = link(b.dataset.name); },
+  half: (b) => { // slides, as only an attribute changes. Further down the page, the start of the other half comes into view
+    side = { name: b.dataset.name, v: b.dataset.v };
+    const box = $('.cook[data-half]'), bar = $('.halves'); box.dataset.half = side.v;
+    for (const x of bar.children) x.setAttribute('aria-pressed', x.dataset.v === side.v);
+    const over = bar.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
+    if (over > 0) scrollBy(0, -over);
+  },
   shut: (b) => { const [page, arg] = route(); open = open.filter((n) => n !== b.dataset.name); keep.set('open', open); if (page === 'recipe' && V.norm(arg) === V.norm(b.dataset.name)) location.hash = open.length ? link(open.at(-1)) : '#/recipes'; else frame(page, arg); },
   cook: (b) => openCook(recipe(b.dataset.name)),
   peek: (b) => { $('.door [name=password]').type = b.checked ? 'text' : 'password'; },
@@ -778,6 +790,8 @@ fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const list = shopping({ ...app, tool, plannedMeals, thumb });
 const fromLink = importing(app), photo = photos({ ...app, pictures });
+const removing = remove({ ...app, ask, plannedOn: (r) => plannedOn(r, [0, 1]), cooks: (name) => past.read(store.view().history).filter((x) => V.norm(x.name) === V.norm(name)).length,
+  left: (name) => { dirty = false; open = open.filter((n) => V.norm(n) !== V.norm(name)); keep.set('open', open); location.replace(bookAt); } });
 
 const redrawPlan = (row) => { // after several days changed at once. null: another week is in view
   if (row === null) { sel = null; if (route()[0] === 'plan') pages.plan.after(); return refresh(); }

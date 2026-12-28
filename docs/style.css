@@ -299,8 +299,9 @@ form.add, .from .add { display: grid; grid-template-columns: 1fr auto; gap: 8px;
 .titled { display: flex; align-items: flex-start; gap: 4px; } .titled .star { flex: none; margin: -5px -12px 0 0; }
 .titled h1 { flex: 1; min-width: 0; } .titled .icon { width: 44px; height: 44px; margin: -5px -6px 0 0; }
 .photo .snap { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%; background: rgb(0 0 0 / .55); color: #ffffff; } .lead:has(.photo:not([hidden])) .titled .snap { display: none; }
-.begin { display: flex; flex-wrap: wrap; gap: 10px; max-width: 480px; margin-top: 16px; } .begin .btn { min-height: 44px; } .begin .sizes { flex: 1 0 100%; }
-.begin .go-cook { flex: 1 1 200px; min-height: 56px; gap: 10px; border-radius: 10px; font-size: 1.125rem; font-weight: 650; } .begin .go-cook + .btn { min-height: 56px; border-radius: 10px; } .go-cook svg { width: 22px; height: 22px; fill: currentColor; }
+.begin { display: flex; align-items: center; gap: 14px; margin-top: 16px; } .does { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; } .does .btn { min-height: 44px; }
+.go-cook { flex: none; display: grid; place-items: center; width: 68px; height: 68px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); } .go-cook svg { width: 34px; height: 34px; fill: currentColor; } @media (hover: hover) { .go-cook:hover { filter: brightness(1.08); } }
+.halves { display: none; } .save .bin { margin-left: auto; }
 .photo { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--rail); overflow: hidden; }
 .photo[hidden] { display: none; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -315,6 +316,11 @@ form.add, .from .add { display: grid; grid-template-columns: 1fr auto; gap: 8px;
 .cook .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 40px; }
 .cook .list li { padding: 8px 0; line-height: 1.4; }
 .cook h3 { margin: 18px 0 4px; }
+@container recipe (max-width: 699.9px) { /* no room beside each other: one half at a time, which slides in */
+  .halves { position: sticky; top: var(--bar); z-index: 2; display: flex; margin-top: 24px; box-shadow: 0 0 0 6px var(--page); } .halves button { flex: 1; min-height: 46px; } .halves + .cook { margin-top: 14px; }
+  .cook[data-half] { grid-template-columns: 100% 100%; gap: 0; overflow: clip; } .cook[data-half] > section { min-width: 0; } .cook .only-wide, .cook > section > .head > h2 { display: none; }
+  .cook[data-half=directions] > section { transform: translateX(-100%); } .cook[data-half=ingredients] > section:last-child, .cook[data-half=directions] > section:first-child { height: 0; visibility: hidden; }
+}
 @container recipe (min-width: 700px) {
   .cook { grid-template-columns: minmax(290px, 4fr) 7fr; }
   .lead:not(:has(.photo:not([hidden]))) .props { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 44rem; }
@@ -576,6 +582,7 @@ body:has(.save) #toasts { bottom: 84px; }
   @media (min-height: 640px) and (min-width: 1100px) { .panel { overflow: hidden; padding-bottom: 0; } .panel .inner { display: flex; flex-direction: column; height: 100%; } .panel .slot { flex: none; } .panel .pickers { flex: 1; min-height: 0; overflow: auto; margin: 0 -28px; padding: 2px 28px 40px; } }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .cook[data-half] > section { transition: transform .28s ease-out, visibility .28s; }
   .day .node { transition: background-color .25s; }
 }
 @media (max-width: 560px) {

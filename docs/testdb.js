@@ -25,6 +25,12 @@ export async function testPost(q) {
   if (q.action === 'image') return picture(q.name);
   if (q.action === 'images') return { images: Object.fromEntries(q.names.map((n) => [n, picture(n)])) };
   if (q.action === 'photo') { const name = `${V.cleanName(q.name)} ${++db.n}.jpg`; (db.images ??= {})[name] = 'data:image/jpeg;base64,' + q.data; write(db); return { name }; }
+  if (q.action === 'trash') {
+    const from = q.back ? 'trash' : 'notes', to = q.back ? 'notes' : 'trash', n = (db[from] ?? []).find((x) => x.id === q.id);
+    if (!n) return { gone: true };
+    db[from] = db[from].filter((x) => x !== n); (db[to] ??= []).push(n); write(db);
+    return { done: true };
+  }
   if (q.action === 'page') return { error: 'The test data cannot read web pages.' };
   if (q.action === 'write') {
     const n = find(db, q.id);

@@ -2,6 +2,7 @@
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password.
  * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's own copies of six of them, the meals and goals of Micaela and Abby, and nothing else in Drive.
+ * A deleted recipe goes to the trash of Drive.
  * It adds photos of recipes to Media/Images, and reads the web page of a recipe when the site asks for it.
  *
  * Install: see README.md. Fill in CONFIG in the installed copy only; the repository is public.
@@ -31,7 +32,7 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
+    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
     if (q.action === 'login') out = login_(q);
     else if (!role) out = { error: 'key' };
     else if (role === 'guest' && !GUEST_MAY.includes(q.action)) out = { error: 'A guest can look, but not change anything.' };
@@ -155,6 +156,22 @@ function write_(q) {
     if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
     const saved = call_(UPLOAD + '/' + f.id + '?uploadType=media&fields=md5Checksum', { method: 'patch', contentType: 'text/markdown', payload: Utilities.newBlob(q.text, 'text/markdown').getBytes() });
     return { ver: JSON.parse(saved.getContentText()).md5Checksum };
+  } finally { lock.releaseLock(); }
+}
+
+/** Moves a recipe to the trash of Drive, or back out of it with q.back. Only recipes, and only the version the browser has seen. */
+function trash_(q) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const r = UrlFetchApp.fetch(API + '/' + encodeURIComponent(q.id) + '?fields=id,name,parents,trashed,md5Checksum', { muteHttpExceptions: true, headers: request_('').headers });
+    if (r.getResponseCode() === 404) return { gone: true };
+    const f = JSON.parse(check_(r).getContentText()), back = q.back === true;
+    if (kind_({ name: f.name, parents: f.parents }) !== 'recipe') return { error: 'Only recipes can be deleted.' };
+    if (!!f.trashed === !back) return { done: true };
+    if (!back && f.md5Checksum !== q.ver) return { conflict: true };
+    if (back && list_().some(x => x.kind === 'recipe' && x.name.toLowerCase() === f.name.replace(/\.md$/i, '').toLowerCase())) return { error: 'There is a new recipe with this name.' };
+    call_(API + '/' + f.id + '?fields=id', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ trashed: !back }) });
+    return { done: true };
   } finally { lock.releaseLock(); }
 }
 
