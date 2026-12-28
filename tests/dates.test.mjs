@@ -178,3 +178,17 @@ test('a dinner without a recipe counts as cooked, an evening without cooking doe
   assert.equal(tally(readCooks(setCook(text, { ...cook, who: 'Ryan', rating: 4 })), [], '2026').cooked[0].name, 'Braai at home');
   assert.equal(readCooks(history.remove(text, cook)).length, 0);
 });
+
+test('a dinner that is on the plan now leaves the note of the other weeks, once the plan is saved', () => {
+  const start = D.roll({ plan: monday(), weeks: { start: '2020-01-06', days: new Map() } }).start, day = (n) => D.plus(start, n);
+  let text = D.applyWeeks({ do: 'start', from: '', date: start }, D.WEEKS).text;
+  for (const [n, to, said] of [[-1, 'Stew', ''], [0, 'Caesar Salad', ''], [2, 'Soup', 'yes'], [6, 'Greek Chicken', ''], [7, 'Pho', '']]) text = D.setDate(text, { day: day(n), to, link: true, said }).text;
+  const store = { connected: true, waiting: 1, s: { synced: 1 }, knows: () => true, view: () => ({ weeks: text, history: '' }), add(...ops) { for (const op of ops) text = D.applyWeeks(op, text).text; } };
+  const page = D.dated({ $: () => ({ open: false }), store, plan0: () => monday(), acts: {}, forms: {}, redrawPlan() {}, toast() {} }), left = () => [...D.readWeeks(text).days.keys()];
+  page.begin();
+  assert.equal(left().length, 5); // the plan may still be on its way to Drive
+  store.waiting = 0; page.begin();
+  assert.deepEqual(left(), [day(-1), day(2), day(7)]);
+  const once = text; page.begin();
+  assert.equal(text, once);
+});

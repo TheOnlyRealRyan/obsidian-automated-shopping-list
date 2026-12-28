@@ -130,6 +130,12 @@ export function roll({ plan, weeks, cooked = [], today = iso(new Date()) }) {
   return { start, rows, was: was.map(({ day, name }) => ({ day, name })), old };
 }
 
+// The rows that the note still has for the days that are on the Dinner Plan now. The plan is what counts for those days, so they
+// only mislead whoever reads the note. One that was answered with yes or no is a record and stays
+export function leftovers({ plan, weeks, today = iso(new Date()) }) {
+  return daysOf(0, { plan, weeks, today }).flatMap((d) => { const note = d.date && weeks.days.get(d.date); return note && !note.said ? [{ date: d.date, name: note.name }] : []; });
+}
+
 // ---------- on the page ----------
 
 export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, toast }) {
@@ -158,7 +164,11 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
   function begin() {
     if (!store.connected || !store.s.synced || !store.knows('weeks') || !known() || $('#sheet').open) return;
     const from = weeks().start, next = roll({ plan: plan0(), weeks: weeks(), cooked: cooked() });
-    if (!next) { if (from !== days(0)[0].date) store.add({ doc: 'weeks', do: 'start', from, date: days(0)[0].date }); return; }
+    if (!next) {
+      if (from !== days(0)[0].date) store.add({ doc: 'weeks', do: 'start', from, date: days(0)[0].date });
+      else if (!store.waiting) store.add(...leftovers({ plan: plan0(), weeks: weeks() }).map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, from: d.name, to: '' }))); // only once the plan with these dinners is saved
+      return;
+    }
     store.add(...next.old.map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, to: d.name, link: !!recipe(d.name), said: d.said })), { doc: 'weeks', do: 'start', from, date: next.start },
       { doc: 'plan', do: 'week', was: next.was, rows: next.rows.map(({ day, name }) => ({ day, name, link: !!recipe(name) })) });
     at = 0; redrawPlan(null);

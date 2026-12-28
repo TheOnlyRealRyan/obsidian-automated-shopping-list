@@ -8,7 +8,7 @@ The notes in Drive are the only store, so there is no database. A change in Obsi
 | Site | Note in the vault |
 | --- | --- |
 | Dinner plan | the table in `Personal/Food/Lists/Dinner Plan.md` |
-| Dinners in later and past weeks | the table in `Personal/Food/Lists/Dinner Weeks.md`, by date. Its `start` property is the date of the first day in Dinner Plan, which itself names only days. Dinner Plan holds one week, Monday to Sunday. When it is over, the site puts the new week in Dinner Plan and keeps the old one here. `Cooked` is yes, no, or empty while nobody has said |
+| Dinners in later and past weeks | the table in `Personal/Food/Lists/Dinner Weeks.md`, by date. Its `start` property is the date of the first day in Dinner Plan, which itself names only days. Dinner Plan holds one week, Monday to Sunday. When it is over, the site puts the new week in Dinner Plan, takes its rows out of this note, and keeps the old week here. `Cooked` is yes, no, or empty while nobody has said |
 | Recipes | `Personal/Food/Recipes/*.md`. New ones follow `Media/Templates/Template-Recipe.md` |
 | Portions, last made | `scale` and `last made` in the recipe's properties |
 | Favourites and your own tags | `tags` in the recipe's properties. Ryan's favourites have the tag `favourite`, the others' are in `Dinner People` |
