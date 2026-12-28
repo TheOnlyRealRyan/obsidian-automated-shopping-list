@@ -103,7 +103,7 @@ const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
 
 // ---------- on the page ----------
 
-export function mealplan({ $, esc, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
+export function mealplan({ $, esc, keep, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
   const me = () => person.me(), pair = () => !PLANNERS[me()], partner = () => MATCHERS.find((p) => p !== me());
   let read = {}, their = {};
   const slots = () => { const text = store.view().mealplan; if (read.text !== text) read = { text, list: readSlots(text) }; return read.list; };
@@ -119,6 +119,11 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   const joinOf = (date) => slots().find((s) => s.date === date && norm(s.name) === norm(SAME) && s.who.includes(me()));
   const ownDinner = (date) => slots().find((s) => s.date === date && s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME));
   const joined = (date) => (date && joinOf(date) ? theirs(date) || SAME : ''); // for Abby: a day that needs no dinner of their own
+
+  // The filter: only the dinners, in the week and beside it, until it is taken off on this device. Everything stays on the plan
+  let only = keep.get('dinners', false) === true;
+  const seen = (m) => !only || m.meal === 'dinner', none = () => (only ? 'No dinner planned' : 'Nothing planned');
+  const show = (v) => { only = v; keep.set('dinners', v); refresh(); };
 
   const nameOf = (d) => missed.of(d)?.name || d.name;
   const dinnersOf = (days) => days.map((d, row) => ({ d, row, name: nameOf(d) }));
@@ -152,17 +157,18 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   function html() {
     const today = iso(new Date()), guest = person.guest(), far = when.at < -BACK, still = guest || far;
     return days().map((x) => {
-      const over = gone(x.d), pick = `data-act="day" data-row="${x.row}"`, can = !still && x.meals.some(own), edit = can && editing === keyOf(x);
+      const over = gone(x.d), pick = `data-act="day" data-row="${x.row}"`, can = !still && x.meals.some((m) => own(m) && seen(m)), edit = can && editing === keyOf(x);
       const rows = x.meals.map((m, i) => {
+        if (!seen(m)) return '';
         const r = m.name && recipe(m.name), end = m.d ? missed.of(m.d) : null, said = end?.is === 'cooked' ? 'Cooked' : end?.is === 'skipped' ? 'Skipped' : '';
         const opens = r && !(edit && own(m)), act = opens || still || m.other ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : m.slot ? `data-act="slot" data-i="${slots().indexOf(m.slot)}"` : `data-act="day" data-row="${m.row}"`;
         const tag = [m.with, said === 'Cooked' ? '' : said].filter(Boolean).join(', ');
         const bin = edit && own(m) ? `<button type="button" class="icon bin" data-act="slot-del" data-day="${esc(keyOf(x))}" data-i="${i}" title="Remove" aria-label="Remove ${esc(m.name || cap(m.meal))}">${BIN}</button>` : '';
         return `<li><button ${act}><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${said === 'Cooked' || tag ? `<span class="under">${said === 'Cooked' ? `<small class="cooked">${CHECK}Cooked</small>` : ''}${tag ? `<small>${esc(tag)}</small>` : ''}</span>` : ''}</span><small class="kind">${cap(m.meal)}</small></button>${bin}</li>`;
       }).join('');
-      const none = still ? '<p>Nothing planned</p>' : wide.matches ? `<button ${pick}><span class="what empty">Nothing planned</span></button>` : `<button data-act="slot-add" data-date="${x.date ?? ''}"${x.date ? '' : ` data-row="${x.row}"`}><span class="what empty">Nothing planned</span></button>`;
+      const nil = still ? `<p>${none()}</p>` : wide.matches ? `<button ${pick}><span class="what empty">${none()}</span></button>` : `<button data-act="slot-add" data-date="${x.date ?? ''}"${x.date ? '' : ` data-row="${x.row}"`}><span class="what empty">${none()}</span></button>`;
       const d = shortDay(x.d).split(' '), name = x.date ? spoken(x.date) : x.day, label = d[1] ? `<i>${esc(d[0])}</i><b>${esc(d[1])}</b>` : esc(d[0]);
-      return `<li class="mday${x.date === today ? ' today' : over ? ' over' : ''}"${x.date === today ? ' aria-current="date"' : ''}>${still ? `<span class="when">${label}</span>` : `<button type="button" class="when" ${pick} aria-pressed="${isSel(x.row)}" title="Show this day" aria-label="Meals on ${esc(name)}">${label}</button>`}${rows ? `<ul>${rows}</ul>` : `<div class="nil">${none}</div>`}${can ? `<button type="button" class="icon edit" data-act="day-edit" data-day="${esc(keyOf(x))}" aria-pressed="${edit}" title="${edit ? 'Done' : 'Edit day'}" aria-label="${edit ? 'Done editing' : 'Edit'} ${esc(name)}">${edit ? CHECK : PENCIL}</button>` : ''}${x.date ? `<button type="button" class="icon plus" data-act="slot-add" data-date="${x.date}" title="Add a meal" aria-label="Add a meal on ${esc(spoken(x.date))}"${far ? ' disabled' : ''}>${PLUS}</button>` : ''}</li>`;
+      return `<li class="mday${x.date === today ? ' today' : over ? ' over' : ''}"${x.date === today ? ' aria-current="date"' : ''}>${still ? `<span class="when">${label}</span>` : `<button type="button" class="when" ${pick} aria-pressed="${isSel(x.row)}" title="Show this day" aria-label="Meals on ${esc(name)}">${label}</button>`}${rows ? `<ul>${rows}</ul>` : `<div class="nil">${nil}</div>`}${can ? `<button type="button" class="icon edit" data-act="day-edit" data-day="${esc(keyOf(x))}" aria-pressed="${edit}" title="${edit ? 'Done' : 'Edit day'}" aria-label="${edit ? 'Done editing' : 'Edit'} ${esc(name)}">${edit ? CHECK : PENCIL}</button>` : ''}${x.date ? `<button type="button" class="icon plus" data-act="slot-add" data-date="${x.date}" title="Add a meal" aria-label="Add a meal on ${esc(spoken(x.date))}"${far ? ' disabled' : ''}>${PLUS}</button>` : ''}</li>`;
     }).join('');
   }
 
@@ -282,9 +288,11 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
       return row >= 0 ? missed.record(row, name) : undefined;
     }
     const list = steps({ date, meal: kind, together, name }, was), what = joining() ? theirs(date) || name || 'Dinner with Ryan and Micaela' : name;
+    if (kind !== 'dinner' && only) show(false); // or it would look as if nothing was added
     run(list, old && norm(old) !== norm(name) ? `${old} replaced by ${what}.` : '');
   }
 
+  acts['dinners-only'] = () => show(!only);
   acts['day-edit'] = (b) => { editing = editing === b.dataset.day ? null : b.dataset.day; refresh(); $(`.mday .edit[data-day="${b.dataset.day}"]`)?.focus({ preventScroll: true }); };
   acts['slot-del'] = (b) => takeOff(b);
   acts['slot-add'] = (b) => (b.dataset.date ? open({ date: b.dataset.date, any: when.at < 0 }) : acts.day(b));
@@ -302,7 +310,7 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   document.addEventListener('change', (e) => { if (form && e.target.dataset.slotDay !== undefined) { form.date = e.target.value; draw(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.slotQ !== undefined && !e.isComposing) { e.preventDefault(); $('#sheet [data-slot-list] [data-act=slot-pick]')?.click(); } });
 
-  const text = () => planText(days().map((x) => ({ day: shortDay(x.d), meals: x.meals })));
+  const text = () => planText(days().map((x) => ({ day: shortDay(x.d), meals: x.meals.filter(seen) })));
   const ownDates = () => slots().filter((s) => s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME)).map((s) => s.date);
 
   const dayOf = (row) => { const x = days().find((x) => x.row === row || x.meals.some((m) => m.d && m.row === row)); return x && { ...x, key: keyOf(x) }; };
@@ -313,5 +321,5 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   const mealDates = () => slots().filter((s) => eats(s) || (norm(s.name) === norm(SAME) && s.who.includes(me()))).map((s) => s.date);
   const joinedDinner = (date) => { const name = joinOf(date) ? theirs(date) : ''; return name ? { name, made: shared().cooked.some((c) => c.day === date && norm(c.name) === norm(name)) } : null; };
 
-  return { offer, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
+  return { offer, seen, none, only: () => only, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && seen(m) && (m.name || m.same)).length };
 }

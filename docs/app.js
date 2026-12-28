@@ -210,7 +210,8 @@ const STARS = svg('<path d="M10 4.500l1.700 4.800 4.800 1.700-4.800 1.700L10 17.
 const off = (no) => (no ? ' disabled' : '');
 const funHtml = () => `<button type="button" class="fun auto-fill" data-act="offer"${off(when.at < 0 || !plan().some((d) => !d.name && !gone(d)))}>${STARS}<b>Auto suggest</b></button><a class="fun match" href="#/match">${CARDS}<b>Swipe to match</b></a><button type="button" class="fun spin" data-act="roulette"${off(when.at < 0)}>${WHEEL}<b>Dinner roulette</b></button>`;
 const SORT = svg('<path d="M7.500 4v16M7.500 20l-3.500-3.500M7.500 20l3.500-3.500M16.500 20V4M16.500 4L13 7.500M16.500 4L20 7.500"/>');
-const copyHtml = () => `<button type="button" class="icon" data-act="reorder" title="Reorder dinners" aria-label="Reorder dinners"${off(when.at < 0 || !sorter.can())}>${SORT}</button><button type="button" class="icon" data-act="send-plan" title="${sendWord} plan" aria-label="${sendWord} plan"${off(!slots.count())}>${COPY}</button>`;
+const FUNNEL = svg('<path d="M4 5h16l-6.250 7.500v5.500l-3.500 2v-7.500z"/>');
+const copyHtml = () => `<button type="button" class="icon" data-act="dinners-only" aria-pressed="${slots.only()}" title="${slots.only() ? 'Show all meals' : 'Show only dinners'}" aria-label="Show only dinners">${FUNNEL}</button><button type="button" class="icon" data-act="reorder" title="Reorder dinners" aria-label="Reorder dinners"${off(when.at < 0 || !sorter.can())}>${SORT}</button><button type="button" class="icon" data-act="send-plan" title="${sendWord} plan" aria-label="${sendWord} plan"${off(!slots.count())}>${COPY}</button>`;
 const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(when.at < 0 || !slots.left())}>Clear ${whichWeek(when.at)}</button>`;
 
 // The chosen day: a card for each of its meals, next to each other and always as tall, so that nothing under them moves. A phone
@@ -223,13 +224,14 @@ const withWho = (what, who) => [what, what && who ? who.replace(/^(With|Just)/, 
 function nowHtml() {
   const day = slots.dayOf(sel), add = day?.date && !person.guest() ? `<button type="button" class="more" data-act="slot-add" data-date="${day.date}" title="Add a meal">${MORE}<span>Add a meal</span></button>` : '';
   const items = day ? day.meals.map((m, i) => {
+    if (!slots.seen(m)) return '';
     const off = slots.own(m) ? `<button type="button" class="icon" data-act="slot-del" data-ask="yes" data-day="${esc(day.key)}" data-i="${i}" title="Remove" aria-label="Remove ${esc(m.name || m.meal)}">${BIN}</button>` : '';
     if (m.d) return gone(m.d) || !m.d.name ? missed.past(m.d, off) : planned(m, off);
     const r = m.name && recipe(m.name), change = m.slot && slots.own(m) ? `<button type="button" class="icon" data-act="slot" data-i="${slots.indexOf(m)}" title="Change" aria-label="Change ${esc(m.name || m.meal)}">${PENCIL}</button>` : '';
     return chosen({ name: m.name || 'Nothing planned yet', r, kind: m.meal, meta: withWho(r && time(r), m.with), side: r && slots.own(m) ? serve.stepper(r) : '', off: change + off });
-  }) : [];
+  }).filter(Boolean) : [];
   return items.length ? `<div class="now"><ul>${items.join('')}</ul>${add}</div>`
-    : `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a recipe below.'}</p>${add}</div>`;
+    : `<div class="now blank"><p><b>${over() ? 'Nothing recorded' : slots.none()}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a recipe below.'}</p>${add}</div>`;
 }
 function planned({ d, with: who }, off) {
   const r = recipe(d.name);
@@ -770,7 +772,7 @@ const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
-const slots = mealplan({ ...app, ask, when, missed, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
+const slots = mealplan({ ...app, keep, ask, when, missed, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
