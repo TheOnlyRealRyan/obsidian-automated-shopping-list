@@ -25,7 +25,7 @@ export function times(text) {
   return out;
 }
 
-let kit = null; // what app.js lends: { esc, inline, ingredients, recipe, keep, toast, closed, finish }
+let kit = null; // what app.js lends: { esc, inline, size, ingredients, recipe, keep, toast, closed, finish }
 let view = null, pill = null, now = null, timers = [], tick = 0, sound = null, lock = null;
 const reached = new Map(); // recipe -> the step it was left at
 
@@ -65,7 +65,7 @@ export function openCook(r) {
   view.setAttribute('aria-label', 'Cooking ' + r.name);
   view.innerHTML = `<header><button class="btn" data-cook="close">Close</button><b>${kit.esc(r.name)}</b><button class="btn" data-cook="list" aria-expanded="false" aria-controls="cook-list">Ingredients</button></header>
     <div class="cook-clock"></div><div class="cook-timers"></div>
-    <div class="cook-main"><section class="cook-step" tabindex="-1" aria-live="polite"></section><section id="cook-list" class="cook-list" aria-label="Ingredients"><h2>Ingredients${r.scale === 1 ? '' : ', ' + r.scale + 'x'}</h2>${kit.ingredients(r)}</section></div>
+    <div class="cook-main"><section class="cook-step" tabindex="-1" aria-live="polite"></section><section id="cook-list" class="cook-list" aria-label="Ingredients"><h2>Ingredients ${kit.esc(kit.size(r))}</h2>${kit.ingredients(r)}</section></div>
     <footer><button class="btn" data-cook="back">Back</button><button class="btn main" data-cook="next"></button></footer>`;
   document.documentElement.style.overflow = 'hidden';
   view.showModal(); drawPill(); kit.clock.open(view.querySelector('.cook-clock'), r);
@@ -76,7 +76,7 @@ export function openCook(r) {
 function draw() {
   const { r, steps, at, list } = now, step = view.querySelector('.cook-step'), last = at === steps.length - 1;
   reached.set(r.name, at);
-  step.innerHTML = `<h2>Step ${at + 1} of ${steps.length}</h2><p>${kit.inline(steps[at])}</p>${times(steps[at]).length ? `<div class="row">${times(steps[at]).map((s) => `<button class="btn" data-cook="start" data-sec="${s}">Start ${spoken(s)} timer</button>`).join('')}</div>` : ''}`;
+  step.innerHTML = `<h2>Step ${at + 1} of ${steps.length}</h2><p>${kit.inline(steps[at], r)}</p>${times(steps[at]).length ? `<div class="row">${times(steps[at]).map((s) => `<button class="btn" data-cook="start" data-sec="${s}">Start ${spoken(s)} timer</button>`).join('')}</div>` : ''}`;
   step.scrollTop = 0;
   view.style.setProperty('--done', (at + 1) / steps.length);
   view.classList.toggle('listing', list);

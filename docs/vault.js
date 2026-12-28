@@ -162,7 +162,7 @@ export function readRecipe(name, text) {
     name, tags, extra,
     season: has(SEASONS), types: has(TYPES),
     source: one('source'), cuisine: one('cuisine'), servings: one('servings'), time: one('cook time'),
-    made: one('last made'), scale: Number(one('scale')) > 0 ? Number(one('scale')) : 1,
+    made: one('last made'), scale: Number(one('scale')) > 0 ? Number(one('scale')) : 1, sized: Number(one('scale')) > 0,
     notes: n ? trimBlank(all.slice(...n).map((l) => l.replace(/^\s*>\s?/, '').replace(/^Notes:\s*/i, '').trimEnd())).join('\n') : '',
     ingredients: readIngredients(all), directions: readSteps(all),
     image: body.map((l) => l.match(/!\[\[([^\]|]+\.(?:png|jpe?g|webp|gif))/i)?.[1]).find(Boolean) || '',

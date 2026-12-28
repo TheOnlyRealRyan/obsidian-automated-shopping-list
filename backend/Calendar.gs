@@ -113,8 +113,10 @@ function events_(date, name, recipe, weeks) { // the events of one dinner; `reci
   const start = timeOn_(dayAfter_(date, -1), time('defrost time', '20:00'));
   const what = [meat.length ? 'Defrost ' + meat.slice(0, 2).join(' and ') : '', early ? 'prepare ahead' : ''].filter(Boolean).join(', ');
   const scale = Number(calendarProp_(recipe, 'scale'));
+  const serves = (calendarProp_(recipe, 'servings').match(/^\s*(?:serves\s+)?(\d+)\s*$/i) || [])[1];
+  const size = !(scale > 0) || scale === 1 ? [] : [serves ? 'Planned for ' + Math.round(serves * scale) + ', and these amounts are for ' + serves + '.' : 'Planned at ' + scale + 'x, so multiply the amounts.'];
   out.push({ key: date + ' before', title: what.charAt(0).toUpperCase() + what.slice(1) + ' for ' + name, start, end: new Date(start.getTime() + 900000),
-    text: meat.concat(scale > 0 && scale !== 1 ? ['Planned at ' + scale + 'x, so multiply the amounts.'] : [], early ? ['Total time: ' + cook] : [], [link]).join('\n'), remind: 5 });
+    text: meat.concat(size, early ? ['Total time: ' + cook] : [], [link]).join('\n'), remind: 5 });
   return out;
 }
 

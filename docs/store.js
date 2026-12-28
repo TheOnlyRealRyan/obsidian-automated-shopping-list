@@ -104,7 +104,7 @@ export class Store {
   knows(kind) { return !!this.s.kinds?.includes(this.mine(kind)); }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
-  portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 1; } // for someone with a plan of their own
+  portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 0; } // for someone with a plan of their own, 0 when never chosen
 
   view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros }
     if (this.shown) return this.shown;
@@ -129,6 +129,7 @@ export class Store {
   add(...ops) {
     if (!this.mayChange()) return;
     ops = ops.map((op) => (op.doc === 'plan' && isDate(op.day) ? { ...op, doc: 'weeks' } : op)); // a day of another week
+    if (!this.own && this.along) ops = [...ops, ...ops.flatMap((op) => (op.do === 'plan' && op.link && op.to ? this.along(op.to) : []))]; // see servings.js
     if (this.own) ops = ops.flatMap((op) => { // what a recipe says about being cooked and its portions is about the shared plan
       if (op.do !== 'prop' || !op.doc.startsWith('recipe/') || !['last made', 'scale'].includes(op.key)) return [{ ...op, doc: this.mine(op.doc) }];
       return op.key === 'scale' ? [{ ...op, doc: this.mine('weeks'), key: PORTIONS + op.doc.slice(7) }] : [];
