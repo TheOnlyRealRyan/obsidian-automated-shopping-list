@@ -13,6 +13,7 @@ import { WEEKS, applyWeeks, isDate } from './dates.js';
 import { MEAL_NOTE, setLine, setMeal, swapMeals } from './mealnote.js';
 import { FOOD_NOTE, setFood } from './foodnote.js';
 import { GOALS, setGoal } from './goalnote.js';
+import { MEAL_PLAN, setSlot } from './mealplan.js';
 
 const KEY = 'recipes';
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
@@ -24,10 +25,10 @@ const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history', 'meals'];
 const base = (doc) => (/^recipe\//.test(doc) ? doc : doc.split('-')[0]);
 const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tue |  |\n| Wed |  |\n| Thu |  |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n';
 const PORTIONS = 'portions of ';
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, foods: FOOD_NOTE, goals: GOALS };
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, foods: FOOD_NOTE, goals: GOALS, mealplan: MEAL_PLAN };
 const startOf = (doc) => STARTS[doc] ?? (doc.startsWith('recipe/') ? undefined : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals', 'mealplan'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -43,6 +44,10 @@ function apply(op, text) {
   if (op.do === 'swap') {
     const r = V.swapPlan(text, op);
     return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
+  }
+  if (op.do === 'slot') {
+    const r = setSlot(text, op);
+    return r.text !== undefined ? r : { refused: `${op.was.name} was changed on another device, so this change to it was not saved.` };
   }
   if (op.do === 'meal') return { text: setMeal(text, op) };
   if (op.do === 'line') return { text: setLine(text, op) };
@@ -106,9 +111,9 @@ export class Store {
 
   portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 0; } // for someone with a plan of their own, 0 when never chosen
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros }
+  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros, mealplan }, and for someone with a plan of their own `ours`: { plan, weeks, history } that the others share
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '' };
+    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '', mealplan: '' };
     const shown = (kind) => (this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
     if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {
@@ -123,6 +128,7 @@ export class Store {
       if (out.text === undefined) continue;
       if (r) r.text = out.text; else v[doc] = out.text;
     }
+    if (this.own) v.ours = Object.fromEntries(['plan', 'weeks', 'history'].map((k) => [k, this.s.ops.filter((op) => op.doc === k).reduce((t, op) => apply(op, t).text ?? t, this.file(k)?.text ?? '')]));
     return (this.shown = v);
   }
 
@@ -131,6 +137,7 @@ export class Store {
     ops = ops.map((op) => (op.doc === 'plan' && isDate(op.day) ? { ...op, doc: 'weeks' } : op)); // a day of another week
     if (!this.own && this.along) ops = [...ops, ...ops.flatMap((op) => (op.do === 'plan' && op.link && op.to ? this.along(op.to) : []))]; // see servings.js
     if (this.own) ops = ops.flatMap((op) => { // what a recipe says about being cooked and its portions is about the shared plan
+      if (op.ours) return [op]; // about the plan of the others
       if (op.do !== 'prop' || !op.doc.startsWith('recipe/') || !['last made', 'scale'].includes(op.key)) return [{ ...op, doc: this.mine(op.doc) }];
       return op.key === 'scale' ? [{ ...op, doc: this.mine('weeks'), key: PORTIONS + op.doc.slice(7) }] : [];
     });
@@ -217,6 +224,7 @@ export class Store {
         if (o.doc === op.doc) o.doc = recipeDoc(r.name);
         if ((o.do === 'cook' || o.do === 'rate') && V.norm(o.name) === V.norm(op.name)) o.name = r.name;
         if (o.do === 'plan' || o.do === 'swap') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
+        if (o.do === 'slot') for (const k of ['was', 'to']) if (o[k] && V.norm(o[k].name) === V.norm(op.name)) o[k] = { ...o[k], name: r.name };
       }
     });
     if (renamed) this.notice(`Google Drive already had a recipe called ${op.name}, so this one was saved as ${r.name}.`);

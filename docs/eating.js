@@ -73,7 +73,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     if (!list.length) return `<p class="nothing">${meal === DRINKS ? 'No drinks yet.' : `Nothing yet for ${labelOf(meal)}.`}</p>`;
     return `<ul class="eaten">${list.map((l, i) => { const m = macrosOf(l), r = recipe(l.name), sub = [l.from, l.details || (r ? '1 serving' : '')].filter(Boolean).join(', '); return `<li><button class="line" data-act="eat-line" data-i="${i}" aria-label="Change ${esc(l.name)}"><span><b>${esc(l.name)}</b>${facts(sub, m)}</span><span class="n${m ? '' : ' ask'}">${m ? `<b>${say(m)}</b>` : '<b>Add macros</b>'}</span></button><button class="icon" data-act="eat-off" data-i="${i}" aria-label="Remove ${esc(l.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`; }).join('')}</ul>
       ${list.length > 1 && v.length ? `<p class="sum"><span>Total${v.length < list.length ? ` of ${v.length} of ${list.length}` : ''}<small>${macroText(sum)}</small></span><b>${say(sum)}</b></p>` : ''}
-      ${meal !== MY_DINNER ? '' : own.length ? (planned(date).length ? '<button class="link" data-act="eat-plan">Back to the dinner plan</button>' : '') : `<p class="muted small">From the dinner plan. ${list.some((l) => l.planned) ? 'It counts once it is marked as cooked. ' : ''}What you change here counts only in your macros.</p>`}`;
+      ${meal !== MY_DINNER ? '' : own.length ? (planned(date).length ? '<button class="link" data-act="eat-plan">Back to the meal plan</button>' : '') : `<p class="muted small">From the meal plan. ${list.some((l) => l.planned) ? 'It counts once it is marked as cooked. ' : ''}What you change here counts only in your macros.</p>`}`;
   }
 
   const box = () => $('#sheet [data-form=eat]') ?? $('[data-form=eat]');
@@ -178,7 +178,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     if (own.length === 1 && isSkipped(l)) restore(date, meal, []); else change(date, meal, l, []);
     toast(`${l.name} removed.`, ['Undo', () => restore(date, meal, own)], 8000);
   };
-  acts['eat-plan'] = () => { const { date, meal } = at(), own = [...rows(date, meal)]; restore(date, meal, []); toast('Dinner counts as it is on the dinner plan again.', ['Undo', () => restore(date, meal, own)], 8000); };
+  acts['eat-plan'] = () => { const { date, meal } = at(), own = [...rows(date, meal)]; restore(date, meal, []); toast('Dinner counts as it is on the meal plan again.', ['Undo', () => restore(date, meal, own)], 8000); };
   acts['eat-copy'] = (b) => {
     const { date } = at(), meals = b.dataset.meals.split(',').filter((m) => !rows(date, m).length);
     for (const m of meals) add(date, m, rows(b.dataset.date, m).filter((l) => !isSkipped(l)));

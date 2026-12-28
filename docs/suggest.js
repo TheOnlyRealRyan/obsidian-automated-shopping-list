@@ -11,10 +11,10 @@ import { OPTIONS, fillDays, isWeekday, rank, scorer, shortlist, thrift } from '.
 export { fillDays, isWeekday, rank, thrift };
 const GOALS = [25, 30, 35, 40, 45, 50, 55, 60], GOAL = 40; // grams of protein a serving, on average over the week
 
-export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, edges, missed, left, food, price, picture, meal }) {
+export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, edges, missed, joined, left, food, price, picture, meal }) {
   let picks = [], off = new Set(), more = false, dice = new Map(), O = null, S = null; // every time it opens, all options are on and folded away. O and S: what it goes by, and the scorer, as of the last pick
   const today = () => iso(new Date()), goal = () => { const n = keep.get('protein goal', GOAL); return GOALS.includes(n) ? n : GOAL; };
-  const days = () => plan().map((d) => (d.name ? d : { ...d, name: missed.of(d)?.name ?? '' })); // the plan forgets what was cooked, and that counts for variety
+  const days = () => plan().map((d) => (d.name ? d : { ...d, name: (missed.of(d)?.name ?? '') || joined(d.date) })); // the plan forgets what was cooked, and that counts for variety
   const names = () => days().map((d, i) => d.name || picks.find((p) => p.row === i)?.name || '');
 
   // What the options have to go by. One without anything to go by is not shown

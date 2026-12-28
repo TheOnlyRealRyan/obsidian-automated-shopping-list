@@ -8,7 +8,7 @@ export const GUEST = 'Guest';
 export const USERS = [...MEMBERS, GUEST];
 
 // What changes something in Drive. A guest does not see these, and they do nothing if one is reached anyway
-const EDITS = ['text', 'other', 'clear', 'cooked', 'scale', 'planit', 'planon', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
+const EDITS = ['text', 'other', 'clear', 'cooked', 'scale', 'planit', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
   'was-it', 'was-cooked', 'was-skipped', 'was-moved', 'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'shop-off', 'shop-add', 'shop-week-on', 'shop-meal', 'shop-clear',
   'offer', 'offer-swap', 'offer-drop', 'offer-take', 'move', 'move-to', 'tags', 'tag', 'favourite', 'clear-plan', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped'];

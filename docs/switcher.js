@@ -62,8 +62,8 @@ export function switcher({ $, person, esc, recipes, node, link, acts, shared, id
   function all() {
     const page = (name, href) => ({ name, sub: 'Page', run: go(href) }), action = (name, act) => ({ name, sub: 'Action', act, run: () => acts[act]({ dataset: {} }) });
     const all = [
-      page('Dinner plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping list', '#/shopping'), page('In my fridge', '#/have'), ...(person.me() === OWNER ? [page('Macros', '#/meals')] : []), page('Analytics', '#/analytics'), page('History', '#/analytics/history'), page('What can I make', '#/have'), page('Recipe check', '#/analytics/check'),
-      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Auto suggest', 'offer'), action('Dinner roulette', 'roulette'), action('Reorder dinners', 'reorder'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Switch profile', 'people'), action('Sync and settings', 'settings'),
+      page('Meal plan', '#/plan'), page('Recipes', '#/recipes'), page('Shopping list', '#/shopping'), page('In my fridge', '#/have'), ...(person.me() === OWNER ? [page('Macros', '#/meals')] : []), page('Analytics', '#/analytics'), page('History', '#/analytics/history'), page('What can I make', '#/have'), page('Recipe check', '#/analytics/check'),
+      { name: 'Add recipe', sub: 'Action', run: go('#/new') }, action('Add to meal plan', 'planmeal'), action('Auto suggest', 'offer'), action('Dinner roulette', 'roulette'), action('Reorder dinners', 'reorder'), action(sendWord + ' plan', 'send-plan'), action(sendWord + ' shopping list', 'send-list'), action('Add idea', 'idea-new'), action('Switch profile', 'people'), action('Sync and settings', 'settings'),
       ...recipes().map((r) => ({ name: r.name, r, run: go(link(r.name)) })),
       { name: 'Favourites', sub: 'Group', run: go(groupLink('favourites')) },
       ...['type', 'cuisine', 'tag'].flatMap((by) => groupsBy(recipes(), by).filter((g) => g.key).map((g) => ({ name: g.label, sub: 'Group', run: go(groupLink(g.id)) }))),

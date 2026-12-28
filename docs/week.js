@@ -1,24 +1,24 @@
 // The plan as a whole: clearing a week, and sending the plan or the shopping list as text to another app.
-import { isDate, shortDay } from './dates.js';
+import { isDate } from './dates.js';
 
 // A phone sends through its own share sheet. Elsewhere the text is copied
 const shares = typeof navigator !== 'undefined' && !!navigator.share && globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const sendWord = shares ? 'Send' : 'Copy';
 
-export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText }) {
+export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText, slots }) {
   const op = (row, day, from, to, link) => ({ doc: 'plan', do: 'plan', row, day, from, to, link });
 
   acts['clear-plan'] = async () => { // the week in view. Nothing is marked as cooked
-    const n = plan().filter((d) => d.name).length;
+    const others = slots.clearing(), n = plan().filter((d) => d.name).length + others.length;
     if (!n) return;
-    if (!await ask('Clear all dinners?', `${n === 1 ? 'The dinner' : `All ${n} dinners`} planned for ${when.name()} will be removed. Nothing is marked as cooked.`, 'Clear all dinners', 'Keep them', true)) return;
+    if (!await ask('Clear all meals?', `${n === 1 ? 'The meal' : `All ${n} meals`} on your plan for ${when.name()} will be removed, shared ones too. Nothing is marked as cooked.`, 'Clear all meals', 'Keep them', true)) return;
     const full = plan().map((d, row) => ({ ...d, row })).filter((d) => d.name);
     const now = (d) => (isDate(d.day) ? when.weeks().days.get(d.day)?.name : plan0()[d.row]?.name) ?? '';
-    store.add(...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))));
+    store.add(...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))), ...others.map(([op]) => op));
     redrawPlan();
-    toast(`${full.length === 1 ? '1 dinner' : full.length + ' dinners'} cleared.`, ['Undo', () => { // a day planned again since then stays
+    toast(`${n === 1 ? '1 meal' : n + ' meals'} cleared.`, ['Undo', () => { // a day planned again since then stays
       const free = full.filter((d) => !now(d));
-      if (free.length) store.add(...free.map((d) => op(d.row, d.day, '', d.name, !!recipe(d.name))));
+      store.add(...free.map((d) => op(d.row, d.day, '', d.name, !!recipe(d.name))), ...others.toReversed().map(([, back]) => back));
       redrawPlan();
     }], 12000);
   };
@@ -38,7 +38,7 @@ export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, shee
       $('#sheet textarea').select();
     }
   }
-  acts['send-plan'] = () => send('Dinner plan', planText(plan()));
+  acts['send-plan'] = () => send('Meal plan', slots.text());
 
   const NOTHING = 'Nothing left to buy.', shut = () => { if ($('#sheet').open) $('#sheet').close(); };
   acts['send-list'] = () => { const text = listText(); shut(); if (text) send('Shopping list', text); else toast(NOTHING); };
@@ -53,5 +53,3 @@ export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, shee
     sheet(`<div class="shut"><h2>Share shopping list</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><button type="button" class="btn main" data-act="send-link">${shares ? 'Share link' : 'Copy link'}</button><p class="muted">Always shows the latest list. Opening it asks for the site’s password.</p><button type="button" class="btn" data-act="copy-list"${none}>Copy list as text</button>${shares ? `<button type="button" class="btn" data-act="send-list"${none}>Send list as text</button>` : ''}</div>`);
   };
 }
-
-export const planText = (days) => days.filter((d) => d.name).map((d) => `${shortDay(d)}: ${d.name}`).join('\n');

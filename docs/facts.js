@@ -28,9 +28,8 @@ export function facts({ esc, plan, recipe, when, missed, price, food, meal }) {
     const days = plan(), ends = days.map((d) => ({ d, end: missed.of(d) })).filter(({ end }) => end?.is !== 'skipped');
     const dinners = ends.map(({ d, end }) => ({ date: d.date ?? d.day, name: end?.name || d.name })).filter((d) => d.name)
       .map((d) => { const r = recipe(d.name) ?? null; return { ...d, r, cost: r ? price.of(r) : meal.cost(d.date, d.name), food: r ? food.serving(r) : meal.macros(d.date, d.name) }; });
-    const title = '<h2>The week in numbers</h2>';
-    if (!dinners.length) return `${title}<p class="muted">${when.at < 0 ? 'No dinners recorded. Choose a day to add one.' : 'Cost, cooking time and protein show here once a dinner is planned.'}</p>`;
+    if (!dinners.length) return `<p class="muted">${when.at < 0 ? 'No dinners recorded. Choose a day to add one.' : 'Cost, cooking time and protein show here once a dinner is planned.'}</p>`;
     const { rows, left } = factsOf(dinners, { days: new Set(days.map((d) => d.date ?? d.day)).size, rand: price.rand });
-    return `${title}<dl>${rows.map((x) => `<div><dt>${x.label}</dt><dd><b>${esc(x.value)}</b></dd>${x.text ? `<dd class="more">${esc(x.text)}</dd>` : ''}</div>`).join('')}</dl>${left.length ? `<p class="muted">Not counted, because there is no recipe and no details: ${esc(left.join(', '))}.</p>` : ''}`;
+    return `<dl>${rows.map((x) => `<div><dt>${x.label}</dt><dd><b>${esc(x.value)}</b></dd>${x.text ? `<dd class="more">${esc(x.text)}</dd>` : ''}</div>`).join('')}</dl>${left.length ? `<p class="muted">Not counted, because there is no recipe and no details: ${esc(left.join(', '))}.</p>` : ''}`;
   };
 }

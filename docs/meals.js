@@ -45,7 +45,7 @@ export const partsOf = (name, dinners) => { const same = dinners.filter((d) => n
 
 export const say = (v) => `${v.own ? '' : '~'}${Math.round(v.kcal ?? 0)} kcal`;
 
-export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe, food, price, energy, pages, acts, forms, shared, sheet, toast, refresh, route }) {
+export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe, food, price, separate, energy, pages, acts, forms, shared, sheet, toast, refresh, route }) {
   const mine = () => person.me() === OWNER; // breakfast and lunch are only for Ryan
   const today = () => iso(new Date());
   let kept = {};
@@ -77,8 +77,16 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     return dinnersOn(date, known).map((d) => { const r = recipe(d.name) ?? null; return { ...d, date, meal: 'dinner', r, e: r ? null : entry(date, d.name), v: r ? food.serving(r) : macros(date, d.name), cost: r ? price.of(r) : cost(date, d.name) }; });
   }
 
+  // Ryan's dinner of a day: a separate one from the meal plan, if there is one, in place of the shared dinner
+  function mineOn(date) {
+    const s = mine() ? separate(date) : null;
+    if (!s) return dinners(date);
+    const r = recipe(s.name) ?? null, now = today(), made = when.cooked().some((c) => c.day === date && norm(c.name) === norm(s.name));
+    return [{ name: s.name, date, meal: 'dinner', planned: date >= now && !made, r, e: null, v: r ? food.serving(r) : null, cost: r ? price.of(r) : null }];
+  }
+
   // The dinners of the plan as lines of a meal, before anything is changed there
-  const planned = (date) => dinners(date).map((d) => ({ name: d.name, from: '', details: '', cost: null, ...tidy(d.v ?? {}), est: !!d.v && !d.v.own, planned: d.planned }));
+  const planned = (date) => mineOn(date).map((d) => ({ name: d.name, from: '', details: '', cost: null, ...tidy(d.v ?? {}), est: !!d.v && !d.v.own, planned: d.planned }));
 
   // ---------- the form ----------
 
@@ -153,11 +161,11 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
   function had(date) { // dinner as Ryan changed it, in place of what is on the plan, or null
     const list = rows(date, MY_DINNER);
     if (!list.length) return null;
-    const m = asMeal(date, 'dinner', list), was = partsOf(m.name, dinners(date)), costs = was.map((d) => d.cost).filter(Boolean);
+    const m = asMeal(date, 'dinner', list), was = partsOf(m.name, mineOn(date)), costs = was.map((d) => d.cost).filter(Boolean);
     return [{ ...m, was, cost: costs.length ? { n: costs.reduce((n, c) => n + c.n, 0), own: costs.every((c) => c.own) } : null }];
   }
   let history = {}, plain = {};
-  const datesSoFar = () => [...new Set([...when.cooked().map((c) => c.day), ...when.weeks().days.keys(), ...when.days(0).map((d) => d.date), ...all().list.map((m) => m.date)].filter((d) => d && d <= today()))].sort();
+  const datesSoFar = () => [...new Set([...when.cooked().map((c) => c.day), ...when.weeks().days.keys(), ...when.days(0).map((d) => d.date), ...all().list.map((m) => m.date), ...separate.dates()].filter((d) => d && d <= today()))].sort();
   function dinnersSoFar() { // as they are recorded for everyone, without Ryan's own changes
     const v = store.view(), now = today();
     if (plain.v !== v || plain.now !== now) plain = { v, now, list: datesSoFar().flatMap((date) => dinners(date).filter((d) => !d.planned)) };
@@ -166,7 +174,7 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
   function eaten() { // [{ date, meal, name, r, e, v, cost }], oldest first
     const v = store.view(), now = today();
     if (history.v === v && history.now === now) return history.list;
-    const out = datesSoFar().flatMap((date) => { const own = (meal) => (mine() && rows(date, meal).length ? [asMeal(date, meal, rows(date, meal))] : []); return [...own('breakfast'), ...own('lunch'), ...((mine() && had(date)) || dinners(date).filter((d) => !d.planned)), ...own('snacks'), ...own('drinks')]; });
+    const out = datesSoFar().flatMap((date) => { const own = (meal) => (mine() && rows(date, meal).length ? [asMeal(date, meal, rows(date, meal))] : []); return [...own('breakfast'), ...own('lunch'), ...((mine() && had(date)) || mineOn(date).filter((d) => !d.planned)), ...own('snacks'), ...own('drinks')]; });
     history = { v, now, list: out };
     return out;
   }

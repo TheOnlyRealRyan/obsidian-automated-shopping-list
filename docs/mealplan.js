@@ -1,0 +1,285 @@
+// The meal plan beside the shared dinners. Dinners that Ryan and Micaela have together stay in Dinner Plan and Dinner Weeks,
+// where the vault's scripts, the phone widget and the calendar read them, and so do Abby's in notes of their own. The note
+// "Meal Plan" has the rest, one row for each meal:
+//
+//   | Date       | Meal      | Who           | What          |
+//   | 2026-12-28 | Breakfast | Ryan          | Oats          |
+//   | 2026-12-28 | Lunch     | Ryan, Micaela | [[Fish Tacos]] |
+//   | 2026-12-28 | Dinner    | Micaela       | [[Lasagna]]   |  a separate dinner, in place of the shared one
+//   | 2026-12-28 | Dinner    | Abby          | Same as Ryan and Micaela |  whatever the shared dinner is, also when it changes
+import { cellName, cleanName, eolOf, lines, norm, readPlan, rebuild, tableWith } from './vault.js';
+import { history } from './vault-scripts.js';
+import { MATCHERS, MEMBERS, PLANNERS } from './people.js';
+import { BACK, daysOf, gone, iso, readWeeks, shortDay, spoken } from './dates.js';
+
+export const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'];
+export const SAME = 'Same as Ryan and Micaela';
+const HEAD = ['Date', 'Meal', 'Who', 'What'];
+export const MEAL_PLAN = `# Meal Plan
+
+Breakfasts, lunches, snacks and separate dinners by date, and who has them. The dinners that Ryan and Micaela share are in Dinner Plan and Dinner Weeks. The Dinners site keeps this note, and rows can be changed by hand.
+
+| ${HEAD.join(' | ')} |
+|${' --- |'.repeat(HEAD.length)}
+`;
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const plain = (s) => String(s ?? '').replace(/[|\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+const people = (s) => { const all = (Array.isArray(s) ? s : String(s ?? '').split(',')).map(norm); return MEMBERS.filter((p) => all.includes(norm(p))); };
+
+function table(all) {
+  const t = tableWith(all, 'meal');
+  if (!t) return null;
+  const at = Object.fromEntries(HEAD.map((h) => [norm(h), t.rows[0].cells.findIndex((c) => norm(c) === norm(h))]));
+  return Object.values(at).some((i) => i < 0) ? null : { ...t, at };
+}
+function rowIn({ cells }, at) { // null for a row that is not a meal
+  const cell = cells[at.what] ?? '', m = { date: cells[at.date] ?? '', meal: norm(cells[at.meal]).replace(/^snacks$/, 'snack'), who: people(cells[at.who]), name: cellName(cell), link: cell.startsWith('[[') };
+  return /^\d{4}-\d\d-\d\d$/.test(m.date) && SLOTS.includes(m.meal) && m.who.length && m.name ? m : null;
+}
+export function readSlots(text) { // [{ date, meal, who: [], name, link }], in the order of the note
+  const t = table(lines(text));
+  return (t?.rows.slice(2) ?? []).map((r) => rowIn(r, t.at)).filter(Boolean);
+}
+
+const alike = (a, b) => a.date === b.date && a.meal === b.meal && norm(a.name) === norm(plain(b.name)) && a.who.join() === people(b.who).join();
+const is = (a, b) => !!a && !!b && alike(a, b);
+const order = (m) => m.date + SLOTS.indexOf(m.meal);
+
+// Puts in `to`, changes `was` into `to`, or takes `was` out: { text } or { refused: true } when `was` is no longer there.
+// The same change twice does nothing, as an answer from Drive can get lost
+export function setSlot(text, { was = null, to = null }) {
+  if (!table(lines(text))) { if (!to) return { text }; text = text.trimEnd() + '\n\n' + MEAL_PLAN.split('\n').slice(-3).join('\n'); }
+  const all = lines(text), t = table(all), { line } = t.rows[0], count = t.rows.length;
+  const find = (m) => (m ? t.rows.findIndex((r, i) => { const x = i > 1 && rowIn(r, t.at); return x && alike(x, m); }) : -1);
+  const old = find(was), there = find(to);
+  if (was && to && old < 0 && there < 0) return { refused: true };
+  if (old < 0 && (!to || there >= 0)) return { text };
+  const cells = old < 0 ? t.rows[0].cells.map(() => '') : [...t.rows[old].cells];
+  if (old >= 0) t.rows.splice(old, 1);
+  if (to && (there < 0 || there === old)) {
+    const name = plain(to.name), put = { date: to.date, meal: cap(to.meal), who: people(to.who).join(', '), what: to.link ? `[[${name}]]` : name };
+    for (const [k, i] of Object.entries(t.at)) cells[i] = put[k];
+    const next = t.rows.findIndex((r, i) => { const x = i > 1 && rowIn(r, t.at); return x && order(x) > order(to); });
+    t.rows.splice(next < 0 ? t.rows.length : next, 0, { cells });
+  }
+  all.splice(line, count, ...rebuild(t));
+  return { text: all.join(eolOf(text)) };
+}
+
+// The meals of one date that `me` sees, in the order of the day. `dinners`: those on the plan of `me`, and `theirs`: the dinner of
+// Ryan and Micaela, for Abby. `with` says who else has it, or who has it instead of `me`; '' where that goes without saying
+export function mealsOn(date, { slots, me, dinners = [], theirs = '' }) {
+  const here = slots.filter((s) => s.date === date), pair = !PLANNERS[me], couple = (s) => s.who.filter((p) => MATCHERS.includes(p));
+  const and = (list) => list.join(' and '), out = [];
+  const apart = here.filter((s) => s.meal === 'dinner' && norm(s.name) !== norm(SAME) && couple(s).length === 1);
+  for (const s of here) {
+    const same = norm(s.name) === norm(SAME), others = s.who.filter((p) => p !== me);
+    if (same) { if (s.who.includes(me)) out.push({ ...s, slot: s, same, name: theirs, with: 'With ' + and(MATCHERS) }); continue; }
+    if (s.who.includes(me)) out.push({ ...s, slot: s, with: others.length ? 'With ' + and(others) : s.meal === 'dinner' && pair ? 'Just me' : '' });
+    else if (pair && (me ? apart.includes(s) : couple(s).length === MATCHERS.length || apart.includes(s))) out.push({ ...s, slot: s, other: true, with: and(couple(s)) + (me || apart.includes(s) ? ' only' : '') });
+  }
+  const joined = here.some((s) => norm(s.name) === norm(SAME) && !s.who.includes(me)), left = MATCHERS.filter((p) => !apart.some((s) => s.who.includes(p)));
+  for (const d of dinners) out.push({ ...d, date, meal: 'dinner', with: !pair ? '' : left.length === 1 && d.name ? (left[0] === me ? 'Just me' : left[0] + ' only') : joined && d.name ? 'With Abby' : '' });
+  return out.map((m, i) => [m, i]).sort(([a, i], [b, j]) => SLOTS.indexOf(a.meal) - SLOTS.indexOf(b.meal) || !!a.other - !!b.other || i - j).map(([m]) => m);
+}
+
+// The plan as a message: a line for each day, or a line for each meal once there is more than shared dinners
+export function planText(days) { // [{ day, meals: [{ meal, name, with }] }]
+  const all = days.map((d) => ({ ...d, meals: d.meals.filter((m) => m.name) })).filter((d) => d.meals.length), low = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+  if (all.every((d) => d.meals.every((m) => m.meal === 'dinner' && !m.with))) return all.map((d) => `${d.day}: ${d.meals.map((m) => m.name).join(', ')}`).join('\n');
+  return all.map((d) => [d.day, ...d.meals.map((m) => `${cap(m.meal)}: ${m.name}${m.with ? ` (${m.with.startsWith('With') || m.with === 'Just me' ? low(m.with) : m.with})` : ''}`)].join('\n')).join('\n\n');
+}
+
+const svg = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+export const ICONS = {
+  breakfast: svg('<path d="M4 9.500h12.500v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16.500 11h1.250a2.500 2.500 0 0 1 0 5H16.300M8 6.500V4M12.500 6.500V4"/>'),
+  lunch: svg('<path d="M3.500 11.500c0-4 3.800-6.500 8.500-6.500s8.500 2.500 8.500 6.500zM3.500 15c1.400 0 1.400 1.300 2.800 1.300S7.700 15 9.100 15s1.500 1.300 2.900 1.300 1.500-1.300 2.900-1.300 1.400 1.300 2.800 1.300 1.400-1.300 2.800-1.300M5 19.500h14"/>'),
+  dinner: svg('<path d="M7 3.500v17M4 3.500v4.250a3 3 0 0 0 6 0V3.500M17 20.500v-7M17 13.500c-2 0-3-1.900-3-4.750S15.300 3.500 17 3.500z"/>'),
+  snack: svg('<path d="M12 7.500c-1.300-1-2.500-1.250-3.700-1.250C5.700 6.250 4 8.500 4 11.750c0 4.250 2.700 8.750 5.300 8.750 1.100 0 1.700-.5 2.700-.5s1.600.5 2.700.5c2.600 0 5.300-4.500 5.300-8.750 0-3.250-1.700-5.500-4.300-5.500-1.200 0-2.400.25-3.700 1.250zM12 7.500c0-2 .8-3.500 2.700-4.250"/>'),
+};
+const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
+
+// ---------- on the page ----------
+
+export function mealplan({ $, esc, store, person, wide, when, missed, meal, recipe, recipes, node, paint, plan0, acts, sheet, toast, refresh, redrawPlan, planDay, fullDay, PARTS, DEFAULTS, isSel, link }) {
+  const me = () => person.me(), pair = () => !PLANNERS[me()], partner = () => MATCHERS.find((p) => p !== me());
+  let read = {}, their = {};
+  const slots = () => { const text = store.view().mealplan; if (read.text !== text) read = { text, list: readSlots(text) }; return read.list; };
+
+  // What Ryan and Micaela have on a date, for Abby
+  function shared() {
+    const { ours } = store.view();
+    if (their.of !== ours) { const weeks = readWeeks(ours.weeks); their = { of: ours, weeks, days: daysOf(0, { plan: readPlan(ours.plan) ?? [], weeks }).map((d, row) => ({ ...d, row })), cooked: history.read(ours.history) }; }
+    return their;
+  }
+  const theirDay = (date) => { const s = shared(); return s.days.find((d) => d.date === date) ?? { day: date, date, row: -1, name: s.weeks.days.get(date)?.name ?? '' }; };
+  const theirs = (date) => { if (pair()) return ''; const d = theirDay(date), s = shared(); return d.name || (gone({ date }) || date === iso(new Date()) ? s.cooked.find((c) => c.day === date)?.name ?? '' : '') || (s.weeks.days.get(date)?.said === 'yes' ? s.weeks.days.get(date).name : ''); };
+  const joinOf = (date) => slots().find((s) => s.date === date && norm(s.name) === norm(SAME) && s.who.includes(me()));
+  const ownDinner = (date) => slots().find((s) => s.date === date && s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME));
+  const joined = (date) => (date && joinOf(date) ? theirs(date) || SAME : ''); // for Abby: a day that needs no dinner of their own
+
+  const nameOf = (d) => missed.of(d)?.name || d.name;
+  const dinnersOf = (days) => days.map((d, row) => ({ d, row, name: nameOf(d) }));
+  function days(k = when.at) { // [{ date, day, row, meals }], one for each day of a week
+    const out = [];
+    for (const { d, row, name } of dinnersOf(when.days(k))) {
+      const last = out.at(-1);
+      if (last && d.date && last.date === d.date) { if (name) last.dinners.push({ name, row, d }); continue; }
+      out.push({ date: d.date, day: d.day, row, d, dinners: name ? [{ name, row, d }] : [] });
+    }
+    return out.map((x) => ({ ...x, meals: x.date ? mealsOn(x.date, { slots: slots(), me: me(), dinners: x.dinners, theirs: theirs(x.date) }) : x.dinners.map((m) => ({ ...m, meal: 'dinner', with: '' })) }));
+  }
+
+  // Every meal of a week that the shopping list can take: [{ date, meal, who, name }]. `who` is '' for a shared one. The list belongs to
+  // Ryan and Micaela together, so it has what each of them has alone; Abby's has only what is theirs and not what the others shop for
+  function week(k = 0) {
+    const dinners = when.days(k).filter((d) => d.name).map((d) => ({ date: d.date ?? d.day, meal: 'dinner', who: '', name: d.name })), dates = when.days(k).map((d) => d.date);
+    const own = slots().filter((s) => dates.includes(s.date) && norm(s.name) !== norm(SAME)).flatMap((s) => {
+      const who = pair() ? s.who.filter((p) => MATCHERS.includes(p)) : s.who.length === 1 && s.who[0] === me() ? s.who : [];
+      return who.length ? [{ date: s.date, meal: s.meal, who: pair() && who.length > 1 || !pair() ? '' : who[0], name: s.name }] : [];
+    });
+    return [...dinners, ...own].map((m, i) => [m, i]).sort(([a, i], [b, j]) => (a.date === b.date ? SLOTS.indexOf(a.meal) - SLOTS.indexOf(b.meal) || i - j : dates.indexOf(a.date) - dates.indexOf(b.date))).map(([m]) => m);
+  }
+
+  // ---------- the week ----------
+
+  function html() {
+    const today = iso(new Date()), guest = person.guest(), far = when.at < -BACK;
+    return days().map((x) => {
+      const over = gone(x.d), on = `data-act="day" data-row="${x.row}" aria-pressed="${isSel(x.row)}"`;
+      const rows = x.meals.map((m) => {
+        const r = m.name && recipe(m.name), end = m.d ? missed.of(m.d) : null, said = end?.is === 'cooked' ? 'Cooked' : end?.is === 'skipped' ? 'Skipped' : '';
+        const act = guest || far || m.other ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : m.slot ? `data-act="slot" data-i="${slots().indexOf(m.slot)}"` : `data-act="day" data-row="${m.row}" aria-pressed="${isSel(m.row)}"`;
+        const tag = [m.with, said].filter(Boolean).join(', ');
+        return `<li><button ${act}><span class="dish"${paint(r)} role="img" aria-label="${cap(m.meal)}">${ICONS[m.meal]}</span><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${tag ? ` <small>${esc(tag)}</small>` : ''}</span></button>${m.d ? missed.mark(m.d, end) : ''}</li>`;
+      }).join('');
+      const none = far || guest ? '<p>Nothing planned</p>' : wide.matches ? `<button ${on}><span class="what empty">Nothing planned</span></button>` : `<button data-act="slot-add" data-date="${x.date ?? ''}"${x.date ? '' : ` data-row="${x.row}"`}><span class="what empty">Nothing planned</span></button>`;
+      const d = shortDay(x.d).split(' ');
+      return `<li class="mday${x.date === today ? ' today' : over ? ' over' : ''}"${x.date === today ? ' aria-current="date"' : ''}><span class="when">${esc(d[0])}${d[1] ? ` <b>${esc(d[1])}</b>` : ''}</span>${rows ? `<ul>${rows}</ul>` : `<div class="nil">${none}</div>`}${x.date ? `<button type="button" class="icon plus" data-act="slot-add" data-date="${x.date}" title="Add a meal" aria-label="Add a meal on ${esc(spoken(x.date))}"${far ? ' disabled' : ''}>${PLUS}</button>` : ''}</li>`;
+    }).join('');
+  }
+
+  // ---------- the changes, each with what takes it back ----------
+
+  const slotOp = (was, to) => [{ doc: 'mealplan', do: 'slot', was, to }, { doc: 'mealplan', do: 'slot', was: to, to: was }];
+  const linked = (name) => !!recipe(name);
+  const dayOp = (d, to, more = {}) => { const op = (a, z) => ({ doc: 'plan', do: 'plan', row: d.row, day: d.day, from: a, to: z, link: linked(z), ...more }); return [op(d.name, to), op(to, d.name)]; };
+  const planOn = (date) => { for (const k of [0, 1, when.at]) { const row = when.days(k).findIndex((d) => d.date === date); if (row >= 0) return { ...when.days(k)[row], row, k }; } return null; };
+
+  // [change, undo] pairs that put a meal on a day. `was`: the row that it comes from, when one is being changed
+  function steps({ date, meal: kind, together, name }, was = null) {
+    const all = MEMBERS.filter((p) => MATCHERS.includes(p) || !pair()), out = [], to = (who, what = name) => ({ date, meal: kind, who, name: what, link: linked(what) });
+    if (was && was.who.length > 1 && !together) { out.push(slotOp(was, { ...was, who: was.who.filter((p) => p !== me()) })); was = null; } // the others keep it
+    if (kind !== 'dinner') return [...out, slotOp(was, to(together ? MEMBERS.filter((p) => all.includes(p) || was?.who.includes(p)) : [me()]))];
+    if (was?.date === date && was.meal === 'dinner' && !together) return [...out, slotOp(was, to([me()]))];
+    const d = planOn(date), own = ownDinner(date), join = joinOf(date), drop = (s) => { if (s && !is(s, was)) out.push(slotOp(s, null)); };
+    if (pair()) {
+      if (!together) return [...out, ...(was && own && !is(own, was) ? [slotOp(was, null)] : []), slotOp(own ?? was, to([me()]))];
+      drop(own); if (was) out.push(slotOp(was, null));
+      if (norm(d.name) !== norm(name)) out.push(dayOp(d, name));
+      return out;
+    }
+    if (was) out.push(slotOp(was, null));
+    if (!together) { drop(join); if (norm(d.name) !== norm(name)) out.push(dayOp(d, name)); return out; }
+    if (d?.name) out.push(dayOp(d, ''));
+    const t = theirDay(date);
+    if (name && !theirs(date)) out.push(dayOp(t, name, { ours: true }));
+    if (!join || is(join, was)) out.push(slotOp(null, to([me()], SAME)));
+    return out;
+  }
+  function run(list, text) {
+    if (list.length) store.add(...list.map(([op]) => op));
+    if ($('#sheet').open) $('#sheet').close();
+    redrawPlan();
+    toast(text, list.length ? ['Undo', () => { store.add(...list.toReversed().map(([, op]) => op)); redrawPlan(); }] : null, 8000);
+  }
+  // Clearing a week: the rows of `me`. A meal shared with Abby stays for the others when Abby clears, and goes for both when Ryan or Micaela does
+  const without = (s) => { const who = pair() ? s.who.filter((p) => !MATCHERS.includes(p)) : s.who.filter((p) => p !== me()); return who.length ? { ...s, who } : null; };
+  const mine = (k = when.at) => days(k).flatMap((x) => x.meals).filter((m) => m.slot && !m.other).map((m) => m.slot);
+  const clearing = (k) => mine(k).map((s) => slotOp(s, without(s)));
+
+  // ---------- Add to meal plan: the day, the meal, who it is for, and what it is ----------
+
+  let form = null; // { dates, date, meal, together, name, fixed: the name is chosen already, was, q }
+  const PART = { breakfast: ['Breakfast', 'Oats, eggs...'], lunch: ['Lunch', 'Sandwich, leftovers...'], dinner: ['Dinner', 'Search recipes or type a dinner'], snack: ['Snack', 'Fruit, biltong...'] };
+  const both = () => (pair() ? `${partner()} and me` : 'With Ryan and Micaela');
+  const joining = () => !pair() && form.meal === 'dinner' && form.together; // Abby has what they have
+
+  function found() { // recipes first, for a meal other than dinner after what was planned for it before
+    const q = norm(form.q), words = q.split(/\s+/).filter(Boolean), dinner = form.meal === 'dinner';
+    const before = dinner ? [] : [...new Map(slots().filter((s) => s.meal === form.meal && s.who.includes(me())).map((s) => [norm(s.name), s.name])).values()].reverse();
+    const fits = (r) => (dinner && r.season.length && !r.season.includes(DEFAULTS.season) ? false : dinner || form.meal === 'lunch' ? !r.types.some((t) => PARTS.includes(t)) : form.meal === 'snack' ? r.types.some((t) => ['dessert', 'side', 'drink'].includes(t)) : r.tags.some((t) => norm(t) === 'breakfast'));
+    const list = recipes().filter((r) => (words.length ? words.every((w) => norm([r.name, r.cuisine, r.tags.join(' '), r.ingredients].join(' ')).includes(w)) : fits(r)));
+    if (words.length) list.sort((a, b) => norm(b.name).includes(q) - norm(a.name).includes(q));
+    else if (dinner) list.sort((a, b) => (a.madeAt ?? 0) - (b.madeAt ?? 0));
+    const old = before.filter((n) => words.every((w) => norm(n).includes(w))).slice(0, 6), seen = new Set(old.map(norm));
+    return [...old.map((n) => ({ name: n, r: recipe(n), sub: 'Planned before' })), ...list.filter((r) => !seen.has(norm(r.name))).map((r) => ({ name: r.name, r, sub: r.time }))];
+  }
+  function listHtml() {
+    const typed = cleanName(form.q), list = found(), extra = form.meal === 'dinner' && !typed ? ['Leftovers', 'Takeaways', 'Eating out'] : [];
+    const own = typed && !recipe(typed) && !list.some((x) => norm(x.name) === norm(typed));
+    return `${own ? `<button type="button" class="btn main own" data-act="slot-pick" data-name="${esc(typed)}">Add “${esc(typed)}”</button>` : ''}${extra.length ? `<div class="row">${extra.map((n) => `<button type="button" class="chip" data-act="slot-pick" data-name="${n}">${n}</button>`).join('')}</div>` : ''}
+      <ul class="list">${list.map((x) => `<li><button type="button" class="pick" data-act="slot-pick" data-name="${esc(x.name)}">${node(x.r, x.r ? '' : 'empty')}<b>${esc(x.name)}</b><span class="sub">${esc(x.sub)}</span></button></li>`).join('')}</ul>${!list.length && !typed ? '<p class="muted">Type what it is, or part of a recipe’s name.</p>' : ''}`;
+  }
+  function whatHtml() {
+    if (!form.meal) return '';
+    const now = theirs(form.date), d = form.meal === 'dinner' ? planOn(form.date) : null, own = pair() ? ownDinner(form.date) : null;
+    const there = form.meal !== 'dinner' ? '' : pair() ? (form.together ? d && nameOf(d) : own && !is(own, form.was) ? own.name : '') : form.together ? '' : d && nameOf(d);
+    const note = there && norm(there) !== norm(form.name) ? `<p class="muted">Replaces ${esc(there)}.</p>` : '';
+    const who = `<div class="field-of"><h3 id="slot-who">Who is it for?</h3><div class="seg" role="group" aria-labelledby="slot-who">${[[true, both()], [false, form.meal === 'dinner' && pair() ? 'Separate dinner' : 'Just me']].sort(([a]) => (a === usual() ? -1 : 1)).map(([v, t]) => `<button type="button" data-act="slot-who" data-v="${v}" aria-pressed="${form.together === v}">${esc(t)}</button>`).join('')}</div></div>`;
+    if (joining() && form.was && !form.name) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>.` : 'They have no dinner planned yet.'} Your plan follows it if they change it.</p><div class="row"><button type="button" class="btn main" data-act="slot-save">Save</button><button type="button" class="btn" data-act="slot-off">Remove</button></div>`;
+    if (joining() && (now || form.name)) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>. Your plan follows it if they change it.` : `<b>${esc(form.name)}</b> becomes the dinner for all three of you.`}</p><button type="button" class="btn main" data-act="slot-save">${now ? 'Join them' : 'Add for everyone'}</button>`;
+    if (form.name) return `${who}<div class="field-of"><h3>What</h3><div class="chosen">${node(recipe(form.name), recipe(form.name) ? '' : 'empty')}<b>${esc(form.name)}</b><button type="button" class="link" data-act="slot-other">Change</button></div></div>${note}<div class="row"><button type="button" class="btn main" data-act="slot-save">${form.was ? 'Save' : 'Add'}</button>${form.was ? `${recipe(form.name) ? `<a class="btn" href="${link(form.name)}">Open recipe</a>` : ''}<button type="button" class="btn" data-act="slot-off">${form.was.who.length > 1 && pair() ? 'Remove for everyone' : 'Remove'}</button>` : ''}</div>`;
+    return `${who}${joining() ? '<p class="muted">They have no dinner planned yet. Choose one for all three, or join whatever it will be.</p><button type="button" class="btn" data-act="slot-save">Join them anyway</button>' : ''}${note}<div class="field-of"><h3>What</h3><input type="search" class="field" data-slot-q value="${esc(form.q)}" placeholder="${esc(PART[form.meal][1])}" aria-label="What to eat" autocomplete="off" enterkeyhint="search"><div data-slot-list>${listHtml()}</div></div>`;
+  }
+  const usual = () => pair() && form.meal === 'dinner'; // dinner is together unless said otherwise, and the rest is not
+  function draw() {
+    const key = document.activeElement?.dataset?.act && JSON.stringify(document.activeElement.dataset);
+    $('#sheet [data-slot-meals]').innerHTML = SLOTS.map((m) => `<button type="button" data-act="slot-meal" data-v="${m}" aria-pressed="${form.meal === m}">${ICONS[m]}<span>${PART[m][0]}</span></button>`).join('');
+    $('#sheet [data-slot-what]').innerHTML = whatHtml();
+    if (key) [...$('#sheet').querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
+  }
+  function open(o) {
+    const week = (k) => when.days(k).map((d) => d.date).filter(Boolean), near = o.was || o.name ? [...week(0), ...week(1)] : week(when.at);
+    const dates = [...new Set(near.filter((d) => d === o.date || o.any || !gone({ date: d })))];
+    if (o.date && !dates.includes(o.date)) dates.unshift(o.date);
+    if (!dates.length) return toast('The days of this plan have no dates, so a meal cannot be added.');
+    form = { date: dates[0], meal: '', together: false, name: '', q: '', was: null, ...o, dates };
+    const title = form.was ? 'Change meal' : 'Add to meal plan';
+    sheet(`<div class="shut"><h2>${title}</h2><button class="btn" data-act="close">Close</button></div><div class="in slot-form">
+      <label class="field-of"><h3>Day</h3><select class="field" data-slot-day>${dates.map((d) => `<option value="${d}"${d === form.date ? ' selected' : ''}>${esc(spoken(d))}${d === iso(new Date()) ? ', today' : ''}</option>`).join('')}</select></label>
+      <div class="field-of"><h3 id="slot-meal">Which meal?</h3><div class="which-meal" role="group" aria-labelledby="slot-meal" data-slot-meals></div></div><div class="stack" data-slot-what></div></div>`, form.was ? '' : 'tall');
+    draw();
+  }
+  // A dinner on a day that is over is recorded, as from the day's own panel, and counts in the history
+  function save() {
+    const { date, meal: kind, name, together, was } = form, on = fullDay(date), late = kind === 'dinner' && gone({ date }) && !was && together === pair();
+    if (late) {
+      const row = when.days().findIndex((d) => d.date === date);
+      $('#sheet').close();
+      return row >= 0 ? missed.record(row, name) : undefined;
+    }
+    const list = steps({ date, meal: kind, together, name }, was), what = joining() ? theirs(date) || name || 'Dinner with Ryan and Micaela' : name;
+    run(list, was ? `${what} saved.` : `${what} added to ${on}, ${kind}.`);
+  }
+
+  acts['slot-add'] = (b) => (b.dataset.date ? open({ date: b.dataset.date, any: when.at < 0 }) : acts.day(b));
+  acts.planmeal = () => open({});
+  acts.planit = (b) => open({ name: b.dataset.name });
+  acts.slot = (b) => { const was = slots()[Number(b.dataset.i)]; if (was) open({ date: was.date, meal: was.meal, was, name: norm(was.name) === norm(SAME) ? '' : was.name, together: was.who.length > 1 || norm(was.name) === norm(SAME) }); };
+  acts['slot-meal'] = (b) => { form.meal = b.dataset.v; if (!form.was) form.together = usual(); draw(); };
+  acts['slot-who'] = (b) => { form.together = b.dataset.v === 'true'; draw(); };
+  acts['slot-pick'] = (b) => { form.name = recipe(b.dataset.name)?.name ?? b.dataset.name; if (form.was) draw(); else save(); };
+  acts['slot-other'] = () => { form.name = ''; form.q = ''; draw(); $('#sheet [data-slot-q]')?.focus(); };
+  acts['slot-save'] = () => save();
+  acts['slot-off'] = () => { const { was } = form; run([slotOp(was, without(was))], `${norm(was.name) === norm(SAME) ? 'Dinner with Ryan and Micaela' : was.name} removed.`); };
+  document.addEventListener('input', (e) => { if (form && e.target.dataset.slotQ !== undefined) { form.q = e.target.value; $('#sheet [data-slot-list]').innerHTML = listHtml(); } });
+  document.addEventListener('change', (e) => { if (form && e.target.dataset.slotDay !== undefined) { form.date = e.target.value; draw(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.slotQ !== undefined && !e.isComposing) { e.preventDefault(); $('#sheet [data-slot-list] [data-act=slot-pick]')?.click(); } });
+
+  const text = () => planText(days().map((x) => ({ day: shortDay(x.d), meals: x.meals })));
+  const ownDates = () => slots().filter((s) => s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME)).map((s) => s.date);
+
+  return { ownDates, html, week, days, clearing, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && (m.name || m.same)).length };
+}

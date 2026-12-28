@@ -8,7 +8,6 @@ import { fanfare, thump } from '../docs/sounds.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
 import { factsOf } from '../docs/facts.js';
-import { planText } from '../docs/week.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { lookup, score, uses } from '../docs/switcher.js';
 import { allItems, covers, fridgeItems, mainItems, matching, rankByHave, sharing, sift } from '../docs/have.js';
@@ -114,10 +113,6 @@ test('in my fridge: the filters add up', () => {
   assert.equal(got({ section: 'Pantry', planned: 'yes' }), 'honey');
   assert.equal(got({ often: 'yes', lacking: 'yes' }), 'rice,leek');
   assert.equal(got({ lacking: 'yes' }, new Map([['honey', 'honey']])), 'rice,honey,leek');
-});
-
-test('the plan as text', () => {
-  assert.equal(planText([{ day: 'Sat', name: 'Pho' }, { day: 'Sun', name: '' }]), 'Sat: Pho');
 });
 
 test('cooking: the times in a step', () => {
