@@ -63,7 +63,7 @@ async function own() { // zxing, on a still of the picture
 
 export const SCAN = '<button type="button" class="btn" data-act="scan">Scan barcode</button>';
 
-// eat, from eating.js: { foods, editFood, at: the date and meal in view, shut: what a sheet does once it is closed }
+// eat, from eating.js: { foods, editFood, knownFood, at: the date and meal in view, shut: what a sheet does once it is closed }
 export function barcodes({ $, acts, forms, sheet, toast }, eat) {
   let run = null, to = null; // the camera or search that is on, and the date and meal it is for
 
@@ -99,7 +99,7 @@ export function barcodes({ $, acts, forms, sheet, toast }, eat) {
   async function found(code) {
     stop();
     const saved = eat.foods().find((f) => codeOf(f.barcode) === code);
-    if (saved) return eat.editFood(saved, to);
+    if (saved) return eat.knownFood(saved, to);
     navigator.vibrate?.(60);
     const mine = run = {}; // closing the sheet, or another number, calls the search off
     const video = $('#sheet video'); if (video) video.hidden = true;

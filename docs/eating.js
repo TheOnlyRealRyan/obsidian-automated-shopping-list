@@ -10,7 +10,8 @@ import { iso, plus, shortDay, spoken } from './dates.js';
 import { norm } from './vault.js';
 import { total } from './tally.js';
 import { macrosOf, say, settle } from './meals.js';
-import { SCAN, barcodes } from './barcode.js';
+import { SCAN, barcodes, codeOf } from './barcode.js';
+import { alike } from './alike.js';
 
 const SUB = ['breakfast', 'lunch', 'dinner', 'snacks'], REPEAT = ['breakfast', 'lunch', 'snacks'];
 const NONE = { from: '', details: '', cost: null, kcal: null, protein: null, carbs: null, fat: null, est: false };
@@ -117,6 +118,8 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
       hint(f, e.target.name);
     }
     if (f?.dataset.form === 'food' && e.target.name === 'per') units(f);
+    if (f?.dataset.form === 'food' && e.target.name === 'name') { foodAt.fresh = false; $('.problem', f).textContent = ''; showAlike(f); }
+    if (e.target.name === 'food-search') { look = e.target.value; refresh(); }
   });
   acts['eat-pick'] = (b) => fill(b.dataset.text);
   forms.eat = (f, d, wrong) => {
@@ -223,26 +226,70 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
 
   const saved = () => ctx().mine;
   const per = (f) => `${Math.round(f.kcal)} kcal ${f.each ? 'each' : `per 100 ${f.liquid ? 'ml' : 'g'}`}`;
-  // Opens the form of one food. prefill: any of its fields, also only a barcode. With a date and meal it is logged there as well,
-  // in the place of the line `was` if there is one
+  const amounts = (f) => `${per(f)}${f.portion && !f.each ? `, usually ${f.portion} ${f.liquid ? 'ml' : 'g'}` : ''}`;
+  const figures = (f) => MACROS.slice(1).filter((k) => f[k] !== null).map((k) => `${f[k]} g ${k}`).join(', ');
+  const inList = () => !over && route()[0] === 'meals' && route()[1] === 'foods'; // the page with the list, where nothing is logged
+  const unitOf = (f) => (f.each ? 'pieces' : f.liquid ? 'ml' : 'g');
+  function logFood(f, had, { date, meal, was }) {
+    const x = weighOne(`${had} ${f.each ? '' : unitOf(f) + ' '}${f.name}`, { ...ctx(), mine: [f] }), line = clean({ name: x.text, details: x.details, ...(x.v ?? {}), est: false });
+    if (was) change(date, meal, was, [line]); else add(date, meal, [line]);
+  }
+
+  // Opens the form of one food. prefill: any of its fields, also only a barcode. With a date and meal it can be logged there as well,
+  // in the place of the line `was` if there is one. edit: the saved food that this changes
   let foodAt = null;
-  function editFood(prefill = {}, { date = null, meal = null, grams = null, was = null, then = null } = {}) {
-    const p = { name: '', kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, each: false, barcode: '', source: '', ...prefill }, there = saved().find((f) => norm(f.name) === norm(p.name));
-    foodAt = { p, was, date, meal, old: there?.name ?? null };
+  function editFood(prefill = {}, { date = null, meal = null, grams = null, was = null, then = null, edit = null } = {}) {
+    const p = { name: '', kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, each: false, barcode: '', source: '', ...prefill };
+    foodAt = { p, was, date, meal, then, old: edit?.name ?? null, fresh: false, only: false };
     const opts = [['g', '100 g'], ['ml', '100 ml'], ['1', 'One piece']], on = p.each ? '1' : p.liquid ? 'ml' : 'g';
-    sheet(`${head(there ? 'Change a food' : 'New food')}<div class="in"><form data-form="food" novalidate>
-      <label><span>Name</span><input class="field" name="name" maxlength="80" autocomplete="off" value="${esc(p.name)}" placeholder="Cadbury Whole Nut"></label>
+    sheet(`${head(edit ? 'Change a food' : 'New food')}<div class="in"><form data-form="food" novalidate>
+      <label><span>Name</span><input class="field" name="name" maxlength="80" autocomplete="off" value="${esc(p.name)}" placeholder="Cadbury Whole Nut"></label><div class="alike" data-alike role="status"></div>
       <label><span>Figures on the label are for</span><select class="field" name="per">${opts.map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       ${energy.field(p.kcal)}${three(p)}
       <div class="four">${date ? '<label><span>You had, <i data-u></i></span><input class="field" name="had" inputmode="decimal" autocomplete="off" value="' + (p.each ? 1 : grams ?? p.portion ?? '') + '"></label>' : ''}<label><span>Usual portion, <i data-u></i></span><input class="field" name="portion" inputmode="decimal" autocomplete="off" value="${p.portion ?? ''}"></label></div>
-      ${date ? '<label class="check"><input type="checkbox" name="keep" checked><span>Keep in My foods</span></label>' : ''}
       ${p.barcode || p.source ? `<p class="muted small">${esc([p.source, p.barcode && `Barcode ${p.barcode}`].filter(Boolean).join('. '))}</p>` : ''}
-      <p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${there && !date ? '<button type="button" class="btn" data-act="food-off">Remove</button>' : ''}</div></form></div>`, '', shut(then ?? (date ? null : back)));
-    units($('[data-form=food]'));
+      <p class="problem" role="alert"></p><div class="row">${date ? `<button class="btn main">${was ? 'Save and update meal' : 'Add to meal'}</button><button type="button" class="btn grey" data-act="food-only">Just save to My foods</button>` : '<button class="btn main">Save</button>'}${edit && !date ? '<button type="button" class="btn" data-act="food-off">Remove</button>' : ''}</div></form></div>`, '', shut(then ?? (date || inList() ? null : back)));
+    const f = $('[data-form=food]'); units(f); showAlike(f);
   }
   function units(f) { const u = f.elements.per.value; for (const [i, el] of [...f.querySelectorAll('i[data-u]')].entries()) el.textContent = u === '1' ? (f.elements.had && !i ? 'pieces' : 'g') : u; }
+
+  // A new food that may be one that is saved already: asked while the name is typed, and again before it is saved
+  const alikeTo = (name) => (foodAt.old || foodAt.fresh ? [] : alike(name, saved()));
+  function showAlike(f) {
+    const list = alikeTo(f.elements.name.value), html = list.length ? `<p><b>Is it ${list.length > 1 ? 'one of these foods' : 'this food'} you already saved?</b></p>${list.map((x) => `<button type="button" class="line" data-act="food-same" data-name="${esc(x.name)}"><span><b>${esc(x.name)}</b><small>${amounts(x)}</small></span><span class="go">Use this</span></button>`).join('')}<button type="button" class="btn" data-act="food-fresh">No, it is a new food</button>` : '';
+    const el = $('[data-alike]', f); if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  acts['food-fresh'] = (b) => { const f = b.form; foodAt.fresh = true; $('.problem', f).textContent = ''; showAlike(f); f.elements.name.focus(); };
+  acts['food-same'] = (b) => {
+    const f = b.form, food = saved().find((x) => x.name === b.dataset.name), { p, was, date, meal, then } = foodAt, typed = typedIn(f), v = settle(typed, null), unit = f.elements.per.value;
+    const news = v.wrong || v.kcal === null ? null : { ...Object.fromEntries(MACROS.map((k) => [k, v[k] ?? food[k]])), liquid: unit === 'ml', each: unit === '1' };
+    knownFood(food, { date, meal, was, then, news, barcode: p.barcode, grams: amountOf(f.elements.had) });
+  };
+
+  // A food that is saved already, scanned again or picked in place of a new one: log it as it is, or change its details first.
+  // news: other figures that were found or typed for it. barcode: one to remember it by
+  let knownAt = null;
+  function knownFood(food, { date = null, meal = null, was = null, then = null, news = null, barcode = '', grams = null } = {}) {
+    const differs = news && (MACROS.some((k) => news[k] !== food[k]) || news.liquid !== food.liquid || news.each !== food.each), code = food.barcode || barcode;
+    if (code !== food.barcode) { food = { ...food, barcode: code }; store.add({ doc: 'foods', do: 'food', was: food.name, to: food }); }
+    knownAt = { food, date, meal, was, then, news: differs ? news : null };
+    sheet(`${head('Already in My foods')}<div class="in"><form data-form="known" novalidate><p><b>${esc(food.name)}</b><br><span class="muted">${esc([amounts(food), figures(food)].filter(Boolean).join('. '))}</span></p>
+      ${date ? `<label><span>You had, ${unitOf(food)}</span><input class="field short" name="had" inputmode="decimal" autocomplete="off" value="${food.each ? 1 : grams ?? food.portion ?? ''}"></label>` : ''}
+      <p>Do you want to update its details?${differs ? ` The new figures say ${per(news)}.` : ''}</p>
+      <p class="problem" role="alert"></p><div class="row">${date ? `<button class="btn main">No, ${was ? 'update the meal' : 'add to meal'}</button>` : '<button type="button" class="btn main" data-act="close">No, keep it</button>'}<button type="button" class="btn grey" data-act="food-update">Yes, update details</button></div></form></div>`, '', shut(then));
+  }
+  forms.known = (f, d, wrong) => {
+    const { food, date } = knownAt, had = amountOf(f.elements.had);
+    if (!date) return $('#sheet').close();
+    if (!had) return wrong(food.each ? 'Say how many you had.' : 'Say how much you had, such as 75.');
+    logFood(food, had, knownAt); $('#sheet').close(); toast(`${food.name} added.`);
+  };
+  acts['food-update'] = (b) => { const { food, news, ...to } = knownAt; editFood({ ...food, ...news }, { ...to, grams: amountOf(b.form.elements.had), edit: food }); };
+
+  acts['food-only'] = (b) => { foodAt.only = true; b.form.requestSubmit(); };
   forms.food = (f, d, wrong) => {
-    const { p, was, date, meal, old } = foodAt, name = String(d.get('name')).trim(), unit = d.get('per'), each = unit === '1', keepIt = !date || !!d.get('keep');
+    const { p, was, date, meal, old, only } = foodAt, name = String(d.get('name')).trim(), unit = d.get('per'), each = unit === '1', log = date && !only;
+    foodAt.only = false;
     if (!name) return wrong('Give the food a name.');
     const v = settle(typedIn(f), null), portion = amountOf(f.elements.portion), had = amountOf(f.elements.had);
     if (v.wrong) return wrong(v.wrong);
@@ -250,30 +297,39 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     if (!each && v.kcal > 902) return wrong(`Nothing has ${v.kcal} kcal per 100 ${unit}. If the label says kJ, choose kJ beside the energy.`);
     if (!each && (v.protein ?? 0) + (v.carbs ?? 0) + (v.fat ?? 0) > 101) return wrong(`Protein, carbs and fat add up to more than 100 g per 100 ${unit}. Check the figures.`);
     if (d.get('portion').trim() && !portion) return wrong('Type the usual portion as a number, such as 75.');
-    if (date && !had) return wrong(each ? 'Say how many you had.' : 'Say how much you had, such as 75.');
+    if (log && !had) return wrong(each ? 'Say how many you had.' : 'Say how much you had, such as 75.');
+    if (alikeTo(name).length) { showAlike(f); $('[data-alike]', f).scrollIntoView({ block: 'center' }); return wrong('Say first whether it is the food you already saved, under the name.'); }
+    if (saved().some((x) => norm(x.name) === norm(name) && norm(x.name) !== norm(old ?? ''))) return wrong(`My foods already has ${name}. Give this one another name.`);
     const to = { name, kcal: v.kcal, protein: v.protein, carbs: v.carbs, fat: v.fat, portion, liquid: unit === 'ml', each, barcode: p.barcode, source: p.source || 'Label' };
-    if (keepIt) store.add({ doc: 'foods', do: 'food', was: date ? null : old, to });
-    if (date) {
-      const x = weighOne(`${had} ${each ? '' : unit + ' '}${name}`, { ...ctx(), mine: [to] }), to2 = clean({ name: x.text, details: x.details, ...(x.v ?? {}), est: false });
-      if (was) change(date, meal, was, [to2]); else add(date, meal, [to2]);
-    }
-    $('#sheet').close(); toast(date ? `${name} added${keepIt ? ' and kept in My foods' : ''}.` : `${name} saved.`);
+    store.add({ doc: 'foods', do: 'food', was: old, to });
+    if (log) logFood(to, had, { date, meal, was });
+    $('#sheet').close(); toast(log ? `${name} added, and saved in My foods.` : `${name} saved in My foods.`);
   };
   acts['food-off'] = () => {
     const was = saved().find((f) => f.name === foodAt.old);
+    if (!was) return $('#sheet').close();
     store.add({ doc: 'foods', do: 'food', was: was.name, to: null }); $('#sheet').close();
     toast(`${was.name} removed from My foods. What you logged stays.`, ['Undo', () => { store.add({ doc: 'foods', do: 'food', was: null, to: was }); }], 8000);
   };
-  barcodes({ $, acts, forms, sheet, toast }, { foods: saved, editFood, at, shut });
+
+  // The page with every saved food
+  let look = '';
+  function foodListHtml() {
+    const all = [...saved()].sort((a, b) => a.name.localeCompare(b.name)), q = norm(look), list = all.filter((f) => !q || q.split(/\s+/).every((w) => norm(f.name).includes(w)) || (codeOf(look) && f.barcode === codeOf(look)));
+    if (!all.length) return '<p class="muted">Nothing saved yet. Add a food from its label, or scan its barcode.</p>';
+    return `<p class="muted small">${q ? `${list.length} of ` : ''}${all.length} food${all.length === 1 ? '' : 's'}. Choose one to change or remove it.</p><ul class="list foods">${list.map((f) => `<li><button class="line" data-act="food-edit" data-name="${esc(f.name)}"><span><b>${esc(f.name)}</b><small>${esc(amounts(f))}</small><small>${esc(figures(f))}</small></span><span class="go">Edit</span></button></li>`).join('')}</ul>`;
+  }
+  const foodsPage = () => `<div class="pad my-foods"><div class="top"><h1>My foods</h1><a class="btn" href="#/meals">Back to meals</a></div><div class="row"><button class="btn main" data-act="food-new">Add a food</button>${SCAN}</div><input class="field" type="search" name="food-search" aria-label="Search my foods" placeholder="Search" autocomplete="off" value="${esc(look)}"><div data-part="food-list">${foodListHtml()}</div></div>`;
+  barcodes({ $, acts, forms, sheet, toast }, { foods: saved, editFood, knownFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });
   function back() { foodsSheet(); }
   function foodsSheet() {
     const list = saved();
-    sheet(`${head('My foods')}<div class="in"><p class="muted">Save a food once from its label, then type an amount of it at any meal, such as 75 g Whole Nut. They are only for your macros.</p><button class="btn main" data-act="food-new" style="margin:14px 0">Add a food</button>
+    sheet(`${head('My foods')}<div class="in"><p class="muted">Save a food once from its label, then type an amount of it at any meal, such as 75 g Whole Nut. They are only for your macros.</p><div class="row" style="margin:14px 0"><button class="btn main" data-act="food-new">Add a food</button><a class="btn" href="#/meals/foods">See and edit all</a></div>
       ${list.length ? `<ul class="list foods">${list.map((f) => `<li><button class="line" data-act="food-use" data-name="${esc(f.name)}"><span><b>${esc(f.name)}</b><small>${per(f)}${f.portion && !f.each ? `, usually ${f.portion} ${f.liquid ? 'ml' : 'g'}` : ''}</small></span></button><button class="btn" data-act="food-edit" data-name="${esc(f.name)}" aria-label="Change ${esc(f.name)}">Change</button></li>`).join('')}</ul>` : ''}</div>`, '', shut(null));
   }
   acts['my-foods'] = foodsSheet;
   acts['food-new'] = () => editFood();
-  acts['food-edit'] = (b) => editFood(saved().find((f) => f.name === b.dataset.name));
+  acts['food-edit'] = (b) => { const f = saved().find((x) => x.name === b.dataset.name); if (f) editFood(f, { edit: f }); };
   acts['food-use'] = (b) => {
     const f = saved().find((x) => x.name === b.dataset.name), text = f.each ? `1 ${f.name}` : f.portion ? `${f.portion} ${f.liquid ? 'ml' : 'g'} ${f.name}` : `100 ${f.liquid ? 'ml' : 'g'} ${f.name}`;
     if (over) daySheet(); else $('#sheet').close();
@@ -311,11 +367,12 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   pages.meals = {
     title: 'Macros',
     html: () => {
+      if (route()[1] === 'foods') return foodsPage();
       if (!SUB.includes(route()[1])) { now = mealAt(new Date()); day = today(); }
-      return `<div class="plan eat"><section class="week head"><div class="top"><h1>Macros</h1><a class="btn" href="#/analytics/macros">See the charts</a></div><div data-part="rings"></div>${nav()}</section><section class="panel" aria-label="${cap(labelOf(kind()))}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section><section class="week rest"><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol>${kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}<p class="muted only">Only on your profile.</p></section></div>`;
+      return `<div class="plan eat"><section class="week head"><div class="top"><h1>Macros</h1><div class="row"><a class="btn" href="#/meals/foods">My foods</a><a class="btn" href="#/analytics/macros">Charts</a></div></div><div data-part="rings"></div>${nav()}</section><section class="panel" aria-label="${cap(labelOf(kind()))}"><div class="inner meal" data-part="meal-day">${panelHtml()}</div></section><section class="week rest"><div class="weeks" data-part="weeks">${when.nav()}</div><ol data-part="meal-week">${weekHtml()}</ol>${kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}<p class="muted only">Only on your profile.</p></section></div>`;
     },
     after: draw,
-    parts: { weeks: () => when.nav(), 'meal-week': weekHtml, 'meal-day': panelHtml },
+    parts: { 'food-list': foodListHtml, weeks: () => when.nav(), 'meal-week': weekHtml, 'meal-day': panelHtml },
   };
 
   return { openMeal, editFood, foods: saved, intake: (text) => intake(text, ctx()) };
