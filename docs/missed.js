@@ -2,7 +2,7 @@
 // The plan shows a quiet question on such a day, and Recipe check lists the dinners that were planned but not cooked.
 import { norm } from './vault.js';
 import { gone, iso, plus, spoken } from './dates.js';
-import { BIN, CHECK } from './lean.js';
+import { CHECK } from './lean.js';
 
 // Evenings without cooking. Any other dinner without a recipe is a dish like the rest: it can be marked as cooked, and counts in Analytics
 export const NOT_COOKED = ['Leftovers', 'Takeaways', 'Eating out'];
@@ -81,11 +81,11 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
   }
 
   const cooks = (date, name) => when.cooked().filter((c) => c.day === date && norm(c.name) === norm(name));
-  function past(d) { // what the day panel offers for such a day, or '' when it is empty
+  function past(d, off) { // what the day panel offers for such a day, or '' when it is empty
     const end = of(d), r = end.name && recipe(end.name), on = data(d.date, end.name), made = end.name ? cooks(d.date, end.name)[0] : null;
     if (!end.name) return '';
     const state = !dish(end.name) ? '' : end.is === 'cooked' ? '' : end.is === 'skipped' ? 'Skipped' : 'Not marked as cooked yet', done = end.is === 'cooked' && dish(end.name) ? (end.on ? 'Cooked on ' + spoken(end.on) : 'Cooked') : '', said = [state, !r && (state || done ? 'no recipe' : 'No recipe')].filter(Boolean).join(', ');
-    return chosen({ name: end.name, r, done, meta: (!r && meal.about(meal.entry(d.date, end.name))) || said, buttons: `${['ask', 'skipped'].includes(end.is) ? `<button class="btn main tick" data-act="was-cooked" ${on}>${CHECK}${end.is === 'ask' ? 'Mark as cooked' : 'Cooked after all'}</button>` : ''}${end.is === 'ask' ? `<button class="btn" data-act="was-skipped" ${on}>Skipped</button>` : ''}${r ? '' : meal.button(d.date, end.name, end.is !== 'ask')}${made ? `<button class="btn" data-act="score" data-name="${esc(made.name)}" data-at="${esc((made.day + ' ' + made.time).trim())}">Score</button>` : ''}`, clear: `<button type="button" class="icon" data-act="was-not" ${on} title="Remove dinner" aria-label="Remove dinner">${BIN}</button>` });
+    return chosen({ name: end.name, r, done, meta: (!r && meal.about(meal.entry(d.date, end.name))) || said, buttons: `${['ask', 'skipped'].includes(end.is) ? `<button class="btn main tick" data-act="was-cooked" ${on}>${CHECK}${end.is === 'ask' ? 'Mark as cooked' : 'Cooked after all'}</button>` : ''}${end.is === 'ask' ? `<button class="btn" data-act="was-skipped" ${on}>Skipped</button>` : ''}${r ? '' : meal.button(d.date, end.name, end.is !== 'ask')}${made ? `<button class="btn" data-act="score" data-name="${esc(made.name)}" data-at="${esc((made.day + ' ' + made.time).trim())}">Score</button>` : ''}`, off });
   }
   async function remove(date, name, title, yes) { // takes a dinner off a day that is over, and out of the history if it is there
     const made = cooks(date, name), r = recipe(name), { row, day } = find(date, name), note = when.weeks().days.get(date);

@@ -37,8 +37,8 @@ import { goals } from './goals.js';
 import { tracker } from './tracker.js';
 import { pastlog } from './pastlog.js';
 import { shopping } from './shopping.js';
-import { BIN, CHECK, svg, toolButton, filtersButton, offChip } from './lean.js';
-import { mealplan } from './mealplan.js';
+import { BIN, CHECK, PENCIL, svg, toolButton, filtersButton, offChip } from './lean.js';
+import { ICONS, mealplan } from './mealplan.js';
 import { reorder } from './reorder.js';
 import { facts } from './facts.js';
 import { missed as missing, isDish, NOT_COOKED } from './missed.js';
@@ -95,7 +95,6 @@ const node = (r, cls = '') => `<span class="node ${cls}"${paint(r)}></span>`;
 // A recipe in a list: a small photo, the name and the time. `more` is a second line, only for what the list was asked about
 const slim = (r, more = []) => { const sub = more.filter(Boolean).join(', '); return `${thumb.html(r)}<span class="what"><b>${esc(r.name)}</b>${sub ? `<small>${esc(cap(sub))}</small>` : ''}</span><span class="end">${esc(time(r))}</span>`; };
 const time = (r) => r.time.replace(/ plus .*/, '');
-const typeNames = (r) => r.types.map(cap).join(', ');
 const made = (r) => (r.madeAt ? 'Made ' + cooked.ago(r.madeAt) : 'Not made yet');
 const DAYS = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 const fullDay = (d) => (isDate(d) ? spoken(d) : DAYS[V.norm(d)] ?? d);
@@ -207,20 +206,27 @@ const SORT = svg('<path d="M7.500 4v16M7.500 20l-3.500-3.500M7.500 20l3.500-3.50
 const copyHtml = () => `<button type="button" class="icon" data-act="reorder" title="Reorder dinners" aria-label="Reorder dinners"${off(when.at < 0 || !sorter.can())}>${SORT}</button><button type="button" class="icon" data-act="send-plan" title="${sendWord} plan" aria-label="${sendWord} plan"${off(!slots.count())}>${COPY}</button>`;
 const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(when.at < 0 || !slots.left())}>Clear ${whichWeek(when.at)}</button>`;
 
-// The chosen day has a card of its own, as tall when it is empty as when it is full, so the list of recipes under it never moves.
-// The picture and the title open the recipe. `clear`: the button that takes the dinner off, `side`: the servings, `done`: it was cooked
+// The chosen day has a card with all of its meals. The picture and the title open the recipe.
+// `off`: the bin, `side`: the servings, `done`: it was cooked
 const OPEN = svg('<path d="M12 6.500c-2-1.500-4.500-2-8-2v13.500c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4.500c-3.500 0-6 .5-8 2zM12 6.500V20"/>');
-const chosen = ({ name, r, meta, done, side = '', buttons, clear }) => `<div class="now">${r ? `<a class="pic" href="${link(r.name)}" title="Open recipe" tabindex="-1" aria-hidden="true"${paint(r)}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" hidden>` : ''}<span class="open">${OPEN}</span></a>` : `<div class="pic">${DISH}</div>`}
-  <div class="name"><b title="${esc(name)}">${r ? `<a href="${link(r.name)}">${esc(name)}</a>` : esc(name)}</b>${clear}</div><p class="muted" title="${esc(meta)}">${done ? `<span class="cooked">${CHECK}${esc(done)}</span>` : ''}${esc(meta)}</p><div class="row">${side}${buttons}</div></div>`;
+const chosen = ({ name, r, kind = 'dinner', meta, done, side = '', buttons = '', off = '' }) => `<li class="item">${r ? `<a class="pic" href="${link(r.name)}" title="Open recipe" tabindex="-1" aria-hidden="true"${paint({ types: r.types.slice(0, 1) })}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" hidden>` : ''}<span class="open">${OPEN}</span></a>` : `<div class="pic plain">${ICONS[kind]}</div>`}
+  <div class="about"><div class="name"><b>${r ? `<a href="${link(r.name)}">${esc(name)}</a>` : esc(name)}</b>${off}</div><p class="muted"><small class="kind">${cap(kind)}</small>${done ? `<span class="cooked">${CHECK}${esc(done)}</span>` : ''}${esc(meta)}</p></div>${side || buttons ? `<div class="row">${side}${buttons}</div>` : ''}</li>`;
+const factsOf = (r) => cap([r.time, made(r).toLowerCase()].filter(Boolean).join(', '));
 function nowHtml() {
-  const d = plan()[sel], full = d && (over() || (!d.name && missed.of(d)) ? missed.past(d) : d.name && planned(d));
-  return full || `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a dinner from the recipes below.'}</p></div>`;
+  const day = slots.dayOf(sel), add = day?.date && !person.guest() ? `<button type="button" class="btn" data-act="slot-add" data-date="${day.date}">Add a meal</button>` : '';
+  const items = day ? day.meals.map((m, i) => {
+    const off = slots.own(m) ? `<button type="button" class="icon" data-act="slot-del" data-ask="yes" data-day="${esc(day.key)}" data-i="${i}" title="Remove" aria-label="Remove ${esc(m.name || m.meal)}">${BIN}</button>` : '';
+    if (m.d) return gone(m.d) || !m.d.name ? missed.past(m.d, off) : planned(m, off);
+    const r = m.name && recipe(m.name), change = m.slot && slots.own(m) ? `<button type="button" class="icon" data-act="slot" data-i="${slots.indexOf(m)}" title="Change" aria-label="Change ${esc(m.name || m.meal)}">${PENCIL}</button>` : '';
+    return chosen({ name: m.name || 'Nothing planned yet', r, kind: m.meal, meta: [m.with, r && factsOf(r)].filter(Boolean).join(', '), side: r && slots.own(m) ? serve.stepper(r) : '', off: change + off });
+  }) : [];
+  return items.length ? `<div class="now"><ul>${items.join('')}</ul>${add}</div>`
+    : `<div class="now blank"><p><b>Nothing ${over() ? 'recorded' : 'planned'}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a dinner from the recipes below.'}</p>${add}</div>`;
 }
-function planned(d) {
+function planned({ d, row, with: who }, off) {
   const r = recipe(d.name);
-  return chosen({ name: d.name, r, meta: r ? cap([typeNames(r), r.time, made(r).toLowerCase()].filter(Boolean).join(', ')) : meal.about(meal.entry(d.date, d.name)) || 'No recipe, so nothing from it is on the shopping list.', side: r ? serve.stepper(r) : '',
-    buttons: `${dish(d.name) ? `<button class="btn main tick" data-act="cooked" data-name="${esc(d.name)}" data-row="${sel}">${CHECK}Mark as cooked</button>` : ''}${r ? '' : meal.button(d.date, d.name)}`,
-    clear: `<button type="button" class="icon" data-act="clear" title="Clear dinner" aria-label="Clear dinner">${BIN}</button>` });
+  return chosen({ name: d.name, r, meta: [who, r ? factsOf(r) : meal.about(meal.entry(d.date, d.name)) || (who ? 'no recipe' : 'No recipe')].filter(Boolean).join(', '), side: r ? serve.stepper(r) : '', off,
+    buttons: `${dish(d.name) ? `<button class="btn main tick" data-act="cooked" data-name="${esc(d.name)}" data-row="${row}">${CHECK}Mark as cooked</button>` : ''}${r ? '' : meal.button(d.date, d.name)}` });
 }
 
 function choicesHtml() {
@@ -234,7 +240,7 @@ function choicesHtml() {
 
 const over = () => { const d = plan()[sel]; return d && gone(d) ? { d, end: missed.of(d) } : null; }; // the chosen day, if it has passed
 const dayTitle = () => esc(fullDay(over() ? over().d.date : plan()[sel]?.day ?? ''));
-const swapTitle = () => (person.guest() ? 'Recipes' : over() ? (over().end.name ? 'Had something else?' : 'What did you have?') : plan()[sel]?.name ? 'Swap it for' : 'Choose a dinner');
+const swapTitle = () => (person.guest() ? 'Recipes' : over() ? (over().end.name ? 'Had something else for dinner?' : 'What was for dinner?') : plan()[sel]?.name ? 'Swap the dinner for' : 'Choose a dinner');
 const panelHtml = () => `<h2 data-part="title">${dayTitle()}</h2>`;
 const panelBody = () => `<div class="slot" data-part="now">${nowHtml()}</div><section class="pickers"><h3 data-part="swap">${swapTitle()}</h3>${finder('plan')}<div data-part="choices">${choicesHtml()}</div></section>`;
 
@@ -664,14 +670,10 @@ const acts = {
   choose: (b) => (person.guest() ? acts.went(b) : choose(b.dataset.name, true)),
   text: (b) => choose(b.dataset.name, false),
   other: () => { other = !other; filtered('plan'); $('[data-form=other] input')?.focus(); },
-  clear: async () => {
-    const row = sel, { name, day } = plan()[row];
-    if (!await ask(`Clear ${name}?`, `It is taken off ${fullDay(day)}${person.swipes() ? ', for both of you' : ''}. It is not marked as cooked.`, 'Clear dinner', 'Keep it', true)) { if (!wide.matches) openDay(row); return; }
-    const d = planDay(row, '');
-    redrawPlan(row);
-    toast(`${name} cleared.`, ['Undo', () => { planDay(row, d.name, !!recipe(d.name), d); redrawPlan(row); }], 8000);
+  cooked: (b) => { const row = b.dataset.row; if (row !== undefined) return markCooked(dish(b.dataset.name), Number(row));
+    const days = when.days(0), i = days.findIndex((d) => d.date === iso(new Date()) && V.norm(d.name) === V.norm(b.dataset.name)); // from its own page: the dinner of today counts as that dinner
+    if (i < 0) markCooked(dish(b.dataset.name)); else markCooked(dish(b.dataset.name), i, days[i]);
   },
-  cooked: (b) => { const row = b.dataset.row; markCooked(dish(b.dataset.name), row === undefined ? undefined : Number(row)); },
   filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
   tool: (b) => { const { where, v } = b.dataset; other = false; tool[where] = tool[where] === v ? '' : v; if (find[where]) return filtered(where); refresh(); if (where === 'fridge' && tool.fridge && $('.stock .drawer').getBoundingClientRect().top < 100) scrollTo(0, 0); },
   went: (b) => { location.hash = link(b.dataset.name); },
@@ -760,7 +762,7 @@ const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
-const slots = mealplan({ ...app, when, missed, paint, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
+const slots = mealplan({ ...app, ask, when, missed, paint, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check({ ...app, missed }), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });

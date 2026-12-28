@@ -10,3 +10,4 @@ export const offChip = (label, data) => `<button type="button" class="chip" ${da
 
 export const CHECK = svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
 export const BIN = svg('<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10.300 10.500v5.500M13.700 10.500v5.500"/>');
+export const PENCIL = svg('<path d="M4.500 19.500l1-4.200L16.300 4.500l3.200 3.200L8.700 18.500zM14 6.800l3.200 3.200"/>');
