@@ -182,7 +182,6 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   acts['eat-copy'] = (b) => {
     const { date } = at(), meals = b.dataset.meals.split(',').filter((m) => !rows(date, m).length);
     for (const m of meals) add(date, m, rows(b.dataset.date, m).filter((l) => !isSkipped(l)));
-    toast(`${cap(and(meals))} filled in.`, ['Undo', () => { for (const m of meals) restore(date, m, []); }], 8000);
   };
 
   // ---------- one line ----------
@@ -318,7 +317,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const { food, date } = knownAt, had = amountOf(f.elements.had);
     if (!date) return $('#sheet').close();
     if (!had) return wrong(food.each ? 'Say how many you had.' : 'Say how much you had, such as 75.');
-    logFood(food, had, knownAt); $('#sheet').close(); toast(`${food.name} added.`);
+    logFood(food, had, knownAt); $('#sheet').close();
   };
   acts['food-update'] = (b) => { const { food, news, ...to } = knownAt; editFood({ ...food, ...news }, { ...to, grams: amountOf(b.form.elements.had), edit: food }); };
 
@@ -339,7 +338,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const to = { name, kcal: v.kcal, protein: v.protein, carbs: v.carbs, fat: v.fat, portion, liquid: unit === 'ml', each, barcode: p.barcode, source: p.source || 'Label' };
     store.add({ doc: 'foods', do: 'food', was: old, to });
     if (log) logFood(to, had, { date, meal, was });
-    $('#sheet').close(); toast(log ? `${name} added, and saved in My foods.` : `${name} saved in My foods.`);
+    $('#sheet').close();
   };
   acts['food-off'] = () => {
     const was = saved().find((f) => f.name === foodAt.old);

@@ -231,7 +231,7 @@ export function analytics({ person, journal, past, tracker, value, check, esc, k
     if (datesOf(name).some((x) => x.day === day)) return say(`${name} already has ${short(day)}.`);
     const last = history.split(r?.made), ops = [log(name, day, true, r?.made)];
     if (r && (!last || last.day < day)) ops.push(prop(r, day + 'T00:00:00')); // the note keeps the latest date
-    store.add(...ops); dates(name); toast(`${name} added for ${short(day)} ${day.slice(0, 4)}.`);
+    store.add(...ops); dates(name);
   };
 
   acts['date-off'] = (b) => {

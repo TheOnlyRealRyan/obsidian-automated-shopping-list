@@ -11,7 +11,7 @@ import { OPTIONS, fillDays, isWeekday, rank, scorer, shortlist, thrift } from '.
 export { fillDays, isWeekday, rank, thrift };
 const GOALS = [25, 30, 35, 40, 45, 50, 55, 60], GOAL = 40; // grams of protein a serving, on average over the week
 
-export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, edges, missed, joined, left, food, price, picture }) {
+export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, DEFAULTS, redrawPlan, nearby, edges, missed, joined, left, food, price, picture }) {
   let picks = [], off = new Set(), more = false, dice = new Map(), O = null, S = null; // every time it opens, all options are on and folded away. O and S: what it goes by, and the scorer, as of the last pick
   const today = () => iso(new Date()), goal = () => { const n = keep.get('protein goal', GOAL); return GOALS.includes(n) ? n : GOAL; };
   const days = () => plan().map((d) => (d.name ? d : { ...d, name: (missed.of(d)?.name ?? '') || joined(d.date) })); // the plan forgets what was cooked, and that counts for variety
@@ -151,10 +151,5 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     const op = (p, from, to) => ({ doc: 'plan', do: 'plan', row: p.row, day: p.day, from, to, link: true });
     store.add(...take.map((p) => op(p, '', p.name)));
     $('#sheet').close(); redrawPlan();
-    toast(dinners(take.length) + ' planned.', ['Undo', () => { // only the days that still hold what was suggested
-      const back = take.filter((p) => norm(plan()[p.row]?.name) === norm(p.name));
-      if (back.length) store.add(...back.map((p) => op(p, p.name, '')));
-      redrawPlan();
-    }], 10000);
   };
 }

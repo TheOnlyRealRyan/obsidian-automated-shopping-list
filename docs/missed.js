@@ -76,7 +76,7 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
     if (r) return markCooked(r, row, { day: date, date, name: r.name }, undo ?? undefined);
     const note = (to, said) => store.add({ doc: 'weeks', do: 'plan', day: date, to, link: false, said });
     note(name, 'yes'); redrawPlan();
-    const said = () => toast(`${name} added to ${spoken(date)}.`, ['Undo', () => { note(was?.name ?? '', was?.said ?? ''); undo?.(); redrawPlan(); }], 8000);
+    const said = () => { if (undo) toast(`${end.name} replaced by ${name}.`, ['Undo', () => { note(was?.name ?? '', was?.said ?? ''); undo(); redrawPlan(); }], 8000); };
     if (meal.entry(date, name)) said(); else meal.open({ date, meal: 'dinner', name }, said); // straight on to where it came from and its macros
   }
 

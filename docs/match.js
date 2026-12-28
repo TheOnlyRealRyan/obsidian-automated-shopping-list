@@ -238,7 +238,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
     const m = news[0], d = onPlan(m.name);
     keep.set('matches', [...seen, key(m)]);
     if (last && norm(last.name) === norm(m.name)) { last = null; refresh(); }
-    if (d) { toast(`${m.name} is a match, planned for ${fullDay(d.day)}.`, null, 9000); return check(); }
+    if (d) return check(); // planned already, so there is nothing to choose
     $('.cheer')?.remove();
     if (from) { const { el, on } = from; from = null; if (on) letGo(el); }
     windowFor(m.name); celebrate(recipe(m.name));
@@ -270,7 +270,6 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
     const [week, row] = $('[data-match-day]').value.split(':').map(Number), d = plan(week)[row], name = b.dataset.name;
     if (!d || d.name) { windowFor(name); return toast('That day was just taken. Choose another one.'); }
     showing = null; $('#sheet').close(); planDay(row, name, true, d);
-    toast(`${name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, '', true, d)], 8000);
   };
 
   return { check, paint, soon };

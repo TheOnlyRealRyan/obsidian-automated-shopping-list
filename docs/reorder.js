@@ -52,7 +52,6 @@ export function reorder({ $, esc, store, plan, recipe, node, fullDay, acts, shee
     // what is known about a dinner without a recipe moves along with it
     const along = list.some((d) => meal.entry(d.date, d.name)) ? ([i, j]) => [{ doc: 'meals', do: 'meal-swap', date: list[i].date, date2: list[j].date }] : () => [], both = (s) => [op(s), ...along(s)];
     store.add(...swaps.flatMap(both)); redrawPlan();
-    toast('Dinners reordered.', ['Undo', () => { store.add(...swaps.toReversed().flatMap(both)); redrawPlan(); }], 8000);
   };
 
   // ---------- dragging: by the stripes with a finger, so that the rest still scrolls, and by the whole row with a mouse ----------

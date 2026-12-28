@@ -45,9 +45,8 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
     return `<div class="gaps-in"><p>${there ? `${cap(m)} on ${esc(spoken(d.date))} has no macros yet` : `Nothing logged for ${m} on ${esc(spoken(d.date))}`}, so that day is not in your averages.</p><div class="row"><button class="btn" data-act="meal" data-date="${d.date}" data-meal="${kind}" data-name="${esc(there?.name ?? '')}">${there ? 'Add macros' : `Add ${m}`}</button>${there ? '' : `<button class="btn" data-act="skipped" data-date="${d.date}" data-meal="${kind}">I skipped it</button>`}</div></div>`;
   }
   acts.skipped = (b) => {
-    const { date, meal: m } = b.dataset, op = (to) => store.add({ doc: 'meals', do: 'meal', date, meal: m, to });
-    op({ name: SKIPPED, from: '', details: '', cost: null, kcal: 0, protein: 0, carbs: 0, fat: 0, est: false });
-    toast(`${cap(m === MY_DINNER ? 'dinner' : m)} on ${spoken(date)} marked as skipped.`, ['Undo', () => op(null)], 8000);
+    const { date, meal: m } = b.dataset;
+    store.add({ doc: 'meals', do: 'meal', date, meal: m, to: { name: SKIPPED, from: '', details: '', cost: null, kcal: 0, protein: 0, carbs: 0, fat: 0, est: false } });
   };
 
   function ringsHtml() {
@@ -69,7 +68,6 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
     const news = done.filter((x) => !was.includes(x));
     if (!box || !news.length) return;
     keep.set('rings', { date, done: [...was, ...news] });
-    toast(news.includes('all') ? 'All three rings are closed.' : `Protein target reached${streak > 1 ? `, ${streak} days in a row` : ''}.`, null, 6000);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const el = document.createElement('div'); el.className = 'burst cheer'; box.append(el);
     confetti(el, ['accent', 'chicken', 'seafood', 'vegetarian', 'beef'], { bits: news.includes('all') ? 44 : 16, reach: news.includes('all') ? 1 : .7 });
@@ -99,7 +97,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
     }
     if (!to.kcal || !to.protein) return wrong('Fill in both the kcal and the protein.');
     if (to.protein * 4 + (to.carbs ?? 0) * 4 + (to.fat ?? 0) * 9 > to.kcal * 1.05) return wrong('These macros add up to more than the kcal.');
-    saveTarget(to); $('#sheet').close(); toast('Targets saved.');
+    saveTarget(to); $('#sheet').close();
   };
   acts['goals-off'] = () => {
     const now = today(), was = note().targets.find((x) => x.date === now), old = was && Object.fromEntries(MACROS.map((k) => [k, was[k]]));
@@ -122,7 +120,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
     const s = String(d.get('kg')).trim().replace(/\s*kg$/i, ''), date = String(d.get('day')), n = /^\d+([.,]\d+)?$/.test(s) ? Math.round(numberOf(s) * 10) / 10 : 0;
     if (n < 30 || n > 300) return wrong('Type your weight in kg, such as 80.5.');
     if (!/^\d{4}-\d\d-\d\d$/.test(date) || date > today()) return wrong('Choose a date up to today.');
-    weigh(date, n); $('#sheet').close(); toast(`${kg(n)} saved for ${spoken(date)}.`);
+    weigh(date, n); $('#sheet').close();
   };
   acts['weight-off'] = (b) => {
     const { date } = b.dataset, was = note().weights.find((w) => w.date === date);

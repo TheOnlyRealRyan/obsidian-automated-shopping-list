@@ -65,10 +65,8 @@ const TEA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h14v4a6 6 
 const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11l-1.300 13H5.300zM4.500 13h10M10 8l1.500-6H15"/></svg>'; // a glass with a straw
 const NEW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h4v4l2 3v11H7V10l2-3zM7 13h8M19.500 3v6M16.500 6h6"/></svg>'; // a bottle and a plus
 
-export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh, scan }, { at, log, recipes, ctx, add, change, remove, restore, rows, ask, editFood, head, shut, macroText, say, macrosOf, amountOf }) {
+export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan }, { at, log, recipes, ctx, add, change, remove, ask, editFood, head, shut, macroText, say, macrosOf, amountOf }) {
   let cup = null, q = '', now = []; // the cup in the sheet, the search, and what the list shows
-  const added = (line, own, { date, meal }) => toast(`${line.name} added.`, ['Undo', () => restore(date, meal, own)], 8000);
-  function log1(line, to) { const own = [...rows(to.date, to.meal)]; add(to.date, to.meal, [line]); return own; }
 
   function doHtml() {
     const { date } = at(), of = (kind) => { const c = date && lastCup(kind, log(), date); return c ? cupText(c) : 'Set milk and sugar'; };
@@ -79,7 +77,7 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh
     const to = at(), kind = b.dataset.kind, last = lastCup(kind, log(), to.date);
     if (!last) return cupSheet({ kind, milk: MILKS[0], ml: 30, sugar: 0 }, to);
     const line = cupLine(kind, last, ctx().lists);
-    added(line, log1(line, to), to);
+    add(to.date, to.meal, [line]);
   };
 
   function cupSheet(c, { date, meal, was = null }) {
@@ -94,10 +92,9 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh
     const n = (k) => (d.get(k).trim() ? amountOf(f.elements[k]) : 0), ml = n('ml'), sugar = n('sugar'), { kind, date, meal, was } = cup;
     if (ml === null || ml > 500) return wrong('Type the milk in ml, such as 30.');
     if (sugar === null || sugar > 20) return wrong('Type the sugar in teaspoons, such as 1.5.');
-    const line = cupLine(kind, { milk: d.get('milk'), ml, sugar }, ctx().lists), own = was ? null : log1(line, cup);
-    if (was) change(date, meal, was, [line]);
+    const line = cupLine(kind, { milk: d.get('milk'), ml, sugar }, ctx().lists);
+    if (was) change(date, meal, was, [line]); else add(date, meal, [line]);
     $('#sheet').close();
-    if (own) added(line, own, { date, meal });
   };
   acts['cup-off'] = () => { remove(cup); };
 
@@ -115,9 +112,10 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh
   };
   document.addEventListener('input', (e) => { if (e.target.name === 'drink-search') { q = e.target.value; refresh(); } });
   function pick(x) {
-    const to = at(), own = log1(x.line, to);
+    const to = at();
+    add(to.date, to.meal, [x.line]);
     if (x.line.kcal === null) return ask(to.date, to.meal, [{ line: x.line, plate: null }]);
-    $('#sheet').close(); added(x.line, own, to);
+    $('#sheet').close();
   }
   acts.drink = (b) => { const x = now[b.dataset.i]; if (x) pick(x); };
   forms.drink = () => { if (q.trim() && now[0]) pick(now[0]); };

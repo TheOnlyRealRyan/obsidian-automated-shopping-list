@@ -20,7 +20,7 @@ export function macrosOf(r, text, list) { // { sum, now: the estimate, own: type
 const FIELDS = [...M.KEYS, 'macros'];
 export const noteOps = (doc, values) => FIELDS.map((key) => ({ doc, do: 'prop', key, value: values ? String(values[key] ?? '') : null }));
 
-export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, recipeDoc, acts, forms, sheet, toast }) {
+export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, recipeDoc, acts, forms, sheet }) {
   let list = null, from = null, known = new Map();
   const of = (r) => {
     const note = store.view().macros ?? '';
@@ -70,7 +70,6 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
     if (any && (!typed.kcal || Object.values(typed).some((v) => v && !/^\d+(\.\d+)?$/.test(v)))) return wrong('Type numbers only, and at least the kcal.');
     store.add(...noteOps(recipeDoc(r.name), any ? { ...typed, macros: 'own' } : of(r).now));
     $('#sheet').close();
-    toast(any ? 'Macros saved.' : 'Back to the estimate.');
   };
 
   // Every note without the estimate it should hold now. Typed figures are never touched
@@ -79,7 +78,6 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
     const put = stale();
     store.add(...put.flatMap(([r, m]) => noteOps(recipeDoc(r.name), m.now)));
     $('#sheet').close();
-    toast(`Estimates added to ${put.length === 1 ? '1 note' : put.length + ' notes'}. Saving takes a minute or two.`, null, 8000);
   };
   const keepNote = (name) => { const r = recipe(name), m = r && of(r); if (m?.stale) store.add(...noteOps(recipeDoc(r.name), m.now)); }; // a recipe added or changed here
   return { line, short, brief, serving, portion, sorts, keepNote };

@@ -14,7 +14,7 @@ export const gapsOf = (r) => Object.keys(CHECKS).filter((k) => !CHECKS[k][1](r))
 export const unhealthy = (recipes) => recipes.map((r) => ({ r, gaps: gapsOf(r) })).filter((x) => x.gaps.length)
   .sort((a, b) => a.r.types.some((t) => PARTS.includes(t)) - b.r.types.some((t) => PARTS.includes(t)) || b.gaps.length - a.gaps.length || a.r.name.localeCompare(b.r.name));
 
-export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, link, acts, forms, sheet, toast, refresh, missed }) {
+export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, link, acts, forms, sheet, refresh, missed }) {
   let only = '';
   const save = (name, fields) => store.add({ doc: recipeDoc(name), do: 'edit', fields });
   const list = () => unhealthy(recipes()).filter((x) => !only || x.gaps.includes(only));
@@ -35,7 +35,6 @@ export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, li
   acts['check-season'] = (b) => {
     const { name, season } = b.dataset;
     save(name, { season: [season] });
-    toast(`${name} is a ${season} recipe now.`, ['Undo', () => save(name, { season: [] })], 8000);
   };
 
   // ---------- filling in one recipe, and on to the next ----------
@@ -70,7 +69,6 @@ export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, li
     if (fields.time && filters.minutes(fields.time) === null) { $('#sheet [name=time]').focus(); return say('This time cannot be read. Write it like 45 min or 1 h 30 min.'); }
     save(name, fields);
     if (after) fix(recipe(after.name)); else $('#sheet').close();
-    toast(`${name} saved.`);
   };
 
   const intro = '<p class="muted" style="margin-bottom:14px">Suggestions, filters and the shopping list work from these details. What you fill in goes into the recipe’s note.</p>';

@@ -103,7 +103,7 @@ const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
 
 // ---------- on the page ----------
 
-export function mealplan({ $, esc, store, person, wide, when, missed, meal, recipe, recipes, node, paint, plan0, acts, sheet, toast, refresh, redrawPlan, planDay, fullDay, PARTS, DEFAULTS, isSel, link }) {
+export function mealplan({ $, esc, store, person, wide, when, missed, meal, recipe, recipes, node, paint, plan0, acts, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
   const me = () => person.me(), pair = () => !PLANNERS[me()], partner = () => MATCHERS.find((p) => p !== me());
   let read = {}, their = {};
   const slots = () => { const text = store.view().mealplan; if (read.text !== text) read = { text, list: readSlots(text) }; return read.list; };
@@ -193,7 +193,7 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
     if (list.length) store.add(...list.map(([op]) => op));
     if ($('#sheet').open) $('#sheet').close();
     redrawPlan();
-    toast(text, list.length ? ['Undo', () => { store.add(...list.toReversed().map(([, op]) => op)); redrawPlan(); }] : null, 8000);
+    if (text) toast(text, list.length ? ['Undo', () => { store.add(...list.toReversed().map(([, op]) => op)); redrawPlan(); }] : null, 8000);
   }
   // Clearing a week: the rows of `me`. A meal shared with Abby stays for the others when Abby clears, and goes for both when Ryan or Micaela does
   const without = (s) => { const who = pair() ? s.who.filter((p) => !MATCHERS.includes(p)) : s.who.filter((p) => p !== me()); return who.length ? { ...s, who } : null; };
@@ -225,11 +225,13 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
     return `${own ? `<button type="button" class="btn main own" data-act="slot-pick" data-name="${esc(typed)}">Add “${esc(typed)}”</button>` : ''}${extra.length ? `<div class="row">${extra.map((n) => `<button type="button" class="chip" data-act="slot-pick" data-name="${n}">${n}</button>`).join('')}</div>` : ''}
       <ul class="list">${list.map((x) => `<li><button type="button" class="pick" data-act="slot-pick" data-name="${esc(x.name)}">${node(x.r, x.r ? '' : 'empty')}<b>${esc(x.name)}</b><span class="sub">${esc(x.sub)}</span></button></li>`).join('')}</ul>${!list.length && !typed ? '<p class="muted">Type what it is, or part of a recipe’s name.</p>' : ''}`;
   }
+  function there() { // the dinner that this one takes the place of
+    const d = form.meal === 'dinner' ? planOn(form.date) : null, own = pair() ? ownDinner(form.date) : null;
+    return form.meal !== 'dinner' ? '' : pair() ? (form.together ? d && nameOf(d) : own && !is(own, form.was) ? own.name : '') : form.together ? '' : d && nameOf(d);
+  }
   function whatHtml() {
     if (!form.meal) return '';
-    const now = theirs(form.date), d = form.meal === 'dinner' ? planOn(form.date) : null, own = pair() ? ownDinner(form.date) : null;
-    const there = form.meal !== 'dinner' ? '' : pair() ? (form.together ? d && nameOf(d) : own && !is(own, form.was) ? own.name : '') : form.together ? '' : d && nameOf(d);
-    const note = there && norm(there) !== norm(form.name) ? `<p class="muted">Replaces ${esc(there)}.</p>` : '';
+    const now = theirs(form.date), old = there(), note = old && norm(old) !== norm(form.name) ? `<p class="muted">Replaces ${esc(old)}.</p>` : '';
     const who = `<div class="field-of"><h3 id="slot-who">Who is it for?</h3><div class="seg" role="group" aria-labelledby="slot-who">${[[true, both()], [false, form.meal === 'dinner' && pair() ? 'Separate dinner' : 'Just me']].sort(([a]) => (a === usual() ? -1 : 1)).map(([v, t]) => `<button type="button" data-act="slot-who" data-v="${v}" aria-pressed="${form.together === v}">${esc(t)}</button>`).join('')}</div></div>`;
     if (joining() && form.was && !form.name) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>.` : 'They have no dinner planned yet.'} Your plan follows it if they change it.</p><div class="row"><button type="button" class="btn main" data-act="slot-save">Save</button><button type="button" class="btn" data-act="slot-off">Remove</button></div>`;
     if (joining() && (now || form.name)) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>. Your plan follows it if they change it.` : `<b>${esc(form.name)}</b> becomes the dinner for all three of you.`}</p><button type="button" class="btn main" data-act="slot-save">${now ? 'Join them' : 'Add for everyone'}</button>`;
@@ -257,14 +259,14 @@ export function mealplan({ $, esc, store, person, wide, when, missed, meal, reci
   }
   // A dinner on a day that is over is recorded, as from the day's own panel, and counts in the history
   function save() {
-    const { date, meal: kind, name, together, was } = form, on = fullDay(date), late = kind === 'dinner' && gone({ date }) && !was && together === pair();
+    const { date, meal: kind, name, together, was } = form, old = there(), late = kind === 'dinner' && gone({ date }) && !was && together === pair();
     if (late) {
       const row = when.days().findIndex((d) => d.date === date);
       $('#sheet').close();
       return row >= 0 ? missed.record(row, name) : undefined;
     }
     const list = steps({ date, meal: kind, together, name }, was), what = joining() ? theirs(date) || name || 'Dinner with Ryan and Micaela' : name;
-    run(list, was ? `${what} saved.` : `${what} added to ${on}, ${kind}.`);
+    run(list, old && norm(old) !== norm(name) ? `${old} replaced by ${what}.` : '');
   }
 
   acts['slot-add'] = (b) => (b.dataset.date ? open({ date: b.dataset.date, any: when.at < 0 }) : acts.day(b));

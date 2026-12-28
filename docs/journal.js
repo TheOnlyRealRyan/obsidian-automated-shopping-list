@@ -27,7 +27,7 @@ export function journal(app) {
 
   // ---------- scoring ----------
 
-  let news = '', marking = false; // what saving brought, for the message that also has the Undo
+  let news = ''; // what saving brought, for the message that also has the Undo
 
   // One cook. `fresh` is what came with marking it as cooked just now: { was: badges before it, undo }
   function score(name, when, { fresh, minutes } = {}) {
@@ -42,7 +42,7 @@ export function journal(app) {
       <label><span>What to change next time</span><textarea class="field" name="next" rows="2" maxlength="600" placeholder="Less salt, 10 minutes longer in the oven">${esc(x.next)}</textarea></label>
       <label><span>Minutes it took</span><input class="field short" name="minutes" type="number" inputmode="numeric" min="1" max="1440" value="${x.minutes ?? minutes ?? ''}">${book()(name).goal ? `<small>The recipe says ${book()(name).goal} min.</small>` : ''}</label>
       <p class="problem" role="alert"></p><div><button class="btn main">Save</button></div></form></div>`, '', fresh ? () => { toast(`${x.name} marked as cooked.${news ? ' ' + news : ''}`, ['Undo', fresh.undo], 10000); news = ''; } : null);
-    news = ''; marking = !!fresh;
+    news = '';
     return true;
   }
   acts.score = (b) => score(b.dataset.name, b.dataset.at);
@@ -57,7 +57,6 @@ export function journal(app) {
     const got = [...earned().values()].filter((b) => !before.has(b.id));
     news = got.length ? `Badge earned: ${got.map((b) => b.title).join(', ')}.` : minutes && first && first !== x && minutes < first.minutes ? `A personal best: ${minutes} min.` : '';
     $('#sheet').close();
-    if (!marking) { toast(news || 'Saved.', null, news ? 6000 : 4000); news = ''; }
   };
 
   // ---------- the clock ----------
@@ -173,7 +172,6 @@ export function journal(app) {
       list.forEach((s, i) => { drawSlide(one, s, i, list.length, .5); c.drawImage(one, gap + i * (540 + gap), gap); });
       const a = document.createElement('a'); a.href = URL.createObjectURL(await new Promise((done) => el.toBlob(done, 'image/png'))); a.download = name + '.png'; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      toast('Saved as ' + a.download + '.');
     } catch (e) { if (e.name !== 'AbortError') toast('The story could not be shared. Try again.'); } finally { b.disabled = false; }
   };
   let shownRows = [];

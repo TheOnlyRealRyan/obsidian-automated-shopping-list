@@ -110,7 +110,8 @@ export function barcodes({ $, acts, forms, sheet, toast }, eat) {
     if (run !== mine) return;
     run = null;
     eat.editFood(got?.food ?? { barcode: code }, to);
-    toast(failed ? 'Open Food Facts cannot be reached. Type the figures from the label, or scan again later.' : !got ? 'Open Food Facts does not have this product. Type the label once and the next scan finds it.' : got.food.kcal === null ? 'This product has no figures yet. Type them from the label once.' : got.doubt ? 'These figures do not add up. Compare them with the label before you save.' : 'Found in Open Food Facts. Compare it with the label before you save.', null, 8000);
+    const doubt = failed ? 'Open Food Facts cannot be reached. Type the figures from the label, or scan again later.' : !got ? 'Open Food Facts does not have this product. Type the label once and the next scan finds it.' : got.food.kcal === null ? 'This product has no figures yet. Type them from the label once.' : got.doubt ? 'These figures do not add up. Compare them with the label before you save.' : '';
+    if (doubt) toast(doubt, null, 8000);
   }
 
   acts.scan = () => {

@@ -31,14 +31,14 @@ export function ideas({ $, esc, store, plan, planDay, recipe, node, fullDay, act
   acts['idea-on'] = (b) => {
     const row = Number(b.dataset.row), name = now.name, d = planDay(row, name, !!recipe(name));
     $('#sheet').close();
-    toast(`${name} planned for ${fullDay(d.day)}.`, ['Undo', () => planDay(row, d.name, !!recipe(d.name))], 8000);
+    if (d.name && norm(d.name) !== norm(name)) toast(`${d.name} replaced by ${name}.`, ['Undo', () => planDay(row, d.name, !!recipe(d.name))], 8000);
   };
   forms.idea = (f, d, say) => {
     const name = cleanName(d.get('name'));
     if (!name) return say('Give the dish a name.');
     if (all().some((i) => norm(i.name) === norm(name))) return say(`${name} is already on the list.`);
     op(writeIdea(name, d.get('note')), true);
-    $('#sheet').close(); toast(`${name} added to the ideas.`);
+    $('#sheet').close();
   };
 
   const find = (name) => name && all().find((i) => norm(i.name) === norm(name));

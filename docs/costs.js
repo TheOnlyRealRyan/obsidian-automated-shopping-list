@@ -54,7 +54,7 @@ export const round = (n) => (n < 20 ? Math.round(n) : Math.round(n / 5) * 5); //
 export const noteCost = (ingredients) => { const { total } = estimate(ingredients); return total ? '~R' + round(total) : ''; };
 const rand = (n) => 'R' + String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
 
-export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, forms, sheet, toast, serve }) {
+export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, forms, sheet, serve }) {
   const known = new Map(); // ingredients -> estimate, so that a redraw does not work out the week again
   const guess = (r) => { if (known.size > 300) known.clear(); if (!known.has(r.ingredients)) known.set(r.ingredients, estimate(r.ingredients)); return known.get(r.ingredients); };
   const textOf = (r) => store.view().recipes.get(norm(r.name))?.text ?? '';
@@ -86,7 +86,6 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
     if (typed && !n) return wrong('Type an amount in rand, such as 180.');
     store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: typed ? 'R' + n : noteCost(r.ingredients) });
     $('#sheet').close();
-    toast(typed ? 'Cost saved.' : 'Back to the estimate.');
   };
 
   // Every note whose cost is empty or an older estimate, with the estimate it should hold now. A typed cost is never touched
@@ -95,7 +94,6 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
     const put = stale();
     store.add(...put.map(([r, now]) => ({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: now })));
     $('#sheet').close();
-    toast(`Estimates added to ${put.length === 1 ? '1 note' : put.length + ' notes'}. Saving takes a minute or two.`, null, 8000);
   };
 
   // A recipe added or changed here takes its estimate along to the note, unless a cost was typed there

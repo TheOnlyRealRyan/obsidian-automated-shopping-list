@@ -173,7 +173,7 @@ export function roulette({ $, keep, esc, plan, planDay, recipes, recipe, time, m
   acts['roulette-take'] = () => {
     const row = g.row, name = g.hit.name, d = planDay(row, name);
     $('#sheet').close(); redrawPlan();
-    toast(`${name} planned for ${fullDay(d.day)}.`, ['Undo', () => { planDay(row, d.name, !!recipe(d.name), d); redrawPlan(); }], 8000);
+    if (d.name && d.name !== name) toast(`${d.name} replaced by ${name}.`, ['Undo', () => { planDay(row, d.name, !!recipe(d.name), d); redrawPlan(); }], 8000);
   };
   document.addEventListener('change', (e) => { if (g && e.target.dataset.rouletteDay !== undefined) g.row = Number(e.target.value); });
 }

@@ -142,7 +142,6 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     if (!m.text && !m.from && !typed && v.kcal === null) return wrong('Fill in at least one of these.');
     store.add({ doc: 'meals', do: 'meal', date: m.date, meal: 'dinner', to: { name: m.name, from: m.from, details: m.text, cost: typed ? numberOf(typed) : null, ...v } });
     if ($('#sheet').open) $('#sheet').close();
-    toast(`${m.name} saved${v.kcal === null ? ', without macros' : ''}.`);
   };
   acts['meal-off'] = (b) => {
     const { date } = b.dataset, was = get(date, 'dinner'), op = (to) => store.add({ doc: 'meals', do: 'meal', date, meal: 'dinner', to });

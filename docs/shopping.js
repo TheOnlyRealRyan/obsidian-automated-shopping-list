@@ -164,9 +164,7 @@ export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts
     const { item, to } = b.dataset, i = itemOf(item);
     $('#sheet').close();
     if (!i || i.aisle === to) return;
-    const was = i.aisle, move = (a) => change({ do: 'section', item, to: a === aisle(i.name) ? '' : a });
-    move(to);
-    toast(`${i.name} moved to ${to}.`, ['Undo', () => move(was)], 8000);
+    change({ do: 'section', item, to: to === aisle(i.name) ? '' : to });
   };
   acts['shop-off'] = (b) => {
     const i = itemOf(b.dataset.item);
@@ -180,7 +178,6 @@ export function shopping({ $, esc, cap, keep, store, person, recipe, pages, acts
     for (const item of typed) change({ do: 'extra', item, on: true });
     const added = typed.map((t) => { const { key } = readExtra(t); return items().find((i) => i.key === key || norm(i.name) === key); }).filter(Boolean);
     for (const i of added) { leaving.delete(i.key); if (i.have) change({ do: 'tick', item: i.key, on: false }); } // ticked last time, wanted again
-    toast(added.length === 1 ? `${added[0].name} added under ${added[0].aisle}.` : `${added.length} items added.`);
   };
 
   return { text };

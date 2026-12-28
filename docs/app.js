@@ -253,7 +253,7 @@ function choose(name, isRecipe) {
   if (over()) { find.plan.q = ''; if (!wide.matches) $('#sheet').close(); missed.record(row, name); if (wide.matches && route()[0] === 'plan') openDay(row); return; }
   const d = planDay(row, name, isRecipe);
   find.plan.q = '';
-  if (!wide.matches) { $('#sheet').close(); toast(`${name} planned for ${fullDay(d.day)}.`, ...(isRecipe || !d.date ? [] : [['Add details', () => meal.open({ date: d.date, meal: 'dinner', name })], 8000])); return; }
+  if (!wide.matches) { $('#sheet').close(); if (before && before !== name) toast(`${before} replaced by ${name}.`, ['Undo', () => { planDay(row, before, !!recipe(before), d); redrawPlan(); }], 8000); return; }
   const next = before ? -1 : plan().findIndex((x, i) => i > row && !x.name);
   openDay(next >= 0 ? next : row);
 }
@@ -384,14 +384,12 @@ function saveRecipe(form) {
     for (const k in fields) if (String(fields[k]).trim() === String(form.was[k]).trim()) delete fields[k];
     if (!now) { $('.problem', form).textContent = 'This recipe was removed in Obsidian. Copy what you need and add it as a new recipe.'; return; }
     if (Object.keys(fields).length) store.add({ doc: recipeDoc(name), do: 'edit', fields });
-    toast('Changes saved.');
   } else {
     name = V.cleanName(d.get('name'));
     const bad = !name ? 'Give the recipe a name.' : recipe(name) ? `There is already a recipe called ${recipe(name).name}. Use another name, or edit that one.` : '';
     if (bad) { $('.problem', form).textContent = bad; const el = $('[name=name]', form); el.setAttribute('aria-invalid', 'true'); el.focus(); return; }
     store.add({ doc: recipeDoc(name), do: 'new', name, text: V.newRecipe(name, fields) });
     idea.used(route()[1]);
-    toast(name + ' added.', sel !== null && plan()[sel] && !plan()[sel].name ? ['Plan it for ' + fullDay(plan()[sel].day), ((row, d) => () => planDay(row, name, true, d))(sel, plan()[sel])] : null, 8000);
   }
   price.keepNote(name); food.keepNote(name);
   dirty = false;
@@ -438,6 +436,8 @@ function frame(page, arg) {
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }
 
+// Only for what matters: something removed, cleared or replaced (with an Undo), something that went wrong, or what cannot be seen on
+// the page. Adding and saving show by themselves, so they stay quiet
 function toast(text, action, ms = 4000) {
   const el = document.createElement('div');
   el.className = 'toast'; el.innerHTML = `<span>${esc(text)}</span>`;

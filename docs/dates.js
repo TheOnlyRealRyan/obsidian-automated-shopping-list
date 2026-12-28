@@ -191,7 +191,6 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
     const text = store.view().weeks, want = { calendar: d.get('calendar') ? 'on' : 'off', 'dinner time': d.get('dinner time'), defrost: d.get('defrost') ? 'on' : 'off', 'defrost time': d.get('defrost time') };
     const ops = Object.entries(want).filter(([k, v]) => getProp(text, k) !== v).map(([key, value]) => ({ doc: 'weeks', do: 'prop', key, value }));
     if (ops.length) store.add(...ops);
-    toast('Calendar settings saved.');
   };
 
   const name = () => { const t = title(at); return known() ? `${t.charAt(0).toLowerCase() + t.slice(1)}, ${range(at)},` : 'this week'; };
