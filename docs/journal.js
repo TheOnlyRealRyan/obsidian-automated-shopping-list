@@ -1,9 +1,10 @@
 // Scoring a dinner, the cooking clock, On this day, and the two Analytics sections built on them:
 // the monthly report, and the passport with the badges. The counting is in cooks.js, the pictures in story.js.
 import { norm } from './vault.js';
-import { filters } from './vault-scripts.js';
+import { filters, history } from './vault-scripts.js';
 import { groupLink } from './sidebar.js';
 import { bars } from './charts.js';
+import { BIN, PENCIL } from './lean.js';
 import { at, badges, best, bookOf, dayOf, dinnersOf, howLong, monthName, monthsOf, onThisDay, passport, readCooks, report, reportMonth, slides, streaks } from './cooks.js';
 import { drawSlide, fonts, pictures } from './story.js';
 
@@ -13,7 +14,7 @@ const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const ICONS = { first: 'M12 5v14M5 12h14', week5: 'M4 11l8-7 8 7v9H4z', days3: 'M5 19V13M12 19V9M19 19V5', days7: 'M3 17l5-6 4 3 8-9M15 5h5v5', weeks4: 'M4 6h16v14H4zM4 10.500h16M8 3v4M16 3v4', new10: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.500 8.500l-2 5-5 2 2-5z', new30: 'M5 4.500A1.500 1.500 0 0 1 6.500 3H19v18H6.500A1.500 1.500 0 0 1 5 19.500zM9 8h6', all25: 'M5 10h14v5a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zM9 3v4M15 3v4', all100: 'M7 4h10v6a5 5 0 0 1-10 0zM12 15v5M8 20h8M7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4', place5: 'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 8.500v3', place10: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18', clock1: 'M12 6a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15zM12 10v4l2.500 1.500M9.500 3h5', clock10: 'M13 3L5 13.500h6L10 21l9-11h-6.500z', score10: 'M12 3.200l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100-5.400-3-5.400 3 1.100-6.100L3.2 9.6l6.1-.8z', back: 'M4 12a8 8 0 1 0 3-6.200M4 4v5h5' };
 
 export function journal(app) {
-  const { $, esc, keep, store, recipes, recipe, plan, node, link, time, acts, forms, shared, sheet, toast, refresh, PARTS } = app;
+  const { $, esc, keep, store, recipes, recipe, recipeDoc, node, link, time, acts, forms, shared, sheet, toast, refresh, PARTS } = app;
   const today = () => dayOf(new Date()), me = () => app.person?.me?.() || '';
   const date = (day, year = true) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) }); };
   const goalOf = (r) => filters.minutes(time(r)); // without "plus 2 h marinating", which nobody races
@@ -25,38 +26,92 @@ export function journal(app) {
   const op = (x, more) => ({ doc: 'history', do: 'rate', name: x.name, at: at(x), ...more });
   const small = (n) => `<span class="score">${STAR}${num(n)}</span>`;
 
-  // ---------- scoring ----------
+  // ---------- one window for a cook: its date, score, note and minutes ----------
 
+  const log = (name, x, on, was) => ({ doc: 'history', do: 'cook', on, name, at: at(x), was, ...(recipe(name) ? {} : { link: name }) });
+  const prop = (r, value) => ({ doc: recipeDoc(r.name), do: 'prop', key: 'last made', value });
+  const stamp = (x) => x.day + 'T' + (x.time || '00:00') + ':00';
+  const onDay = (name, day) => rowsOf(name).filter((x) => x.day === day).at(-1);
+  const full = (x) => new Date(x.day + 'T12:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   let news = ''; // what saving brought, for the message that also has the Undo
 
-  // One cook. `fresh` is what came with marking it as cooked just now: { was: badges before it, undo }
-  function score(name, when, { fresh, minutes } = {}) {
-    const x = rowsOf(name).find((r) => at(r) === when);
-    if (!x) return false;
-    const mine = x.ratings.find((r) => norm(r.who) === norm(me()))?.n ?? null, others = x.ratings.filter((r) => norm(r.who) !== norm(me()));
-    const got = fresh ? [...earned().values()].filter((b) => !fresh.was.has(b.id)) : [];
-    sheet(`<div class="shut"><h2>${fresh ? 'How was it?' : 'Score this dinner'}</h2><button class="btn" data-act="close">${fresh ? 'Not now' : 'Close'}</button></div><div class="in">
-      <p><b>${esc(x.name)}</b><br><span class="muted">${esc(date(x.day))}${x.minutes ? ', ' + esc(raced(x)) : ''}</span></p>
+  // `when` is the cook to change, without it one is added. `fresh`: it was put in the history just now, { was: badges before it, undo }.
+  // `done`: straight after cooking
+  function entry(name, when, { fresh, minutes, done } = {}) {
+    const x = when ? rowsOf(name).find((r) => at(r) === when) : null;
+    if (when && !x) return false;
+    const mine = x?.ratings.find((r) => norm(r.who) === norm(me()))?.n ?? null, others = x?.ratings.filter((r) => norm(r.who) !== norm(me())) ?? [];
+    const got = fresh ? [...earned().values()].filter((b) => !fresh.was.has(b.id)) : [], goal = name && book()(name).goal, c = !x && name ? clock.read(name) : null;
+    const said = x?.minutes ? raced(x) : done && c ? raced({ name, minutes: c.minutes }, rowsOf(name)) : '', before = !x && !done && name ? [...rowsOf(name)].reverse() : [];
+    sheet(`<div class="shut"><h2>${fresh || done ? 'How was it?' : x ? 'Change this date' : name ? 'Add a date' : 'Add a past date'}</h2><button class="btn" data-act="close">${fresh || done ? 'Not now' : 'Close'}</button></div><div class="in">
+      ${name ? `<p><b>${esc(name)}</b>${fresh || said ? `<br><span class="muted">${esc([fresh && date(x.day), said].filter(Boolean).join(', '))}</span>` : ''}</p>` : ''}
       ${got.map((b) => `<p class="earned">${badgeIcon(b.id)}<span><b>Badge earned: ${esc(b.title)}</b><br>${esc(b.text)}</span></p>`).join('')}
-      <form data-form="score" data-name="${esc(x.name)}" data-at="${esc(at(x))}"><fieldset><legend>Score${me() ? ' from ' + esc(me()) : ''}</legend><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<label title="${n} out of 5"><input type="radio" name="rating" value="${n}" data-act="star"${mine && Math.round(mine) === n ? ' checked data-on="1"' : ''} aria-label="${n} out of 5">${STAR}</label>`).join('')}</div>${others.length ? `<p class="muted">${esc(others.map((r) => `${r.who || 'Household'} gave ${num(r.n)}`).join(', '))}</p>` : ''}</fieldset>
-      <label><span>What to change next time</span><textarea class="field" name="next" rows="2" maxlength="600" placeholder="Less salt, 10 minutes longer in the oven">${esc(x.next)}</textarea></label>
-      <label><span>Minutes it took</span><input class="field short" name="minutes" type="number" inputmode="numeric" min="1" max="1440" value="${x.minutes ?? minutes ?? ''}">${book()(name).goal ? `<small>The recipe says ${book()(name).goal} min.</small>` : ''}</label>
-      <p class="problem" role="alert"></p><div><button class="btn main">Save</button></div></form></div>`, '', fresh ? () => { toast(`${x.name} marked as cooked.${news ? ' ' + news : ''}`, ['Undo', fresh.undo], 10000); news = ''; } : null);
+      <form data-form="score" data-name="${esc(name ?? '')}" data-at="${x ? esc(at(x)) : ''}">
+      ${name ? '' : `<label><span>Recipe</span><select class="field" name="name" style="width:100%" required><option value="">Choose a recipe</option>${recipes().map((r) => `<option>${esc(r.name)}</option>`).join('')}</select></label>`}
+      ${fresh ? '' : `<label><span>Cooked on</span><input class="field" type="date" name="day" max="${today()}" value="${x?.day ?? today()}" required><small class="known" role="status"></small></label>`}
+      <fieldset><legend>Score${me() ? ' from ' + esc(me()) : ''}</legend><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<label title="${n} out of 5"><input type="radio" name="rating" value="${n}" data-act="star"${mine && Math.round(mine) === n ? ' checked data-on="1"' : ''} aria-label="${n} out of 5">${STAR}</label>`).join('')}</div>${others.length ? `<p class="muted">${esc(others.map((r) => `${r.who || 'Household'} gave ${num(r.n)}`).join(', '))}</p>` : ''}</fieldset>
+      <label><span>What to change next time</span><textarea class="field" name="next" rows="2" maxlength="600" placeholder="Less salt, 10 minutes longer in the oven">${esc(x?.next ?? '')}</textarea></label>
+      <label><span>Minutes it took</span><input class="field short" name="minutes" type="number" inputmode="numeric" min="1" max="1440" value="${x?.minutes ?? minutes ?? (c?.done ? c.minutes : '')}">${goal ? `<small>The recipe says ${goal} min.</small>` : ''}</label>
+      <p class="problem" role="alert"></p><div><button class="btn main">${x ? 'Save' : 'Add to history'}</button></div></form>
+      ${before.length ? `<section class="earlier"><h3>Earlier dates</h3><ul class="list dates">${before.map((b) => `<li><span>${esc(full(b))}${b.minutes ? `<small class="muted">${b.minutes} min</small>` : ''}</span>${b.score === null ? '' : small(b.score)}<button class="icon" data-act="score" data-name="${esc(b.name)}" data-at="${esc(at(b))}" aria-label="Change ${esc(full(b))}" title="Change">${PENCIL}</button><button class="icon" data-act="date-off" data-name="${esc(b.name)}" data-at="${esc(at(b))}" aria-label="Remove ${esc(full(b))}" title="Remove">${BIN}</button></li>`).join('')}</ul></section>` : ''}</div>`, '', fresh ? () => { toast(`${x.name} marked as cooked.${news ? ' ' + news : ''}`, ['Undo', fresh.undo], 10000); news = ''; } : null);
     news = '';
+    already();
     return true;
   }
-  acts.score = (b) => score(b.dataset.name, b.dataset.at);
+  function already() { // a new entry on a date that is there already goes with that cook, so nothing counts twice
+    const f = $('#sheet [data-form=score]'), el = f && $('.known', f);
+    if (el) el.textContent = !f.dataset.at && onDay(f.dataset.name || f.elements.name.value, f.elements.day.value) ? 'Already in the history. What you fill in is saved with that date.' : '';
+  }
+  document.addEventListener('change', (e) => { if (e.target.closest('#sheet [data-form=score]')) already(); });
+  acts.score = (b) => entry(b.dataset.name, b.dataset.at);
+  acts.dates = (b) => entry(b.dataset.name);
+
+  acts['date-off'] = (b) => {
+    const { name } = b.dataset, r = recipe(name), gone = rowsOf(name).find((x) => at(x) === b.dataset.at);
+    if (!gone) return entry(name);
+    const old = r?.made, left = rowsOf(name).filter((x) => x !== gone).at(-1), moves = r && isLast(r, gone); // the one before takes its place in the note
+    store.add(log(name, gone, false), ...(moves ? [prop(r, left ? stamp(left) : '')] : []));
+    entry(name);
+    toast(`${date(gone.day, false)} removed.`, ['Undo', () => { store.add(log(name, gone, true), op({ ...gone, name }, { ratings: gone.ratings, minutes: gone.minutes, next: gone.next }), ...(moves ? [prop(r, old)] : [])); if ($('#sheet .earlier, #sheet [data-form=score][data-at=""]')) entry(name); }], 10000);
+  };
+  const isLast = (r, x) => { const last = history.split(r.made); return !!last && last.day === x.day && (!x.time || last.time === x.time); }; // it is the date in the note
+
+  function add(name, day) { // -> { x: the new cook, undo }
+    if (day === today()) { setClock(name, null); const { at: when, undo } = app.cookedNow(name); return { x: { name, ...history.split(when) }, undo }; }
+    const r = recipe(name), old = r?.made, last = history.split(old), x = { name, day, time: '' }, later = r && (!last || last.day < day); // the note keeps the latest date
+    store.add(log(name, x, true, old), ...(later ? [prop(r, stamp(x))] : []));
+    return { x, undo: () => store.add(log(name, x, false), ...(later ? [prop(r, old)] : [])) };
+  }
+  function move(x, day) { // the same cook on another date, with all that is known about it
+    const r = recipe(x.name), to = { ...x, day }, last = r && [...rowsOf(x.name).filter((y) => y !== x), to].sort((a, b) => (at(a) < at(b) ? -1 : 1)).at(-1), now = r && history.split(r.made);
+    store.add(log(x.name, x, false), log(x.name, to, true), op(to, { ratings: x.ratings, minutes: x.minutes, next: x.next }), ...(r && (isLast(r, x) || !now || now.day < day) ? [prop(r, stamp(last))] : []));
+    return to;
+  }
+
   acts.star = (b) => { const on = b.dataset.on; for (const el of b.form.querySelectorAll('[data-act=star]')) delete el.dataset.on; if (on) b.checked = false; else b.dataset.on = 1; }; // the chosen star again takes the score away
   forms.score = (f, d, say) => {
-    const x = rowsOf(f.dataset.name).find((r) => at(r) === f.dataset.at), min = String(d.get('minutes')).trim();
-    if (!x) return say('This date is no longer in the cooking history.');
+    const name = f.dataset.name || String(d.get('name') ?? ''), min = String(d.get('minutes')).trim(), next = String(d.get('next'));
+    let x = f.dataset.at ? rowsOf(name).find((r) => at(r) === f.dataset.at) : null, undo = null;
+    if (f.dataset.at && !x) return say('This date is no longer in the cooking history.');
+    if (!name) return say('Choose a recipe.');
+    const day = d.has('day') ? history.split(d.get('day'))?.day : x.day;
+    if (!day) return say('Choose a date.');
+    if (day > today()) return say('That date has not been yet.');
+    if (x && day !== x.day && onDay(name, day)) return say(`${name} is already in the history on ${date(day)}.`);
     if (min && !(Number(min) >= 1 && Number(min) <= 1440)) return say('Give the time in whole minutes, up to 1440.');
-    const was = x.ratings.find((r) => norm(r.who) === norm(me()))?.n ?? 0, rating = Number(d.get('rating')) || 0;
-    const before = earned(), first = best(rows(), x.name), minutes = min ? Math.round(Number(min)) : 0;
-    store.add(op(x, { who: me(), ...(rating === Math.round(was) ? {} : { rating }), next: String(d.get('next')), minutes }));
+    const before = earned(), first = best(rows(), name), minutes = min ? Math.round(Number(min)) : 0, isNew = !x;
+    if (x && day !== x.day) x = move(x, day);
+    if (!x) x = onDay(name, day);
+    if (!x) ({ x, undo } = add(name, day));
+    const was = x.ratings?.find((r) => norm(r.who) === norm(me()))?.n ?? 0, rating = Number(d.get('rating')) || 0, more = { who: me() };
+    if (rating !== Math.round(was) && (rating || !isNew)) more.rating = rating;
+    if (next.trim() || !isNew) more.next = next; // a new entry on a date that was there leaves what it does not fill in
+    if (minutes || !isNew) more.minutes = minutes;
+    if (Object.keys(more).length > 1) store.add(op(x, more));
     const got = [...earned().values()].filter((b) => !before.has(b.id));
-    news = got.length ? `Badge earned: ${got.map((b) => b.title).join(', ')}.` : minutes && first && first !== x && minutes < first.minutes ? `A personal best: ${minutes} min.` : '';
+    news = got.length ? `Badge earned: ${got.map((b) => b.title).join(', ')}.` : minutes && first && at(first) !== at(x) && minutes < first.minutes ? `A personal best: ${minutes} min.` : '';
     $('#sheet').close();
+    if (undo) { toast(`${name} added to the history.${news ? ' ' + news : ''}`, ['Undo', undo], 10000); news = ''; }
   };
 
   // ---------- the clock ----------
@@ -88,7 +143,6 @@ export function journal(app) {
     },
     finish(name) { const c = clocks()[norm(name)]; if (c && !c.to) setClock(name, { ...c, to: Date.now() }); return clock.read(name); },
     read(name) { const c = clocks()[norm(name)]; return c ? { minutes: Math.max(1, Math.round(seconds(c) / 60)), done: !!c.to } : null; },
-    said(name) { const c = clock.read(name); return c ? `The clock says ${raced({ name, minutes: c.minutes }, rowsOf(name))}. ` : ''; },
   };
 
   // Called around marking a dinner as cooked: `before` ahead of the change, and what it returns afterwards
@@ -98,7 +152,7 @@ export function journal(app) {
       const c = clock.read(name);
       if (c?.done) store.add({ doc: 'history', do: 'rate', name, at: when, minutes: c.minutes }); // a stopped clock counts even when the score is skipped
       setClock(name, null);
-      if (!score(name, when, { fresh: { was, undo }, minutes: c?.minutes })) toast(name + ' marked as cooked.', ['Undo', undo], 10000);
+      if (!entry(name, when, { fresh: { was, undo }, minutes: c?.minutes })) toast(name + ' marked as cooked.', ['Undo', undo], 10000);
     };
   }
 
@@ -131,7 +185,7 @@ export function journal(app) {
     id: 'month', label: 'Monthly report',
     side: (all) => (all.length ? `<select class="field" data-month aria-label="Month">${monthsOf(all).map((m) => `<option value="${m}"${m === pickMonth(all) ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select>` : ''),
     html(all, made) { // made: the example dates
-      if (!all.length) return `<div class="cards">${card('Monthly report', '<p class="nothing">Mark a dinner as cooked and the first report starts here.</p>', { cls: 'full' })}</div>`;
+      if (!all.length) return `<div class="cards">${card('Monthly report', '<p class="nothing">The first report starts here once a dinner is in the history.</p>', { cls: 'full' })}</div>`;
       const r = report(all, recipes(), pickMonth(all), today(), { parts: PARTS, goalOf }), top = r.top[0];
       if (r.over && !made) keep.set('report seen', r.month);
       story = slides(r);
@@ -185,6 +239,5 @@ export function journal(app) {
     if (list.length) fonts().then(() => { for (const el of list) if (el.isConnected) drawSlide(el, JSON.parse(el.dataset.key), Number(el.dataset.slide), story.length, .5); });
   }
 
-  const scoreButton = (x) => `<button class="btn" data-act="score" data-name="${esc(x.name)}" data-at="${esc(at(x))}">${x.score === null ? 'Score' : `<span class="hide">Score: </span>${small(x.score)}`}</button>`;
-  return { sections, paint, before, clock, props, notes, scoreButton };
+  return { sections, paint, before, clock, props, notes, done: (name) => entry(name, '', { done: true }) };
 }

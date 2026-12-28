@@ -26,7 +26,7 @@ export function pastlog({ $, esc, store, recipe, link, node, price, meal, person
 
   function row(x) {
     const times = x.cooks.map((c) => c.time).filter(Boolean), scores = x.cooks.map((c) => c.score).filter((n) => n !== null && n !== undefined);
-    const about = [x.cooks.length ? `Cooked${times.length ? ' at ' + times.join(' and ') : ''}` : x.r ? 'Marked as cooked' : '', x.e?.from, x.e?.details, x.e?.cost ? price.rand(x.e.cost) : '', scores.length && `scored ${Math.round(scores[0] * 10) / 10}`].filter(Boolean).join(', ');
+    const about = [x.cooks.length ? `Cooked${times.length ? ' at ' + times.join(' and ') : ''}` : x.r ? 'Cooked' : '', x.e?.from, x.e?.details, x.e?.cost ? price.rand(x.e.cost) : '', scores.length && `scored ${Math.round(scores[0] * 10) / 10}`].filter(Boolean).join(', ');
     return `<li><span class="meal">${esc(shortDay({ day: x.date }))}</span><div><b>${x.r ? `<a href="${esc(link(x.r.name))}">${node(x.r)}${esc(x.name)}</a>` : `${node(null)}${esc(x.name)}`}</b>${about ? `<p>${esc(about)}</p>` : ''}</div>${example || person.guest() ? '' : `<button class="btn" data-act="was-not" data-date="${x.date}" data-name="${esc(x.name)}" aria-label="Remove ${esc(x.name)}, ${esc(spoken(x.date))}">Remove</button>`}</li>`;
   }
   function list() {

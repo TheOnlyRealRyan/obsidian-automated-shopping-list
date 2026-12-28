@@ -13,7 +13,7 @@ const EDITS = ['text', 'other', 'scale', 'planit', 'planmeal', 'slot', 'slot-add
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
   'was-not', 'photo', 'photo-from', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'shop-off', 'shop-add', 'shop-own', 'shop-week-on', 'shop-recipe', 'shop-empty', 'shop-clear',
   'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'day-edit', 'slot-del', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped', 'use-macros'];
-const FORMS = ['other', 'date', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'eat', 'line', 'food', 'goals', 'weight'];
+const FORMS = ['other', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'eat', 'line', 'food', 'goals', 'weight'];
 const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';

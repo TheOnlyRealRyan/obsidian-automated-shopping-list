@@ -1,6 +1,9 @@
 // A photo for a recipe, from the phone's camera or its gallery. It is made smaller here, saved in the vault's Media/Images
 // by the script, and linked in the recipe note, so Obsidian shows it too.
+import { svg } from './lean.js';
+
 const LONGEST = 1600;
+const CAMERA = svg('<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.500"/>');
 
 async function shrink(file) { // a JPEG of at most 1600 pixels, the right way up, without the location a phone puts in a photo
   let bmp;
@@ -47,5 +50,5 @@ export function photos({ esc, store, recipe, recipeDoc, acts, sheet, toast, refr
   };
   acts['photo-from'] = (b) => { const { name, camera } = b.dataset; pick(name, !!camera); $('#sheet').close(); };
 
-  return { button: (r) => `<button class="btn" data-act="photo" data-name="${esc(r.name)}"${saving.has(r.name) ? ' disabled' : ''}>${saving.has(r.name) ? 'Saving photo' : r.image ? 'Change photo' : 'Add photo'}</button>` };
+  return { button(r) { const label = saving.has(r.name) ? 'Saving photo' : r.image ? 'Change photo' : 'Add photo'; return `<button class="icon snap" data-act="photo" data-name="${esc(r.name)}" aria-label="${label}" title="${label}"${saving.has(r.name) ? ' disabled' : ''}>${CAMERA}</button>`; } };
 }

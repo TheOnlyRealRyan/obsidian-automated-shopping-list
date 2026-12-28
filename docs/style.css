@@ -296,7 +296,11 @@ form.add, .from .add { display: grid; grid-template-columns: 1fr auto; gap: 8px;
 .recipe { container: recipe / inline-size; }
 .lead { display: grid; gap: 20px; }
 .titled { display: flex; align-items: flex-start; gap: 4px; } .titled .star { flex: none; margin: -5px -12px 0 0; }
-.photo { aspect-ratio: 16 / 9; border-radius: 8px; background: var(--rail); overflow: hidden; }
+.titled h1 { flex: 1; min-width: 0; } .titled .icon { width: 44px; height: 44px; margin: -5px -6px 0 0; }
+.photo .snap { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%; background: rgb(0 0 0 / .55); color: #ffffff; } .lead:has(.photo:not([hidden])) .titled .snap { display: none; }
+.begin { display: flex; flex-wrap: wrap; gap: 10px; max-width: 480px; margin-top: 16px; } .begin .btn { min-height: 44px; } .begin .sizes { flex: 1 0 100%; }
+.begin .go-cook { flex: 1 1 200px; min-height: 56px; gap: 10px; border-radius: 10px; font-size: 1.125rem; font-weight: 650; } .begin .go-cook + .btn { min-height: 56px; border-radius: 10px; } .go-cook svg { width: 22px; height: 22px; fill: currentColor; }
+.photo { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--rail); overflow: hidden; }
 .photo[hidden] { display: none; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .props { display: grid; gap: 4px 48px; margin: 14px 0 20px; font-size: .9375rem; }
@@ -482,6 +486,7 @@ dialog form { gap: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; } .chips .chip { color: var(--text); text-decoration: none; background: none; white-space: normal; }
 .card details { margin-top: 14px; } .card summary { cursor: pointer; font-weight: 600; min-height: 40px; align-content: center; }
 .gaps { list-style: none; columns: 2 320px; column-gap: 48px; } .gaps li { padding: 5px 0; break-inside: avoid; }
+#sheet .earlier { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); } #sheet .earlier .dates { margin-top: 4px; } .dates li > span:first-child { flex: 1; } .dates li small { display: block; font-size: .875rem; } .dates li .icon { width: 44px; height: 44px; margin-left: -8px; } .known:empty { display: none; }
 .dates { margin-top: 18px; } .dates li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
 #tip { position: fixed; inset: auto; margin: 0; max-width: 260px; padding: 8px 12px; border: 0; border-radius: 8px; background: light-dark(#2a2a2f, #ececf0); color: light-dark(#ffffff, #1f1f23); font-size: .875rem; line-height: 1.4; pointer-events: none; } #tip > * { display: block; } #tip i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
 @media (prefers-reduced-motion: no-preference) {
@@ -573,7 +578,6 @@ body:has(.save) #toasts { bottom: 84px; }
   .day .node { transition: background-color .25s; }
 }
 @media (max-width: 560px) {
-  .do { display: grid; grid-template-columns: 1fr 1fr; } .do > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-height: 500px) { /* a phone on its side, or a page zoomed in: keep the room for the content */
   .save { position: static; }
