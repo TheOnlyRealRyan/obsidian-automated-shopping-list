@@ -13,7 +13,7 @@ import { value } from './value.js';
 import { peek } from './peek.js';
 import { check } from './check.js';
 import { switcher } from './switcher.js';
-import { week, sendWord, whichWeek } from './week.js';
+import { week, sendWord } from './week.js';
 import { have, mainOf, sharing } from './have.js';
 import { DISH, match } from './match.js';
 import { GUEST, USERS, profile } from './profile.js';
@@ -214,7 +214,7 @@ const funHtml = () => `<button type="button" class="fun auto-fill" data-act="off
 const SORT = svg('<path d="M7.500 4v16M7.500 20l-3.500-3.500M7.500 20l3.500-3.500M16.500 20V4M16.500 4L13 7.500M16.500 4L20 7.500"/>');
 const FUNNEL = svg('<path d="M4 5h16l-6.250 7.500v5.500l-3.500 2v-7.500z"/>');
 const copyHtml = () => `<button type="button" class="icon" data-act="dinners-only" aria-pressed="${slots.only()}" title="${slots.only() ? 'Show all meals' : 'Show only dinners'}" aria-label="Show only dinners">${FUNNEL}</button><button type="button" class="icon" data-act="reorder" title="Reorder dinners" aria-label="Reorder dinners"${off(when.at < 0 || !sorter.can())}>${SORT}</button><button type="button" class="icon" data-act="send-plan" title="${sendWord} plan" aria-label="${sendWord} plan"${off(!slots.count())}>${COPY}</button>`;
-const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(when.at < 0 || !slots.left())}>Clear ${whichWeek(when.at)}</button>`;
+const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(when.at < 0 || !slots.left())}>Clear the week</button>`;
 
 // The chosen day: a card for each of its meals, next to each other and always as tall, so that nothing under them moves. A phone
 // has them under each other. The picture and the title open the recipe. `off`: the bin, `side`: the servings, `done`: it was cooked
