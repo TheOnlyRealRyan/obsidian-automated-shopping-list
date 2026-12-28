@@ -1,4 +1,4 @@
-// The Macros page: what Ryan had for breakfast, lunch, dinner and snacks, one line for each food. A text such as "2 eggs, 75 g chocolate"
+// The Macros page: what Ryan had for breakfast, lunch, dinner, snacks and to drink (drinks.js), one line for each food. A text such as "2 eggs, 75 g chocolate"
 // becomes separate foods (intake.js), each with its working. Dinner starts from the dinner plan; a change there is kept as "My dinner"
 // and never touches the plan. My Foods holds what was saved from a label (foodnote.js). meals.js has the notes behind it.
 import { complete, habits, intake, lists, pieces, potIn, servingsIn, servingsText, tidy, times, weighOne } from './intake.js';
@@ -12,8 +12,9 @@ import { total } from './tally.js';
 import { macrosOf, say, settle } from './meals.js';
 import { SCAN, SCAN_ICON, barcodes, codeOf } from './barcode.js';
 import { alike } from './alike.js';
+import { DRINKS, drinks } from './drinks.js';
 
-const SUB = ['breakfast', 'lunch', 'dinner', 'snacks'], REPEAT = ['breakfast', 'lunch', 'snacks'];
+const SUB = ['breakfast', 'lunch', 'dinner', 'snacks', DRINKS], REPEAT = ['breakfast', 'lunch', 'snacks', DRINKS];
 const NONE = { from: '', details: '', cost: null, kcal: null, protein: null, carbs: null, fat: null, est: false };
 const SKIP = { ...NONE, name: SKIPPED, kcal: 0, protein: 0, carbs: 0, fat: 0 };
 const labelOf = (meal) => (meal === MY_DINNER ? 'dinner' : meal);
@@ -69,7 +70,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   const facts = (sub, v) => { const list = [esc(sub ?? ''), v ? macroText(v) : ''].filter(Boolean); return list.length ? `<small class="detail">${list.map((x) => `<span>${x}</span>`).join(' ')}</small>` : ''; };
   function linesHtml() {
     const { date, meal } = at(), list = date ? linesOf(date, meal) : [], own = rows(date, meal), v = list.map(macrosOf).filter(Boolean), sum = total(v);
-    if (!list.length) return `<p class="nothing">Nothing yet for ${labelOf(meal)}.</p>`;
+    if (!list.length) return `<p class="nothing">${meal === DRINKS ? 'No drinks yet.' : `Nothing yet for ${labelOf(meal)}.`}</p>`;
     return `<ul class="eaten">${list.map((l, i) => { const m = macrosOf(l), r = recipe(l.name), sub = [l.from, l.details || (r ? '1 serving' : '')].filter(Boolean).join(', '); return `<li><button class="line" data-act="eat-line" data-i="${i}" aria-label="Change ${esc(l.name)}"><span><b>${esc(l.name)}</b>${facts(sub, m)}</span><span class="n${m ? '' : ' ask'}">${m ? `<b>${say(m)}</b>` : '<b>Add macros</b>'}</span></button><button class="icon" data-act="eat-off" data-i="${i}" aria-label="Remove ${esc(l.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`; }).join('')}</ul>
       ${list.length > 1 && v.length ? `<p class="sum"><span>Total${v.length < list.length ? ` of ${v.length} of ${list.length}` : ''}<small>${macroText(sum)}</small></span><b>${say(sum)}</b></p>` : ''}
       ${meal !== MY_DINNER ? '' : own.length ? (planned(date).length ? '<button class="link" data-act="eat-plan">Back to the dinner plan</button>' : '') : `<p class="muted small">From the dinner plan. ${list.some((l) => l.planned) ? 'It counts once it is marked as cooked. ' : ''}What you change here counts only in your macros.</p>`}`;
@@ -132,7 +133,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const { date, meal } = at();
     if (!date || meal === MY_DINNER || rows(date, meal).length) return '';
     const d = last(date, [meal]);
-    return `<div class="row">${d ? `<button class="btn same" data-act="eat-copy" data-date="${d}" data-meals="${meal}"><span>Same as ${esc(dayName(d, date))}<small>${esc(rows(d, meal).map((l) => l.name).join(', '))}</small></span></button>` : ''}${date <= today() ? `<button class="btn" data-act="skipped" data-date="${date}" data-meal="${meal}">I skipped it</button>` : ''}</div>`;
+    return `<div class="row">${d ? `<button class="btn same" data-act="eat-copy" data-date="${d}" data-meals="${meal}"><span>Same as ${esc(dayName(d, date))}<small>${esc(rows(d, meal).map((l) => l.name).join(', '))}</small></span></button>` : ''}${date <= today() && meal !== DRINKS ? `<button class="btn" data-act="skipped" data-date="${date}" data-meal="${meal}">I skipped it</button>` : ''}</div>`;
   }
   function wholeHtml() { // the four meals and the total, and the day before to repeat
     const { date } = at(), d = date && last(date, REPEAT), open = d ? REPEAT.filter((m) => !rows(date, m).length && rows(d, m).some((l) => !isSkipped(l))) : [];
@@ -141,7 +142,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     return `<h3>The whole day</h3><div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${list.map((x) => `<tr><td>${x.label}<small>${esc(x.l.map((l) => l.name + (l.planned ? ', planned' : '')).join(', ') || 'Nothing yet')}</small></td>${cells(x.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((x) => x.v)))}</tr></tfoot>` : ''}</table></div>${list.some((x) => x.gap) ? '<p class="muted small">Foods without macros are not in the total yet.</p>' : ''}${open.length > 1 ? `<button class="btn" data-act="eat-copy" data-date="${d}" data-meals="${open.join()}">Repeat ${open.length === REPEAT.length ? 'all of ' : and(open) + ' of '}${esc(dayName(d, date))}</button>` : ''}`;
   }
   Object.assign(shared, { 'eat-lines': linesHtml, 'eat-see': seeHtml, 'eat-drop': dropHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
-  const bodyHtml = (id = 'eat') => `<div data-part="eat-lines"></div><form data-form="eat" novalidate><div class="search"><label for="${id}-text">Add what you had</label><div class="with"><input class="field" id="${id}-text" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="2 eggs, 75 g chocolate" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-drop">${SCAN_ICON}<button class="btn main">Add</button></div><div data-part="eat-see" role="status"></div><ul class="drop" id="${id}-drop" role="listbox" aria-label="Suggestions" data-part="eat-drop"></ul></div><p class="problem" role="alert"></p></form><div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
+  const bodyHtml = (id = 'eat') => (at().meal === DRINKS ? `${sips.body}<div data-part="eat-lines"></div>` : `<div data-part="eat-lines"></div><form data-form="eat" novalidate><div class="search"><label for="${id}-text">Add what you had</label><div class="with"><input class="field" id="${id}-text" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="2 eggs, 75 g chocolate" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-drop">${SCAN_ICON}<button class="btn main">Add</button></div><div data-part="eat-see" role="status"></div><ul class="drop" id="${id}-drop" role="listbox" aria-label="Suggestions" data-part="eat-drop"></ul></div><p class="problem" role="alert"></p></form>`) + `<div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
 
   document.addEventListener('input', (e) => {
     const f = e.target.closest?.('form');
@@ -170,7 +171,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     else if (over) daySheet();
   }
 
-  acts['eat-line'] = (b) => { const { date, meal } = at(), l = linesOf(date, meal)[b.dataset.i]; if (l) lineSheet(l, { date, meal }); };
+  acts['eat-line'] = (b) => { const { date, meal } = at(), l = linesOf(date, meal)[b.dataset.i]; if (l && !sips.open(l, { date, meal })) lineSheet(l, { date, meal }); };
   acts['eat-off'] = (b) => {
     const { date, meal } = at(), own = [...rows(date, meal)], l = linesOf(date, meal)[b.dataset.i];
     if (!l) return;
@@ -245,7 +246,8 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     if (JSON.stringify(list) !== JSON.stringify([clean(was)])) change(date, meal, was, list);
     $('#sheet').close();
   };
-  acts['line-off'] = () => { const { date, meal, was } = open, own = [...rows(date, meal)]; change(date, meal, was, []); $('#sheet').close(); toast(`${was.name} removed.`, ['Undo', () => restore(date, meal, own)], 8000); };
+  acts['line-off'] = () => remove(open);
+  const remove = ({ date, meal, was }) => { const own = [...rows(date, meal)]; change(date, meal, was, []); $('#sheet').close(); toast(`${was.name} removed.`, ['Undo', () => restore(date, meal, own)], 8000); };
   acts['line-split'] = () => {
     const { date, meal, was } = open, own = [...rows(date, meal)], c = ctx(), items = pieces(was.name).map((p) => weighOne(p, { ...c, habits: { ...c.habits, whole: new Map() } })), v = items.filter((x) => x.v).map((x) => x.v);
     change(date, meal, was, items.map(lineOf)); $('#sheet').close();
@@ -357,6 +359,11 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   barcodes({ $, acts, forms, sheet, toast }, { foods: saved, editFood, knownFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });
   acts['food-new'] = () => editFood();
   acts['food-edit'] = (b) => { const f = saved().find((x) => x.name === b.dataset.name); if (f) editFood(f, { edit: f }); };
+
+  const sips = drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh, scan: SCAN_ICON }, {
+    at, ctx, rows, add, change, remove, restore, ask, editFood, head, shut, macroText, say, macrosOf, amountOf,
+    log: () => all().list, recipes: () => recipes().filter((r) => r.types.includes('drink')).map((r) => r.name),
+  });
 
   // ---------- the page, and one meal in a sheet from elsewhere ----------
 

@@ -9,7 +9,7 @@ import { iso, plus, shortDay, spoken } from './dates.js';
 import { norm } from './vault.js';
 
 const SPANS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['365', 'Last 12 months'], ['', 'All time']];
-const COLOUR = { breakfast: 'var(--step3)', lunch: 'var(--step2)', dinner: 'var(--step1)', snacks: 'var(--chicken)' };
+const COLOUR = { breakfast: 'var(--step3)', lunch: 'var(--step2)', dinner: 'var(--step1)', snacks: 'var(--chicken)', drinks: 'var(--seafood)' };
 const WHAT = { kcal: 'kcal', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
@@ -26,6 +26,7 @@ export function tracker({ $, esc, cap, keep, recipes, recipe, link, node, food, 
       if (mine() && n % 6) put(date, 'breakfast', n % 2 ? '2 eggs, 2 slices toast' : '1 cup oats, 200 ml milk', { kcal: 310 + n * 2, protein: 16 + n % 9, carbs: 34 + n % 20, fat: 11 + n % 6 });
       if (mine() && n % 7) put(date, 'lunch', n % 3 ? 'Chicken wrap' : 'Leftover curry', { kcal: 480 + n * 2, protein: 30 + n % 14, carbs: 45 + n % 21, fat: 17 + n % 9 });
       if (mine() && n % 3) put(date, 'snacks', n % 2 ? '1 cappuccino, 1 rusk' : '40 g biltong', { kcal: 110 + n, protein: 6 + n % 9, carbs: 12 + n % 8, fat: 4 + n % 4 });
+      if (mine() && n % 4) put(date, 'drinks', n % 2 ? 'Coffee, Coffee' : 'Coffee, Tea', { kcal: 40 + n % 30, protein: 2, carbs: 5 + n % 4, fat: 2 });
       if (n % 5 === 0) put(date, 'dinner', 'Takeaways', { kcal: 780 + n * 3, protein: 38 + n % 12, carbs: 80 + n % 20, fat: 34 + n % 11 }, { e: { from: ['Pizza place', 'Burger place', 'Curry house'][n % 3], details: '' }, cost: { n: 180 + n * 2, own: true } });
       else put(date, 'dinner', r.name, food.serving(r), { r, cost: price.of(r) });
     }

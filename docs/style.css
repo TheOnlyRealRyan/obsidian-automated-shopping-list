@@ -592,7 +592,7 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 @media (hover: hover) { #me > :is(button, a):hover { background: var(--raise); } }
 @media (max-width: 860px) { #tabs .icon.me { margin: 0; } }
 /* Dinner, breakfast and lunch, and the macros of what was eaten */
-.meal-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 10px; background: var(--rail); }
+.meal-nav { display: grid; grid-template-columns: repeat(5, auto); gap: 2px; margin-top: 14px; padding: 4px; border-radius: 10px; background: var(--rail); }
 .meal-nav a { display: grid; place-items: center; min-height: 38px; border-radius: 7px; color: var(--muted); font-weight: 550; text-decoration: none; } .meal-nav a[aria-current] { background: var(--page); color: var(--accent); font-weight: 650; box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 @media (hover: hover) { .meal-nav a:hover { color: var(--text); } }
 .week:has(.meal-nav) .top { min-height: 44px; } .only { margin-top: 16px; font-size: .875rem; }
@@ -634,6 +634,9 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 .search { position: relative; display: grid; gap: 6px; } .search label { font-weight: 600; } .with { display: flex; align-items: center; gap: 6px; } .with .field { flex: 1; min-width: 0; } .with .icon { width: 44px; height: 44px; color: var(--text); } .with .icon svg { width: 24px; height: 24px; }
 .drop { scroll-margin: 70px; position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; max-height: 290px; overflow: auto; padding: 4px; border: 1px solid var(--edge); border-radius: 10px; background: var(--page); box-shadow: 0 10px 28px light-dark(#0002, #0009); list-style: none; } .drop:empty { display: none; }
 .drop li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; padding: 4px 10px; border-radius: 6px; cursor: pointer; } .drop li[aria-selected=true] { background: var(--tint); } .drop small { flex: none; font-size: .875rem; color: var(--muted); } @media (hover: hover) { .drop li:hover { background: var(--rail); } }
+.drinks { margin: 6px 0 10px; } .drinks .fun { height: auto; min-height: 118px; gap: 6px; } .drinks .fun svg { width: 46px; height: 46px; padding: 9px; } .drinks .fun small { font-size: .875rem; line-height: 1.3; color: var(--muted); text-wrap: balance; }
+.fun.coffee { --c: light-dark(#7b4a22, #d9a679); } .fun.tea { --c: light-dark(#2c7a3d, #84cf90); } .fun.other { --c: light-dark(#1971c2, #74b8f5); }
+.drink-list { display: grid; gap: 12px; } .drink-list h3 { margin-top: 10px; } .drink-list .foods li { display: block; } .drink-list .n { text-align: right; white-space: nowrap; } .drink-list > .btn { justify-self: start; }
 [data-form=eat] { gap: 12px; } [data-form=eat] :is([data-part], .problem):empty { display: none; } .see li { gap: 14px; padding: 6px 0; } .see .ask small { color: var(--accent); }
 .again-day { margin-top: 14px; } .again-day:empty { display: none; } .same { height: auto; padding: 8px 14px; white-space: normal; text-align: left; } .same small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .875rem; font-weight: 400; color: var(--muted); } .whole > .btn { white-space: normal; height: auto; padding: 8px 14px; text-align: left; }
 .energy { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; margin-bottom: 12px; } .energy label { flex: 0 1 150px; } .energy .field { width: 100%; } .energy .seg button[aria-pressed=true] { background: var(--tint); color: var(--accent); font-weight: 600; } .energy small { font-size: .875rem; padding-bottom: 9px; }

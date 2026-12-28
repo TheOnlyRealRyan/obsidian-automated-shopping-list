@@ -166,7 +166,7 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
   function eaten() { // [{ date, meal, name, r, e, v, cost }], oldest first
     const v = store.view(), now = today();
     if (history.v === v && history.now === now) return history.list;
-    const out = datesSoFar().flatMap((date) => { const own = (meal) => (mine() && rows(date, meal).length ? [asMeal(date, meal, rows(date, meal))] : []); return [...own('breakfast'), ...own('lunch'), ...((mine() && had(date)) || dinners(date).filter((d) => !d.planned)), ...own('snacks')]; });
+    const out = datesSoFar().flatMap((date) => { const own = (meal) => (mine() && rows(date, meal).length ? [asMeal(date, meal, rows(date, meal))] : []); return [...own('breakfast'), ...own('lunch'), ...((mine() && had(date)) || dinners(date).filter((d) => !d.planned)), ...own('snacks'), ...own('drinks')]; });
     history = { v, now, list: out };
     return out;
   }

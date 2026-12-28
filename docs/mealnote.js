@@ -9,15 +9,15 @@
 // "My dinner" is what Ryan had, where that is not the same as the dinner plan. It counts only in Ryan's macros.
 import { eolOf, lines, norm, rebuild, tableWith } from './vault.js';
 
-export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
+export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks', 'drinks'];
 export const MY_DINNER = 'my dinner';
-const KINDS = ['breakfast', 'lunch', 'dinner', MY_DINNER, 'snacks'];
-const kindOf = (c) => norm(c).replace(/^snack$/, 'snacks');
+const KINDS = ['breakfast', 'lunch', 'dinner', MY_DINNER, 'snacks', 'drinks'];
+const kindOf = (c) => norm(c).replace(/^(snack|drink)$/, '$1s');
 export const MACROS = ['kcal', 'protein', 'carbs', 'fat'];
 const HEAD = ['Date', 'Meal', 'What', 'From', 'Details', 'Cost', 'kcal', 'Protein', 'Carbs', 'Fat'];
 export const MEAL_NOTE = `# Meals
 
-Dinners without a recipe, such as takeaways and leftovers, and Ryan's breakfasts, lunches and snacks, one food in each row. My dinner is what Ryan had where that differs from the dinner plan. The Dinners site keeps this note, and rows can be changed by hand. Cost is for everyone, in rand. Macros are for one person, and ~ marks an estimate.
+Dinners without a recipe, such as takeaways and leftovers, and Ryan's breakfasts, lunches, snacks and drinks, one food in each row. My dinner is what Ryan had where that differs from the dinner plan. The Dinners site keeps this note, and rows can be changed by hand. Cost is for everyone, in rand. Macros are for one person, and ~ marks an estimate.
 
 | ${HEAD.join(' | ')} |
 |${' --- |'.repeat(HEAD.length)}
