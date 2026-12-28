@@ -8,7 +8,7 @@ export const sendWord = shares ? 'Send' : 'Copy';
 
 export const whichWeek = (k) => (k === 0 ? 'this week' : k === 1 ? 'next week' : 'the week');
 
-export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText, slots }) {
+export function week({ ask, person, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText, slots }) {
   const op = (row, day, from, to, link) => ({ doc: 'plan', do: 'plan', row, day, from, to, link });
 
   // Takes dinners (days of the plan, each with its row) and other meals off the plan. Nothing is marked as cooked
@@ -28,7 +28,8 @@ export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, shee
   acts['clear-plan'] = () => clear(dinners(), slots.clearing(), `Clear ${whichWeek(when.at)}?`, (n) => `${n === 1 ? 'The meal' : `All ${n} meals`} on your plan for ${when.name()} will be removed, shared ones too. Nothing is marked as cooked.`, 'Clear week'); // the week in view
   acts['clear-day'] = (b) => {
     const { date } = b.dataset, full = dinners().filter((d) => d.date === date), others = slots.clearing(when.at, date), names = [...others.map(([op]) => (op.was.name === SAME ? 'Dinner with Ryan and Micaela' : op.was.name)), ...full.map((d) => d.name)];
-    return clear(full, others, `Clear ${spoken(date)}?`, (n) => `${n === 1 ? 'This meal is' : `These ${n} meals are`} taken off your plan, shared ones too: ${names.join(', ')}. Nothing is marked as cooked.`, 'Clear day');
+    const shared = (full.length > 0 && person.swipes()) || others.some(([op]) => op.was.who.length > 1);
+    return clear(full, others, `Clear ${spoken(date)}?`, (n) => `${n === 1 ? 'This meal is' : `These ${n} meals are`} taken off your plan: ${names.join(', ')}.${shared ? ' What you share goes for the others too.' : ''} Nothing is marked as cooked.`, 'Clear day');
   };
 
   // ---------- sending ----------
