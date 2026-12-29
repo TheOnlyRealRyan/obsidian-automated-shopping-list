@@ -187,7 +187,7 @@ export class Store {
         while (this.again) {
           this.again = false;
           const pullNow = this.want; this.want = false;
-          this.changed();
+          this.changed('status');
           const first = !this.s.synced; // the saved copy knows no Drive files yet, so read before writing
           if (first) await this.pull();
           await this.push();

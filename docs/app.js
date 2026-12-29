@@ -58,10 +58,10 @@ const keep = {
 };
 
 const send = (url, body) => (url === TEST ? testPost(body) : post(url, body));
-const store = new Store({ storage: localStorage, post: send, notice: (t) => toast(t, null, 9000), changed: () => queueMicrotask(refresh) });
+const store = new Store({ storage: localStorage, post: send, notice: (t) => toast(t, null, 9000), changed: (part) => queueMicrotask(part === 'status' ? refreshStatus : refresh) });
 // Moving between the test data and Drive starts clean, so test changes never end up in the vault
 const connect = (url) => store.connect(url, TEST);
-if (DRIVE_URL) connect(DRIVE_URL);
+if (DRIVE_URL && store.s.url !== DRIVE_URL) connect(DRIVE_URL);
 else if (!store.s.url && await fetch('copy.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) connect(TEST);
 const testing = () => store.s.url === TEST;
 
@@ -662,15 +662,22 @@ function start() {
 }
 
 // After any change: redraw the parts that show data, and leave forms and the search box alone
+function refreshStatus() {
+  const [c, t] = status();
+  for (const el of document.querySelectorAll('[data-part=status]')) {
+    if (el.textContent !== t) { el.className = 'status ' + c; el.innerHTML = '<i></i>' + t; }
+  }
+}
+
 function refresh() {
   if (document.body.classList.contains('out')) return;
   if (!signedIn()) return door(store.s.url ? 'Sign in again to carry on. Nothing was lost.' : '');
   if (withMacros !== null && withMacros !== person.macros() && !dirty) return start(); // switched on or off, here or on another device
   swipes.check();
+  refreshStatus();
   const [page, arg] = route();
-  for (const el of document.querySelectorAll('[data-part]')) {
+  for (const el of document.querySelectorAll('[data-part]:not([data-part=status])')) {
     const part = el.dataset.part;
-    if (part === 'status') { const [c, t] = status(); if (el.textContent !== t) { el.className = 'status ' + c; el.innerHTML = '<i></i>' + t; } continue; }
     const draw = pages[page].parts?.[part] ?? shared[part], html = draw?.(arg);
     if (html === undefined || el.was === html) continue;
     const f = document.activeElement, key = el.contains(f) && f.dataset.act && JSON.stringify(f.dataset);
