@@ -107,6 +107,29 @@ export function readSaved(text, url = '') {
   return readPage({ blocks, url });
 }
 
+// The optional Windows reader handles only public Allrecipes recipe paths.
+// It never receives the site's session key, URL tracking parameters or fragments.
+export async function fetchRecipe(url, store, request = fetch) {
+  const target = new URL(url);
+  if (/^(www\.)?allrecipes\.com$/.test(target.host) &&
+      /^\/(?:recipe\/\d+(?:\/[a-z0-9-]+)?|[a-z0-9-]+-\d+)\/?$/i.test(target.pathname)) {
+    try {
+      const response = await request('http://127.0.0.1:47831/recipe', {
+        method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: 'https://www.allrecipes.com' + target.pathname }),
+        signal: AbortSignal.timeout(18000),
+      });
+      if (response.ok) {
+        const recipe = readPage({ url, blocks: [await response.text()] });
+        if (recipe?.ingredients && recipe.directions) return { recipe };
+      }
+    } catch { /* The reader may be unavailable on this device. */ }
+  }
+  const answer = await store.ask('page', { url });
+  return { refused: answer.refused, recipe: answer.refused ? null : readPage({ ...answer, url }) };
+}
+
 export function importing({ $, esc, store, forms }) {
   let filled = {}; // what the last link put in the form, so that another link replaces it and leaves typed text alone
 
@@ -118,9 +141,9 @@ export function importing({ $, esc, store, forms }) {
     if (local && file.size > 10000000) return say('Choose a file smaller than 10 MB.');
     button.disabled = true; button.textContent = 'Reading';
     try {
-      const answer = local ? null : await store.ask('page', { url });
+      const answer = local ? null : await fetchRecipe(url, store);
       if (!form.isConnected) return;
-      const got = local ? readSaved(await file.text(), url) : answer.refused ? null : readPage({ ...answer, url });
+      const got = local ? readSaved(await file.text(), url) : answer.recipe;
       if (!form.isConnected) return;
       if (!got) {
         if (local) return say('No structured recipe found. Choose the original recipe page saved as HTML or a recipe JSON file.');

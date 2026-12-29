@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as V from '../docs/vault.js';
 import { filters } from '../docs/vault-scripts.js';
-import { linkIn, readPage, readSaved, timeText } from '../docs/import.js';
+import { fetchRecipe, linkIn, readPage, readSaved, timeText } from '../docs/import.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
@@ -76,4 +76,26 @@ test('a picture takes the place of the old one, or of "insert image"', () => {
   assert.equal(V.setImage(one, ''), note); // undo
   assert.equal(V.setImage('---\na: 1\n---\n![[old.png|300]]\nx ![[b.png]]', 'n.jpg'), '---\na: 1\n---\n![[n.jpg|300]]\nx ![[b.png]]');
   assert.equal(V.setImage('# Pie\r\ntext', 'n.jpg'), '![[n.jpg]]\r\n# Pie\r\ntext');
+});
+
+test('Allrecipes uses only the public recipe path and keeps the pasted source', async () => {
+  const source = url + '?tracking=x#review';
+  const { recipe } = await fetchRecipe(source, {}, async (endpoint, options) => {
+    assert.equal(endpoint, 'http://127.0.0.1:47831/recipe');
+    assert.equal(options.credentials, 'omit');
+    assert.deepEqual(JSON.parse(options.body), { url });
+    return new Response(saved);
+  });
+  assert.equal(recipe.source, source);
+  assert.equal(recipe.directions, 'Dice.');
+});
+
+test('other sites skip the helper and unavailable readers fall back to Apps Script', async () => {
+  let tries = 0;
+  const ask = async () => ({ blocks: [saved] });
+  for (const address of [url, 'https://www.allrecipes.com.example.com/recipe/123/test/', 'https://allrecipes.com/private']) {
+    const { recipe } = await fetchRecipe(address, { ask }, async () => { tries++; throw Error('offline'); });
+    assert.equal(recipe.name, 'Pasta');
+  }
+  assert.equal(tries, 1);
 });

@@ -41,13 +41,13 @@ class RecipePage(HTMLParser):
                     self.collect(child)
 
 
-def download(url):
+def download(url, *, opener=urlopen, timeout=25):
     if urlsplit(url).scheme not in ('http', 'https'):
         raise ValueError('Use an http or https recipe address.')
     request = Request(url, headers={'User-Agent': 'Dinners/1.0 (personal recipe importer)',
                                     'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en'})
     page = RecipePage()
-    with urlopen(request, timeout=25) as response:
+    with opener(request, timeout=timeout) as response:
         data = response.read(10_000_001)
         if len(data) > 10_000_000:
             raise ValueError('Page exceeds 10 MB.')
