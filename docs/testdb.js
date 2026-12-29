@@ -33,6 +33,12 @@ export async function testPost(q) {
   }
   if (q.action === 'pdf') return { error: 'The test data cannot save to Drive.' };
   if (q.action === 'page') return { error: 'The test data cannot read web pages.' };
+  if (q.action === 'rollover') {
+    const pair = [q.weeks, q.plan];
+    if (pair.some(f => ver(find(db, f.id).text) !== f.ver)) return { stale: true };
+    for (const f of pair) find(db, f.id).text = f.text;
+    write(db); return { done: true };
+  }
   if (q.action === 'write') {
     const n = find(db, q.id);
     if (!n) return { gone: true };

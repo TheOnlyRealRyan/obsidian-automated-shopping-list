@@ -8,7 +8,9 @@ import { leaders } from '../docs/value.js';
 import { comfort, suits } from '../docs/roulette.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: ['summer'], cuisine: '', minutes: 30, madeAt: null, ingredients: '1 thing', ...o });
-const days = (...names) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => ({ day, date: `2026-12-${28 + i}`, name: names[i] ?? '' }));
+test.before(() => test.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 28, 12) }));
+test.after(() => test.mock.timers.reset());
+const days = (...names) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => ({ day, date: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'][i], name: names[i] ?? '' }));
 const BOOK = Array.from({ length: 24 }, (_, i) => R(`Dish ${String.fromCharCode(65 + i)}`, { types: [['chicken', 'beef', 'seafood', 'vegetarian'][i % 4]], ingredients: `1 item${i}`, p: 20 + (i * 7) % 24 }));
 const macros = (r) => (r.p ? { kcal: 600, protein: r.p, carbs: 50, fat: 20 } : null);
 const often = (o, name, runs = 60) => { let n = 0; for (let i = 0; i < runs; i++) n += fillDays({ recipes: BOOK, days: days(), season: 'summer', luck: Math.random, macros, goal: 30, ...o }).some((p) => p.name === name); return n / runs; };

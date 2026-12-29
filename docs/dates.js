@@ -159,9 +159,9 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
   acts.week = (b) => { move(Number(b.dataset.to)); redrawPlan(null); };
   acts['shop-week'] = (b) => { move(Number(b.dataset.to)); redrawPlan(); };
 
-  // Puts the week of today in the Dinner Plan, once a week has ended. The dates are written first, so that no other device does it again.
+  // Puts the week of today in the Dinner Plan, once a week has ended. The server checks both versions and journals the two writes.
   // Without a start date the days are a guess that moves along with today, so that is written down too
-  function begin() {
+  async function begin() {
     if (!store.connected || !store.s.synced || !store.knows('weeks') || !known() || $('#sheet').open) return;
     const from = weeks().start, next = roll({ plan: plan0(), weeks: weeks(), cooked: cooked() });
     if (!next) {
@@ -169,8 +169,10 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
       else if (!store.waiting) store.add(...leftovers({ plan: plan0(), weeks: weeks() }).map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, from: d.name, to: '' }))); // only once the plan with these dinners is saved
       return;
     }
-    store.add(...next.old.map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, to: d.name, link: !!recipe(d.name), said: d.said })), { doc: 'weeks', do: 'start', from, date: next.start },
-      { doc: 'plan', do: 'week', was: next.was, rows: next.rows.map(({ day, name }) => ({ day, name, link: !!recipe(name) })) });
+    const steps = next.old.map(d => ({ doc: 'weeks', do: 'plan', day: d.date, to: d.name, link: !!recipe(d.name), said: d.said }));
+    steps.push({ doc: 'weeks', do: 'start', from, date: next.start });
+    const moved = await store.rollWeek(steps, { was: next.was, rows: next.rows.map(({ day, name }) => ({ day, name, link: !!recipe(name) })) });
+    if (!moved) return false;
     at = 0; redrawPlan(null);
     if (next.old.some((d) => d.name && d.date < next.start)) toast('A new week has started. The dinners of the last one are under Last week.', null, 7000);
   }

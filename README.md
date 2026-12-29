@@ -3,7 +3,7 @@
 Recipe book and dinner planner on top of an Obsidian vault in Google Drive.
 Live at https://theonlyrealryan.github.io/obsidian-automated-shopping-list/
 
-The notes in Drive are the only store, so there is no database. A change in Obsidian shows on the site within about half a minute of reaching Drive. A change on the site is written to the note straight away.
+The notes in Drive are the only store, so there is no database. While the site is active it checks Drive every 30 seconds. Site edits appear immediately and queue locally until Drive accepts them.
 
 | Site | Note in the vault |
 | --- | --- |
@@ -79,13 +79,25 @@ This repository is public. Keep passwords, folder IDs and email addresses out of
 
 After changing the script, use Manage deployments and a new version, so the address stays the same. Until a version that knows the cooking history and the kitchen list is deployed, changes to those wait in the browser and everything else saves as usual.
 
-## When both sides change
+## Sync and recovery
 
-Each change is applied to the newest version of the note, so edits to different parts are both kept. If the same day was planned in both places, Obsidian's choice stays and the site says so. Changes made offline wait in the browser.
+Open **Sync and settings** from the status button. It lists pending edits, the latest 30 sync results and recent backups. Active pages check every 30 seconds, then every 90 seconds after two idle minutes and every five minutes after ten. Hidden tabs pause. Returning to the tab or reconnecting triggers a check. Waiting work shortens the interval. Failures increase the retry interval to at most five minutes.
 
-## Before every push
+The recipe editor compares changed fields with their values when the form opened. If the same field changed elsewhere, choose which values to keep in settings. Other notes can still sync. The current Drive value wins a competing dinner assignment. External editors do not take the script lock, so a change during the final Drive write can still race.
 
-Run `python3 tools/stamp.py`, so that browsers load all files of a release together. A test checks it.
+Signing out clears the login key and cached notes. Pending edits remain on this device for the same profile to send after signing back in. Local recovery data and backups are unencrypted. Use a trusted browser. Clearing site data removes them.
+
+**Try IndexedDB** opts in on one browser. localStorage is the default. The switch verifies the new snapshot and retains a localStorage mirror, or just a recovery journal with the pending queue if the full copy will not fit. If IndexedDB is unavailable the journal can rebuild the cache on reconnect. **Roll back to localStorage** copies the latest snapshot, including pending edits, before disabling IndexedDB. If space runs out, leave IndexedDB enabled and free space elsewhere. Do not clear this site's storage.
+
+**View backups** shows up to 60 pre-change note versions per profile on this browser, including paired week files when both exist. Review the text before restoring. Restoring a pair replaces both notes together. Backups use IndexedDB independently of the cache setting. They cover website writes from this browser. Keep separate vault backups for other devices, external edits and photos.
+
+## Releasing
+
+Deploy Code.gs and Calendar.gs together first, retaining the installed configuration. Use a new version of the existing deployment. Refresh all clients before the next rollover. Older scripts cannot complete the new rollover request. No new calendar trigger is needed if one already runs.
+
+The script saves a ROLL record before writing the archive and current plan. Calendar skips that interval. The next member sync checks the actual contents and completes an interrupted write. If a competing edit prevents recovery, preserve copies of both notes and the ROLL property. Compare the intended plan in the property with Drive history and the archive start date. Reconcile both notes before clearing ROLL in Script Properties, then sync again. Never clear it while the notes disagree.
+
+Run `python tools/release.py` to verify generated vault scripts, stamp assets, syntax-check JavaScript and run the tests. Use Python 3.10+ and Node 24. The Windows helper also looks for the Codex runtime. To enable automatic checks on commit in another clone, use `git config --local core.hooksPath .githooks` and ensure pre-commit is executable. The hook works on the staged files and only adds the generated index.html if it has no unstaged changes. GitHub Actions checks stamps, tests and the isolated Chrome smoke test on pushes and pull requests. These checks do not deploy Apps Script or change GitHub Pages settings.
 
 ## Tests
 

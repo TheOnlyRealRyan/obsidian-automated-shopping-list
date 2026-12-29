@@ -126,7 +126,7 @@ function calendar(notes, now) {
   const event = (title, start, end, o) => ({ title, start, end, text: o.description, tags: {}, reminders: ['default'], getTag(k) { return this.tags[k] ?? null; }, setTag(k, v) { this.tags[k] = v; }, getStartTime() { return this.start; }, deleteEvent() { cals.c.events = cals.c.events.filter((e) => e !== this); }, removeAllReminders() { this.reminders = []; }, addPopupReminder(n) { this.reminders.push(n); } });
   const cal = { events: [], getId: () => 'c', getEvents(a, b) { return this.events.filter((e) => e.end > a && e.start < b); }, createEvent(...a) { const e = event(...a); this.events.push(e); return e; } };
   const ctx = vm.createContext({
-    Date: Now, encodeURIComponent, Session: { getScriptTimeZone: () => 'Africa/Johannesburg' }, LockService: { getUserLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    Date: Now, encodeURIComponent, Session: { getScriptTimeZone: () => 'Africa/Johannesburg' }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     CalendarApp: { Color: {}, getCalendarById: (id) => cals[id] ?? null, createCalendar: (name) => { cal.name = name; return (cals.c = cal); } },
     ScriptApp: { getProjectTriggers: () => triggers, newTrigger: (f) => ({ timeBased: () => ({ everyMinutes: (n) => ({ create: () => triggers.push([f, n]) }) }) }) },
     props_: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }),
@@ -191,4 +191,68 @@ test('a dinner that is on the plan now leaves the note of the other weeks, once 
   assert.deepEqual(left(), [day(-1), day(2), day(7)]);
   const once = text; page.begin();
   assert.equal(text, once);
+});
+
+test('Calendar leaves existing events alone while a rollover is incomplete', () => {
+  const notes = { p: { kind: 'plan', text: note(plan('Stew', 'Burgers', 'Soup')) } };
+  const c = calendar(notes, { t: new Date(2026, 11, 27, 14).getTime() });
+  c.start();
+  const before = c.cal.events.map(at);
+  assert.ok(before.length);
+  c.ctx.props_().setProperty('ROLL', 'pending');
+  notes.p.text = note(plan('Pie', 'Fish', 'Curry'));
+  c.run(); assert.deepEqual(c.cal.events.map(at), before);
+  c.ctx.props_().deleteProperty('ROLL');
+  c.run(); assert.notDeepEqual(c.cal.events.map(at), before);
+});
+
+async function rolloverFixture() {
+  const w = world();
+  w.obsidian.add('Dinner Weeks.md', 'L', D.WEEKS.replace('start:', 'start: 2026-12-25'));
+  const s = await w.browser();
+  const steps = [{ doc: 'weeks', do: 'plan', day: '2026-12-25', to: 'Lasagna' },
+    { doc: 'weeks', do: 'start', from: '2026-12-25', date: '2026-12-28' }];
+  const next = { was: readPlan(s.view().plan), rows: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day => ({ day, name: day === 'Mon' ? 'Fish' : '' })) };
+  return { w, s, move: () => s.rollWeek(steps, next) };
+}
+
+test('either interrupted week write recovers on a fresh device', async () => {
+  for (const kind of ['weeks', 'plan']) {
+    const { w, s, move } = await rolloverFixture();
+    w.server.stopAt = s.file(kind).id;
+    assert.equal(await move(), false);
+    assert.ok(w.props.ROLL);
+    const other = await w.browser();
+    assert.equal(w.props.ROLL, '');
+    if (kind === 'weeks') {
+      assert.equal(D.readWeeks(other.view().weeks).start, '2026-12-25');
+      assert.equal(await move(), true);
+    }
+    await other.sync();
+    assert.equal(D.readWeeks(other.view().weeks).start, '2026-12-28');
+    assert.equal(D.readWeeks(other.view().weeks).days.get('2026-12-25').name, 'Lasagna');
+    assert.equal(readPlan(other.view().plan)[0].name, 'Fish');
+  }
+});
+
+test('external edit during incomplete rollover pauses recovery instead of overwriting', async () => {
+  const { w, s, move } = await rolloverFixture();
+  w.server.stopAt = s.file('plan').id;
+  await move();
+  w.obsidian.edit('Dinner Plan', t => t + ' external');
+  await assert.rejects(s.sync(), /paused/);
+  assert.ok(w.props.ROLL);
+  assert.match(w.obsidian.text('Dinner Plan'), /external$/);
+});
+
+test('lost week response, stale second client and restoring a matched pair', async () => {
+  const { w, s, move } = await rolloverFixture();
+  const original = { plan: s.file('plan'), weeks: s.file('weeks') };
+  w.server.lose = 1;
+  assert.equal(await move(), false);
+  assert.equal(await move(), false);
+  assert.equal(readPlan(s.view().plan)[0].name, 'Fish');
+  assert.equal(await s.rollWeek([], null, original), true);
+  assert.equal(w.obsidian.text('Dinner Plan'), original.plan.text);
+  assert.equal(w.obsidian.text('Dinner Weeks'), original.weeks.text);
 });

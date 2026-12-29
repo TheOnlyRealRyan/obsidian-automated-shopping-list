@@ -18,9 +18,10 @@ function startCalendar() {
 }
 
 function updateCalendar() {
-  const lock = LockService.getUserLock();
+  const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   try {
+    if (props_().getProperty('ROLL')) return;
     const now = new Date(), files = list_();
     const seen = hash_('', isoDay_(now) + files.map(f => f.id + f.ver).sort().join());
     if (props_().getProperty('CALENDAR_SEEN') === seen) return; // no note has changed

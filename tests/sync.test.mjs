@@ -30,7 +30,9 @@ export function world({ old = false } = {}) {
       Object.assign(f, { text, type: j.mimeType ?? f.type }); return answer(200, meta(f));
     }
     if (!id && o.method === 'post') { const j = JSON.parse(o.payload), f = drive.get(add(j.name, j.parents[0], '')); f.type = j.mimeType; return answer(200, meta(f)); }
-    if (u.pathname.startsWith('/upload/')) { const f = drive.get(id); f.text = Buffer.from(o.payload).toString('utf8'); f.t = ++n; return answer(200, meta(f)); }
+    if (u.pathname.startsWith('/upload/')) {
+      if (server.stopAt === id) { server.stopAt = ''; throw Error('interrupted'); }
+      const f = drive.get(id); f.text = Buffer.from(o.payload).toString('utf8'); f.t = ++n; return answer(200, meta(f)); }
     if (id) { const f = drive.get(id); if (!f) return answer(404, {}); if (o.method === 'patch') { f.trashed = JSON.parse(o.payload).trashed; return answer(200, meta(f)); } return answer(200, u.searchParams.get('alt') === 'media' ? f.text : meta(f)); }
     const typed = u.searchParams.get('q').match(/^'(\w+)' in parents and name = '((?:\\.|[^'\\])*)' and mimeType = '([^']+)' and trashed = false$/);
     if (typed) return answer(200, { files: [...drive.values()].filter((f) => !f.trashed && f.parents[0] === typed[1] && f.name === typed[2].replace(/\\(.)/g, '$1') && f.type === typed[3]).map(meta) });
@@ -370,4 +372,86 @@ test('renames and failed timestamp writes take the ordinary save path', async ()
   await s.sync();
   assert.equal(s.view().recipes.has('lasagna'), false);
   assert.equal(s.view().recipes.has('pasta'), true);
+});
+
+test('recipe conflicts survive reload and resolve without losing independent fields', async () => {
+  for (const mine of [true, false]) {
+    const w = world(), s = await w.browser();
+    w.obsidian.edit('Lasagna', t => V.editRecipe(t, { servings: '6', cuisine: 'Italian' }));
+    s.add({ doc: recipeDoc('Lasagna'), do: 'edit', fields: { servings: '8', time: '25 min' } });
+    await settle(s);
+    assert.equal(s.s.ops[0].conflict.servings, '6');
+    const other = new Store({ storage: s.storage, post: w.post });
+    other.add(plan(1, 'Sat', '', 'Lasagna'));
+    await settle(other);
+    assert.match(w.obsidian.text('Dinner Plan'), /Sat.*Lasagna/);
+    await other.resolve(other.s.ops[0].id, mine);
+    const recipe = V.readRecipe('Lasagna', w.obsidian.text('Lasagna'));
+    assert.deepEqual([recipe.servings, recipe.time, recipe.cuisine], [mine ? '8' : '6', '25 min', 'Italian']);
+    assert.equal(other.waiting, 0);
+  }
+});
+
+test('a second competing edit requires a new decision', async () => {
+  const w = world(), s = await w.browser();
+  w.obsidian.edit('Lasagna', t => V.editRecipe(t, { servings: '6' }));
+  s.add({ doc: recipeDoc('Lasagna'), do: 'edit', fields: { servings: '8' } });
+  await settle(s);
+  w.obsidian.edit('Lasagna', t => V.editRecipe(t, { servings: '9' }));
+  await s.resolve(s.s.ops[0].id, true);
+  assert.equal(s.s.ops[0].conflict.servings, '9');
+});
+
+test('sign out clears the key and cached notes, then replays offline work after authentication', async () => {
+  const w = world(), s = await w.browser(), key = s.s.key;
+  w.server.down = true;
+  s.add(plan(1, 'Sat', '', 'Pie')); await settle(s);
+  s.signOut('Ryan');
+  const other = new Store({ storage: s.storage, post: w.post });
+  assert.deepEqual([other.s.key, other.s.files, other.s.resume, other.waiting], ['', {}, 'Ryan', 1]);
+  w.server.down = false;
+  other.change(x => { x.key = key; delete x.resume; });
+  await other.sync();
+  assert.match(w.obsidian.text('Dinner Plan'), /Sat.*Pie/);
+  assert.equal(other.waiting, 0);
+});
+
+test('failed persistence keeps both edits in memory until storage recovers', async () => {
+  const w = world(), s = await w.browser(), save = s.storage.setItem;
+  s.storage.setItem = () => { throw Error('full'); };
+  w.server.down = true;
+  s.add(plan(1, 'Sat', '', 'Pie')); await settle(s);
+  s.add(plan(1, 'Sat', 'Pie', 'Fish')); await settle(s);
+  assert.equal(s.waiting, 2);
+  assert.throws(() => s.signOut('Ryan'));
+  s.storage.setItem = save; w.server.down = false;
+  await s.sync();
+  assert.match(w.obsidian.text('Dinner Plan'), /Sat.*Fish/);
+});
+
+test('quiet checks skip the manifest, changed checks fetch only new bodies', async () => {
+  const w = world(), s = await w.browser(), calls = [];
+  s.post = async (...args) => { const r = await w.post(...args); calls.push([args[1], r]); return r; };
+  await s.sync();
+  assert.ok(calls[0][0].manifest && !calls[0][0].have);
+  assert.deepEqual(calls[0][1], { unchanged: true });
+  w.obsidian.edit('Lasagna', t => t + ' changed');
+  await s.sync();
+  assert.deepEqual(calls.at(-1)[1].files.filter(f => f.text).map(f => f.name), ['Lasagna']);
+});
+
+test('note backups restore the previous version and refuse a later competing change', async () => {
+  const w = world(), s = await w.browser(), saved = [];
+  s.archive = { save: async files => saved.push(...files) };
+  const old = w.obsidian.text('Lasagna');
+  s.add({ doc: recipeDoc('Lasagna'), do: 'edit', fields: { servings: '8' } });
+  await settle(s);
+  assert.equal(saved[0].text, old);
+  const restore = { doc: recipeDoc('Lasagna'), do: 'restore', was: w.obsidian.text('Lasagna'), text: old };
+  s.add(restore); await settle(s);
+  assert.equal(w.obsidian.text('Lasagna'), old);
+  w.obsidian.edit('Lasagna', t => t + ' more');
+  s.add({ ...restore, was: old, text: saved.at(-1).text }); await settle(s);
+  assert.match(s.notes.at(-1), /Review the backup/);
+  assert.match(w.obsidian.text('Lasagna'), /more$/);
 });

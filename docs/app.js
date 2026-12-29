@@ -1,5 +1,6 @@
 import * as V from './vault.js';
-import { Store, post, recipeDoc } from './store.js';
+import { openDatabase, persistence, backups, delayFor } from './persistence.js';
+import { Store, post, recipeDoc, originalFields } from './store.js';
 import { lib, filters, cooked, history as past } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL } from './config.js';
 import { offline } from './offline.js';
@@ -58,7 +59,10 @@ const keep = {
 };
 
 const send = (url, body) => (url === TEST ? testPost(body) : post(url, body));
-const store = new Store({ storage: localStorage, post: send, notice: (t) => toast(t, null, 9000), changed: (part) => queueMicrotask(part === 'status' ? refreshStatus : refresh) });
+let storageWarning = '';
+const database = await openDatabase().catch(() => null);
+const storage = await persistence(localStorage, database, message => { storageWarning = message; });
+const store = new Store({ storage, post: send, notice: (t) => toast(t, null, 9000), changed: (part) => queueMicrotask(part === 'status' ? refreshStatus : refresh) });
 // Moving between the test data and Drive starts clean, so test changes never end up in the vault
 const connect = (url) => store.connect(url, TEST);
 if (DRIVE_URL && store.s.url !== DRIVE_URL) connect(DRIVE_URL);
@@ -414,7 +418,7 @@ function saveRecipe(form) {
     const now = recipe(name);
     for (const k in fields) if (String(fields[k]).trim() === String(form.was[k]).trim()) delete fields[k];
     if (!now) { $('.problem', form).textContent = 'This recipe was removed in Obsidian. Copy what you need and add it as a new recipe.'; return; }
-    if (Object.keys(fields).length) store.add({ doc: recipeDoc(name), do: 'edit', fields });
+    if (Object.keys(fields).length) store.add({ doc: recipeDoc(name), do: 'edit', fields, before: originalFields(form.was, fields) });
   } else {
     name = V.cleanName(d.get('name'));
     const bad = !name ? 'Give the recipe a name.' : recipe(name) ? `There is already a recipe called ${recipe(name).name}. Use another name, or edit that one.` : '';
@@ -448,8 +452,10 @@ let open = keep.get('open', []);
 
 function status() {
   if (testing()) return ['test', 'Test data'];
+  if (store.unsaved || storageWarning) return ['bad', 'Check storage'];
+  if (store.s.ops.some(o => o.conflict)) return ['bad', 'Review edits'];
   if (store.busy) return ['wait-on', store.waiting ? 'Saving' : 'Syncing'];
-  if (store.error) return ['bad', store.waiting ? `Offline, ${store.waiting} waiting` : 'Offline'];
+  if (store.error) return ['bad', store.waiting ? `Sync issue, ${store.waiting} waiting` : 'Sync issue'];
   return store.waiting ? ['wait-on', store.waiting + ' waiting'] : ['', 'Synced'];
 }
 const statusHtml = () => { const [c, t] = status(); return `<button class="status ${c}" data-act="settings" data-part="status" title="Sync and settings"><i></i>${t}</button>`; };
@@ -538,11 +544,29 @@ function ask(title, text, yes, no, danger) {
 }
 
 const connectHtml = `<h3>Connect Google Drive</h3><p class="muted">Paste the web app address of the script in your Google account. It ends in /exec.</p><form data-form="connect"><input class="field" name="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="Web app address" autocomplete="off"><p class="problem" role="alert"></p><div><button class="btn main">Connect</button></div></form>`;
+function syncDetails() {
+  const waiting = store.s.ops.map(op => {
+    const name = store.file(op.doc)?.name ?? op.doc;
+    const details = Object.entries(op.conflict ?? {}).map(([key, value]) =>
+      `<p><b>${esc(key)}</b><br>Drive: ${esc(value)}<br>Yours: ${esc(op.fields[key])}</p>`).join('');
+    return `<li>${esc(name)} &middot; ${esc(op.do)}${details}
+      ${details ? `<button class="btn" data-act="resolve" data-id="${esc(op.id)}" data-mine="yes">Use my values</button>
+        <button class="btn" data-act="resolve" data-id="${esc(op.id)}">Keep Drive values</button>` : ''}</li>`;
+  }).join('');
+  const history = store.events.map(e => `<li>${esc(new Date(e.at).toLocaleString())} &middot; ${esc(e.message)}</li>`).join('');
+  return `${waiting ? `<section><h3>Pending changes</h3><ol>${waiting}</ol>${store.held ? 'Update Apps Script to send the remaining notes.' : ''}</section>` : ''}
+    <section><details><summary>Recent sync activity</summary><ol>${history || 'No sync attempts yet.'}</ol></details></section>
+    <section><h3>Offline storage</h3><p>Using ${storage.enabled ? 'IndexedDB with a local recovery copy' : 'localStorage'} on this device.</p>
+    <p role="alert">${esc(store.unsaved ? 'Storage full. Keep this tab open and sync now.' : storageWarning)}</p>
+    ${database ? `<button class="btn" data-act="storage-mode">${storage.enabled ? 'Roll back to localStorage' : 'Try IndexedDB'}</button>
+      <button class="btn" data-act="backups">View backups</button>` : 'IndexedDB and local backups are unavailable in this browser.'}</section>`;
+}
 function settings() {
   const s = store.s;
   sheet(`<div class="shut"><h2>Sync and settings</h2><button class="btn" data-act="close">Close</button></div><div class="in">
     <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
     : connectHtml}</section>
+    ${person.guest() ? '' : syncDetails()}
     ${person.guest() || store.own ? '' : when.settings()}
     <section><button class="btn" data-act="signout">Sign out of this browser</button>${store.waiting ? `<p class="muted">${changes(store.waiting)} not saved to Google Drive yet.</p>` : ''}</section></div>`);
 }
@@ -610,6 +634,7 @@ async function signIn({ who, password }) {
   if (!who) return nameList.open();
   if (password === undefined) return person.choose(who);
   const say = (t) => { const p = $('.door .problem'); if (p) p.textContent = t; }, button = $('.door .btn');
+  if (store.s.resume && store.s.resume !== who) return say('Sign in as ' + store.s.resume + ' to recover waiting changes first.');
   if (who === GUEST && store.waiting) return say(`${changes(store.waiting)} made on this device ${store.waiting === 1 ? 'is' : 'are'} not saved yet, and a guest cannot save. Sign in with your own name first.`);
   button.disabled = true; button.innerHTML = '<span class="spinner"></span>Signing in'; say('');
   try {
@@ -619,7 +644,7 @@ async function signIn({ who, password }) {
     if (r.error) throw new Error(WHY[r.error] ?? r.error);
     const was = person.user();
     keep.set('person', who);
-    store.change((s) => { s.key = r.key; });
+    store.change((s) => { s.key = r.key; delete s.resume; });
     arriving.set(true);
     if (was !== who) return location.reload(); // the page is set up for one person
     arrive();
@@ -722,7 +747,63 @@ const acts = {
   arrive: () => arrive(), settings: () => settings(), close: () => $('#sheet').close(),
   theme: (b) => { keep.set('theme', b.dataset.v); setTheme(); for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); },
   sync: async () => { await store.sync().catch(() => {}); if ($('#sheet').open) settings(); },
-  signout: async () => { if (store.waiting && !await ask('Sign out?', `${changes(store.waiting)} made here will be lost.`, 'Sign out', 'Cancel')) return; const url = store.s.url; localStorage.removeItem('recipes'); pictures.clear(); thumb.clear(); store.read(); store.change((s) => { s.url = url; }); $('#sheet').close(); open = []; keep.set('open', open); door(); },
+  signout: async () => {
+    if (store.waiting && !await ask('Keep waiting edits?', 'They will stay on this browser until you sign back in with this profile.', 'Keep and sign out', 'Cancel')) return;
+    try {
+      store.signOut(person.user());
+      pictures.clear(); thumb.clear(); open = []; keep.set('open', open);
+      $('#sheet').close(); door();
+      await storage.clearCache();
+    } catch (e) { toast(e.message, null, 8000); }
+  },
+  resolve: async b => {
+    if (person.guest() || store.busy) return;
+    await store.resolve(b.dataset.id, !!b.dataset.mine).catch(() => {});
+    settings();
+  },
+  'storage-mode': async () => {
+    if (person.guest()) return;
+    if (store.busy || (store.unsaved && storage.enabled)) return toast('Finish saving before switching storage.');
+    try {
+      const rescue = store.unsaved ? JSON.stringify(store.s) : undefined;
+      await storage.switchMode(!storage.enabled, rescue);
+      store.unsaved = false; storageWarning = ''; settings();
+    }
+    catch (e) { toast('Storage switch failed. Check available space. ' + e.message, null, 9000); }
+  },
+  backups: async () => {
+    if (!store.archive) return;
+    try {
+      const rows = await store.archive.list();
+      if (!store.connected || person.guest()) return;
+      sheet(`<div class="shut"><h2>Local backups</h2><button class="btn" data-act="settings">Back</button></div>
+        <div class="in"><p>Last 60 versions before changes on this device. Clearing site data removes these copies.</p>
+        ${rows.map(r => `<section><details><summary>${esc(r.name)} &middot; ${esc(new Date(r.at).toLocaleString())}</summary>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.text)}</pre>
+        ${r.pair ? `<p>Also restores ${esc(r.pair.name)}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.pair.text)}</pre>` : ''}
+        <button class="btn" data-act="restore" data-token="${r.token}">Restore version</button></details></section>`).join('') || 'No backups yet.'}</div>`);
+    } catch (e) { toast(e.message); }
+  },
+  restore: async b => {
+    if (!store.connected || !store.archive || store.busy || store.waiting) return toast('Finish syncing first.');
+    let r;
+    try { r = (await store.archive.list()).find(x => x.token === b.dataset.token); }
+    catch (e) { return toast(e.message); }
+    if (!r || !await ask('Restore ' + r.name + '?', r.pair ? 'This replaces both the plan and week archive. Both will be backed up first.' : 'This replaces the current note. The current version will be backed up first.', 'Restore', 'Cancel')) return;
+    try {
+      await store.sync();
+      if (store.waiting) throw Error('Resolve pending changes first.');
+      if (!store.s.files[r.id] && r.kind === 'recipe') await store.untrash(r);
+      const file = store.s.files[r.id];
+      if (!file || file.kind !== r.kind || file.name !== r.name) throw Error('The original note is unavailable.');
+      if (r.pair) {
+        const pair = r.kind.startsWith('plan') ? { plan: r, weeks: r.pair } : { plan: r.pair, weeks: r };
+        return await store.rollWeek([], null, pair);
+      }
+      if (/^(plan|weeks)(-|$)/.test(r.kind)) throw Error('Copy the needed rows from the preview. Restoring one week file alone could change dates.');
+      store.add({ doc: file.kind === 'recipe' ? recipeDoc(file.name) : file.kind, do: 'restore', was: file.text, text: r.text, ours: true });
+    } catch (e) { toast(e.message, null, 8000); }
+  },
 };
 function filtered(where) {
   for (const el of document.querySelectorAll(`[data-bar=${where}]`)) {
@@ -777,16 +858,34 @@ document.addEventListener('submit', async (e) => {
   }
 });
 addEventListener('hashchange', start);
-addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
-addEventListener('storage', (e) => { if (e.key === 'site:person') return location.reload(); if (e.key === 'recipes' && !store.busy) { store.read(); refresh(); } });
+addEventListener('beforeunload', (e) => { if (dirty || store.unsaved) e.preventDefault(); });
+addEventListener('storage', (e) => { if (e.key === 'site:person' || e.key === 'recipes:database') return location.reload(); if (e.key === 'recipes' && !store.busy) { store.read(); refresh(); } });
 wide.addEventListener('change', () => { if (signedIn() && route()[0] === 'plan') start(); });
 
-// Obsidian's changes: on opening, on coming back to the page, and every half minute while it is in view
-const pull = () => { if (!greeting && store.connected && document.visibilityState === 'visible') store.sync().then(() => { warm(); if (!person.guest()) { when.begin(); missed.settle(); } }).catch(() => {}); };
+// Foreground activity brings checks back to the short interval.
+let lastActivity = Date.now(), timer;
+function schedule() {
+  clearTimeout(timer);
+  if (!document.hidden) timer = setTimeout(pull, delayFor(Date.now() - lastActivity, store.failures, store.waiting));
+}
+async function pull() {
+  clearTimeout(timer);
+  try {
+    if (greeting || !store.connected || document.hidden) return;
+    await store.sync(); warm();
+    if (!person.guest() && await when.begin() !== false) missed.settle();
+  } catch { /* the status button reports sync failures */ }
+  finally { schedule(); }
+}
 const warm = (first = [], tell) => pictures.warm(recipes().map((r) => r.image).filter(Boolean), [...first, ...swipes.soon().map((r) => r.image).filter(Boolean)], tell);
+for (const event of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(event, () => {
+  const idle = Date.now() - lastActivity;
+  lastActivity = Date.now();
+  if (idle >= 120000 && !store.busy) pull();
+}, { passive: true });
 document.addEventListener('visibilitychange', pull);
 addEventListener('online', pull);
-setInterval(pull, 30000);
+schedule();
 
 // ---------- the parts in their own files ----------
 
@@ -794,6 +893,12 @@ const forms = {
   other: (f, d, say) => { const name = V.cleanName(d.get('name')); if (!name) return say('Give the dinner a name.'); choose(recipe(name)?.name ?? name, !!recipe(name)); }, // a name that has a recipe plans that recipe
 }, shared = {}; // what they add: forms by name, and pieces of the frame that refresh() keeps current
 const person = profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door, testing });
+const ownerKey = (testing() ? 'test:' : 'drive:') + person.user();
+if (!person.guest() && person.user()) {
+  if (database) store.archive = backups(database, ownerKey);
+  store.events = keep.get('sync:' + ownerKey, []);
+  store.onHistory = events => keep.set('sync:' + ownerKey, events);
+}
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay, cookedNow };
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);

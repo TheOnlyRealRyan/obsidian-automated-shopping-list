@@ -32,7 +32,7 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const run = { sync: sync_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, pdf: pdf_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
+    const run = { sync: sync_, rollover: rollover_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, pdf: pdf_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
     if (q.action === 'login') out = login_(q);
     else if (!role) out = { error: 'key' };
     else if (role === 'guest' && !GUEST_MAY.includes(q.action)) out = { error: 'A guest can look, but not change anything.' };
@@ -133,29 +133,86 @@ const text_ = id => call_(API + '/' + id + '?alt=media').getContentText('UTF-8')
 
 /** Everything the site shows. The text is sent only for notes that differ from what the browser has: q.have is { id: version }. */
 function sync_(q, role) {
+  if (props_().getProperty('ROLL')) {
+    if (role !== 'member') throw Error('A household member needs to finish syncing the week.');
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try { recoverRoll_(); } finally { lock.releaseLock(); }
+  }
+  const epoch = props_().getProperty('ROLL_EPOCH');
   const mine = q.private === true ? 'goals' : q.private; // Ryan's browsers send true
   const have = q.have || {}, files = list_().filter(f => !PRIVATE.includes(f.kind) || (f.kind === mine && role === 'member')), need = files.filter(f => have[f.id] !== f.ver);
+  const manifest = hash_('', JSON.stringify([Object.keys(LISTS_USED), files.map(f => [f.id, f.ver, f.name, f.kind]).sort()]));
+  if (q.manifest === manifest && !props_().getProperty('ROLL') && epoch === props_().getProperty('ROLL_EPOCH')) return { unchanged: true };
+  if (q.manifest) return { changed: true };
   for (let i = 0; i < need.length; i += 100) {
     const part = need.slice(i, i + 100);
     UrlFetchApp.fetchAll(part.map(f => request_(API + '/' + f.id + '?alt=media')))
       .forEach((r, n) => { part[n].text = check_(r).getContentText('UTF-8'); });
   }
-  return { files, kinds: Object.keys(LISTS_USED) };
+  if (props_().getProperty('ROLL') || epoch !== props_().getProperty('ROLL_EPOCH')) throw Error('Week changing. Sync again.');
+  return { files, manifest, kinds: Object.keys(LISTS_USED) };
 }
 
 /** Saves a note only if it is still the version the browser changed. Otherwise the current one goes back and the browser tries again. */
 function write_(q) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    const r = UrlFetchApp.fetch(API + '/' + encodeURIComponent(q.id) + '?fields=id,name,parents,trashed,md5Checksum', { muteHttpExceptions: true, headers: request_('').headers });
-    if (r.getResponseCode() === 404) return { gone: true };
-    const f = JSON.parse(check_(r).getContentText());
-    if (f.trashed) return { gone: true };
-    if (!kind_(f)) return { error: 'This note is not one the site may change.' };
-    if (f.md5Checksum !== q.ver) return { conflict: true, ver: f.md5Checksum, text: text_(f.id) };
-    if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
-    const saved = call_(UPLOAD + '/' + f.id + '?uploadType=media&fields=md5Checksum', { method: 'patch', contentType: 'text/markdown', payload: Utilities.newBlob(q.text, 'text/markdown').getBytes() });
-    return { ver: JSON.parse(saved.getContentText()).md5Checksum };
+    if (props_().getProperty('ROLL')) recoverRoll_();
+    return saveNote_(q);
+  } finally { lock.releaseLock(); }
+}
+
+function saveNote_(q) {
+  const r = UrlFetchApp.fetch(API + '/' + encodeURIComponent(q.id) + '?fields=id,name,parents,trashed,md5Checksum', { muteHttpExceptions: true, headers: request_('').headers });
+  if (r.getResponseCode() === 404) return { gone: true };
+  const f = JSON.parse(check_(r).getContentText());
+  if (f.trashed) return { gone: true };
+  if (!kind_(f)) return { error: 'This note is not one the site may change.' };
+  if (f.md5Checksum !== q.ver) return { conflict: true, ver: f.md5Checksum, text: text_(f.id) };
+  if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
+  const saved = call_(UPLOAD + '/' + f.id + '?uploadType=media&fields=md5Checksum', { method: 'patch', contentType: 'text/markdown', payload: Utilities.newBlob(q.text, 'text/markdown').getBytes() });
+  return { ver: JSON.parse(saved.getContentText()).md5Checksum };
+}
+
+// Journal only the short current plan. The weeks archive can be much larger.
+// A lost response is safe: compare actual contents before repeating either write.
+function recoverRoll_() {
+  const raw = props_().getProperty('ROLL');
+  if (!raw) return;
+  const j = JSON.parse(raw), files = list_();
+  const w = files.find(f => f.kind === j.kind && f.id === j.weeks);
+  const p = files.find(f => f.kind === j.planKind && f.id === j.plan.id);
+  const review = 'Week change paused. Check both dinner notes and the ROLL record in Apps Script before resuming.';
+  if (!w || !p) throw Error(review);
+  if (hash_('', text_(w.id)) === j.target) {
+    if (text_(p.id) !== j.plan.text) {
+      const result = saveNote_(j.plan);
+      if (!result.ver || text_(p.id) !== j.plan.text) throw Error(review);
+    }
+  } else if (w.ver !== j.before) throw Error(review);
+  props_().setProperties({ ROLL: '', ROLL_EPOCH: random_() });
+}
+
+function rollover_(q) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    recoverRoll_();
+    const files = list_(), kind = q.own ? 'weeks-abby' : 'weeks', planKind = q.own ? 'plan-abby' : 'plan';
+    const w = files.find(f => f.kind === kind), p = files.find(f => f.kind === planKind);
+    if (!w || !p || w.id !== q.weeks.id || p.id !== q.plan.id || w.ver !== q.weeks.ver || p.ver !== q.plan.ver) return { stale: true };
+    const plan = { id: p.id, ver: p.ver, text: q.plan.text };
+    if (typeof plan.text !== 'string' || !plan.text.trim()) throw Error('Missing week plan.');
+    const journal = JSON.stringify({ kind, planKind, weeks: w.id, before: w.ver, target: hash_('', q.weeks.text), plan });
+    if (Utilities.newBlob(journal).getBytes().length > 8500) throw Error('Dinner Plan too large for safe rollover. Shorten the note first.');
+    props_().setProperty('ROLL', journal);
+    const result = saveNote_(q.weeks);
+    if (!result.ver) {
+      props_().setProperty('ROLL', '');
+      if (result.error) throw Error(result.error);
+      return { stale: true };
+    }
+    recoverRoll_();
+    return { done: true };
   } finally { lock.releaseLock(); }
 }
 

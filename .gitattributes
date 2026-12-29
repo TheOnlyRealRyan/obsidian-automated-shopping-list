@@ -1,0 +1,4 @@
+docs/*.js text eol=lf
+docs/*.css text eol=lf
+docs/index.html text eol=lf
+.githooks/* text eol=lf

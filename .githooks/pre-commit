@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if git diff --cached --quiet -- docs backend tests tools; then exit 0; fi
+if command -v python3 >/dev/null 2>&1 && python3 -V >/dev/null 2>&1; then
+  exec python3 tools/precommit.py
+fi
+exec python tools/precommit.py

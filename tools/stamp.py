@@ -19,5 +19,5 @@ t = re.sub(r'src="app\.js[^"]*"', f'src="app.js?v={version("app.js")}"', t)
 first = [m for m in mods if m != 'app.js' and re.search(rf"""from '\./{re.escape(m)}'""", ''.join((docs / x).read_text(encoding='utf8') for x in mods))]
 links = f'<script type="importmap">{names}</script>\n' + ''.join(f'<link rel="modulepreload" href="{m}?v={version(m)}">\n' for m in ['app.js', *first])
 t = t.replace('</head>', links + '</head>', 1)
-page.write_text(t, encoding='utf8')
+page.write_text(t, encoding='utf8', newline='\n')
 print('stamped', len(mods), 'scripts')

@@ -29,7 +29,7 @@ function unchanged(s, files, kinds) {
       old.name === f.name && old.kind === f.kind && typeof old.text === 'string';
   });
 }
-const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
+const empty = () => ({ url: '', key: '', files: {}, ops: [], synced: 0 });
 const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
 // Someone with a plan of their own has their own copy of these notes, such as "Dinner Plan Abby" with the kind "plan-abby".
@@ -51,6 +51,7 @@ const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
 function apply(op, text) {
+  if (op.do === 'restore') return text === op.was || text === op.text ? { text: op.text } : { refused: 'The note changed. Review the backup again.' };
   if (base(op.doc) !== op.doc) op = { ...op, doc: base(op.doc) };
   if (op.doc === 'weeks') return applyWeeks(op, text);
   if (op.do === 'plan') {
@@ -91,15 +92,21 @@ function apply(op, text) {
   return { text };
 }
 
+export const originalFields = (recipe, fields) => Object.fromEntries(Object.keys(fields).map(k => [k, recipe[k] ?? '']));
+const equal = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+
 export class Store {
   constructor({ storage, post, notice = () => {}, changed = () => {} }) {
     Object.assign(this, { storage, post, notice, changed, busy: null, error: '', mayChange: () => true, own: '', log: 'meals', goals: 'goals', private: false }); // private: true for Ryan's goals, else the kind of the goals note that goes only to its own person
+    this.events = [];
+    this.failures = 0;
     this.read();
   }
 
   // Another tab may have written since, so every change starts from what is stored
   read() {
-    try { this.s = { ...EMPTY, ...JSON.parse(this.storage.getItem(KEY)) }; } catch { this.s ??= { ...EMPTY }; }
+    if (this.unsaved) return this.s;
+    try { this.s = { ...empty(), ...JSON.parse(this.storage.getItem(KEY)) }; } catch { this.s ??= { ...empty() }; }
     // A timestamp belongs only to the snapshot it was checked against.
     this.snapshot = this.s.synced;
     if (this.snapshot) {
@@ -113,9 +120,10 @@ export class Store {
   }
   change(fn) {
     const s = this.read();
+    delete s.manifest;
     fn(s);
     this.snapshot = s.synced;
-    try { this.storage.setItem(KEY, JSON.stringify(s)); } catch { this.notice('This browser is out of storage, so changes last only until the page is closed.'); }
+    try { this.storage.setItem(KEY, JSON.stringify(s)); this.unsaved = false; } catch { this.unsaved = true; this.notice('This browser is out of storage, so changes last only until the page is closed.'); }
     this.shown = null;
     this.changed();
   }
@@ -125,7 +133,7 @@ export class Store {
   connect(url, test) {
     this.change((s) => {
       if (s.url === url) return;
-      if (s.url === test || url === test) Object.assign(s, { key: '', files: {}, ops: [], synced: 0, images: {} });
+      if (s.url === test || url === test) Object.assign(s, { resume: '', key: '', files: {}, ops: [], synced: 0, images: {} });
       s.url = url;
     });
   }
@@ -171,8 +179,99 @@ export class Store {
       return op.key === 'scale' ? [{ ...op, doc: this.mine('weeks'), key: PORTIONS + op.doc.slice(7) }] : [];
     });
     if (!ops.length) return;
+    for (const op of ops) {
+      if (op.do === 'edit' && !op.before) {
+        const r = this.view().recipes.get(op.doc.slice(7));
+        if (r) op.before = originalFields(V.readRecipe(r.name, r.text), op.fields);
+      }
+    }
     this.change((s) => s.ops.push(...ops.map((op) => ({ id: newId(), ...op }))));
     if (this.connected) this.sync({ pull: false }).catch(() => {});
+  }
+
+  record(message) {
+    this.events.unshift({ at: Date.now(), message });
+    this.events.length = Math.min(this.events.length, 30);
+    this.onHistory?.(this.events);
+  }
+
+  async backup(...files) {
+    if (!this.archive) return false;
+    try {
+      await this.archive.save(files.map(f => {
+        if (!['plan', 'weeks'].includes(base(f.kind))) return f;
+        const pair = this.file(f.kind.replace(/^(plan|weeks)/, k => k === 'plan' ? 'weeks' : 'plan'));
+        return { ...f, pair };
+      }));
+    }
+    catch { this.notice('Backup unavailable. Check browser storage.'); this.record('Local backup failed'); return false; }
+    return true;
+  }
+
+  signOut(owner) {
+    if (this.busy || this.unsaved) throw Error('Wait for saving to finish before signing out.');
+    this.change(s => {
+      const { url, ops } = s;
+      for (const k of Object.keys(s)) delete s[k];
+      Object.assign(s, { url, key: '', files: {}, synced: 0, ops, resume: ops.length ? owner : '' });
+    });
+    if (this.unsaved) throw Error('Could not clear this session. Check browser storage.');
+  }
+
+  resolve(id, mine) {
+    this.change(s => {
+      const op = s.ops.find(x => x.id === id);
+      if (!op?.conflict) return;
+      for (const [k, value] of Object.entries(op.conflict)) {
+        if (mine) op.before[k] = value;
+        else delete op.fields[k];
+      }
+      delete op.conflict;
+      if (!Object.keys(op.fields).length) s.ops = s.ops.filter(x => x !== op);
+    });
+    return this.sync();
+  }
+
+  async rollWeek(steps, next, restore = null) {
+    if (this.busy || this.waiting || !this.mayChange()) return false;
+    const plan = this.file(this.mine('plan')), weeks = this.file(this.mine('weeks'));
+    if (!plan || !weeks) {
+      const kind = this.mine(!weeks ? 'weeks' : 'plan');
+      await this.ask('create', { kind, text: startOf(kind) });
+      await this.sync();
+      return false;
+    }
+    const run = async () => {
+      let text = weeks.text;
+      for (const op of steps) {
+        const result = apply(op, text);
+        if (result.text === undefined) throw Error(result.refused);
+        text = result.text;
+      }
+      if (restore) {
+        if (restore.plan.id !== plan.id || restore.weeks.id !== weeks.id) throw Error('Week notes have been replaced. Review the originals.');
+        text = restore.weeks.text;
+      }
+      const updated = restore ? restore.plan.text : V.setWeek(plan.text, next).text;
+      if (!updated) throw Error('Check the Dinner Plan table before moving weeks.');
+      const backedUp = await this.backup(plan, weeks);
+      if (restore && this.archive && !backedUp) throw Error('Restore paused until a backup can be saved.');
+      const r = await this.ask('rollover', { own: !!this.own, weeks: { id: weeks.id, ver: weeks.ver, text },
+        plan: { id: plan.id, ver: plan.ver, text: updated } });
+      if (r.stale) this.notice('Week notes changed. Refreshed from Drive without replacing them.');
+      if (!r.done && !r.stale) throw Error('Update the Apps Script deployment for safe week changes.');
+      await this.pull();
+      this.record(r.done ? 'Week notes saved together' : 'Week changed elsewhere');
+      return !!r.done;
+    };
+    this.busy = run().catch(e => {
+      this.error = e.message === 'unknown request' ? 'Update Apps Script to enable safe week changes.' : e.message;
+      this.notice(this.error); this.record(this.error); return false;
+    }).finally(() => {
+      this.busy = null; this.changed();
+      if (this.again) this.sync().catch(() => {});
+    });
+    return this.busy;
   }
 
   // ---------- talking to Drive, one request at a time ----------
@@ -190,6 +289,8 @@ export class Store {
     await this.sync({ pull: false });
     const file = this.file(recipeDoc(name));
     if (!file) throw new Error('It is not in Google Drive any more.');
+    if (this.s.ops.some(o => o.doc === recipeDoc(name))) throw Error('Resolve waiting edits first.');
+    await this.backup(file);
     const r = await this.ask('trash', { id: file.id, ver: file.ver });
     if (r.conflict) { await this.sync(); throw new Error('It was just changed in Obsidian. Have a look, and delete it again if you still want to.'); }
     this.change((s) => { delete s.files[file.id]; });
@@ -198,7 +299,7 @@ export class Store {
   async untrash(file) {
     const r = await this.ask('trash', { id: file.id, back: true });
     if (r.gone) throw new Error('It is not in the trash any more.');
-    this.change((s) => { s.files[file.id] = file; });
+    await this.pull();
   }
 
   sync({ pull = true } = {}) {
@@ -215,16 +316,29 @@ export class Store {
           await this.push();
           if (pullNow && !first) await this.pull();
         }
-        this.error = '';
-      } catch (e) { this.error = e.message; throw e; } finally { this.busy = null; this.changed(); }
+        this.error = ''; this.failures = 0;
+        this.record(this.waiting ? this.waiting + ' still waiting' : 'Sync complete');
+      } catch (e) {
+        this.failures++;
+        this.error = e.offline ? 'Drive unreachable. Check your connection. Sync will retry automatically.' : e.message;
+        this.record(this.error); throw e; } finally { this.busy = null; this.changed(); }
     })();
     return this.busy;
   }
 
   async pull() {
-    const have = Object.fromEntries(Object.values(this.s.files).map((f) => [f.id, f.ver]));
-    const { files, kinds } = await this.ask('sync', { have, ...(this.private ? { private: this.private } : {}) }), before = this.held;
-    if (unchanged(this.s, files, kinds ?? [])) {
+    const versions = () => Object.fromEntries(Object.values(this.s.files).map(f => [f.id, f.ver]));
+    const scope = this.private || false, token = this.s.scope === scope && this.s.manifest;
+    const request = scope ? { private: scope } : {};
+    let reply = await this.ask('sync', { ...request, ...(token ? { manifest: token } : { have: versions() }) });
+    if (reply.changed) reply = await this.ask('sync', { ...request, have: versions() });
+    if (reply.unchanged) {
+      if (this.s.manifest === token && token) reply = { manifest: token, kinds: this.s.kinds,
+        files: Object.values(this.s.files).map(({ text, ...meta }) => meta) };
+      else reply = await this.ask('sync', request);
+    }
+    const { files, kinds, manifest } = reply, before = this.held;
+    if ((!manifest || this.s.manifest === manifest) && unchanged(this.s, files, kinds ?? [])) {
       try {
         const saved = JSON.parse(this.storage.getItem(KEY));
         if (saved?.synced === this.snapshot && saved.url === this.s.url && saved.key === this.s.key &&
@@ -238,6 +352,7 @@ export class Store {
     }
     this.change((s) => {
       const old = s.files;
+      s.manifest = manifest; s.scope = scope;
       s.files = Object.fromEntries(files.map((f) => [f.id, { ...f, text: f.text ?? old[f.id]?.text ?? '' }]));
       s.synced = Date.now(); s.kinds = kinds ?? [];
     });
@@ -246,7 +361,8 @@ export class Store {
 
   async push() {
     for (let tries = 0; tries < 200; tries++) {
-      const first = this.s.ops.find((op) => !held(this.s, op));
+      const blocked = new Set(this.s.ops.filter(o => o.conflict).map(o => o.doc));
+      const first = this.s.ops.find((op) => !blocked.has(op.doc) && !held(this.s, op));
       if (!first) break;
       if (first.do === 'new') { await this.pushNew(first); continue; }
 
@@ -261,14 +377,31 @@ export class Store {
 
       let text = file.text;
       const refused = [];
-      for (const op of ops) { const r = apply(op, text); if (r.text === undefined) refused.push(r.refused); else text = r.text; }
+      let paused = false;
+      for (const op of ops) {
+        if (op.do === 'edit' && op.before) {
+          const now = V.readRecipe(file.name, text);
+          const keys = Object.keys(op.fields).filter(k => !equal(now[k], op.before[k]) && !equal(now[k], op.fields[k]));
+          if (keys.length) {
+            const conflict = Object.fromEntries(keys.map(k => [k, now[k] ?? '']));
+            this.change(s => { const item = s.ops.find(o => o.id === op.id); if (item) item.conflict = conflict; });
+            this.notice(file.name + ' changed elsewhere. Review it in Sync and settings.');
+            paused = true; break;
+          }
+        }
+        const r = apply(op, text);
+        if (r.text === undefined) refused.push(r.refused); else text = r.text;
+      }
+      if (paused) continue;
       if (text !== file.text) {
+        const backedUp = await this.backup(file);
+        if (!backedUp && this.archive && ops.some(op => op.do === 'restore')) throw Error('Restore paused until a backup can be saved.');
         const r = await this.ask('write', { id: file.id, ver: file.ver, text });
         if (r.conflict) { this.change((s) => { if (s.files[file.id]) Object.assign(s.files[file.id], { ver: r.ver, text: r.text }); }); continue; }
         if (r.gone) { this.change((s) => { delete s.files[file.id]; }); continue; }
         drop((s) => { if (s.files[file.id]) Object.assign(s.files[file.id], { ver: r.ver, text }); });
       } else drop();
-      refused.forEach((t) => this.notice(t));
+      refused.forEach(t => { this.notice(t); this.record(t); });
     }
   }
 
