@@ -15,7 +15,20 @@ import { FOOD_NOTE, setFood } from './foodnote.js';
 import { GOALS, setGoal } from './goalnote.js';
 import { MEAL_PLAN, setSlot } from './mealplan.js';
 
-const KEY = 'recipes';
+const KEY = 'recipes', CHECKED = 'recipes:checked';
+
+// The server omits unchanged bodies. Check both the displayed and persisted copies
+// so another tab's edits, permission changes or a rename still take the normal path.
+function unchanged(s, files, kinds) {
+  if (!s.synced || s.ops.length || s.kinds?.length !== kinds.length ||
+      !kinds.every((k, i) => k === s.kinds[i])) return false;
+  const ids = new Set(Object.keys(s.files));
+  return ids.size === files.length && files.every((f) => {
+    const old = s.files[f.id];
+    return ids.delete(f.id) && f.text == null && f.ver && old.ver === f.ver &&
+      old.name === f.name && old.kind === f.kind && typeof old.text === 'string';
+  });
+}
 const EMPTY = { url: '', key: '', files: {}, ops: [], synced: 0 };
 const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
@@ -87,12 +100,21 @@ export class Store {
   // Another tab may have written since, so every change starts from what is stored
   read() {
     try { this.s = { ...EMPTY, ...JSON.parse(this.storage.getItem(KEY)) }; } catch { this.s ??= { ...EMPTY }; }
+    // A timestamp belongs only to the snapshot it was checked against.
+    this.snapshot = this.s.synced;
+    if (this.snapshot) {
+      try {
+        const checked = JSON.parse(this.storage.getItem(CHECKED));
+        if (checked?.snapshot === this.snapshot && Number.isFinite(checked.at)) this.s.synced = checked.at;
+      } catch { /* the saved snapshot still has its own timestamp */ }
+    }
     this.shown = null;
     return this.s;
   }
   change(fn) {
     const s = this.read();
     fn(s);
+    this.snapshot = s.synced;
     try { this.storage.setItem(KEY, JSON.stringify(s)); } catch { this.notice('This browser is out of storage, so changes last only until the page is closed.'); }
     this.shown = null;
     this.changed();
@@ -202,6 +224,18 @@ export class Store {
   async pull() {
     const have = Object.fromEntries(Object.values(this.s.files).map((f) => [f.id, f.ver]));
     const { files, kinds } = await this.ask('sync', { have, ...(this.private ? { private: this.private } : {}) }), before = this.held;
+    if (unchanged(this.s, files, kinds ?? [])) {
+      try {
+        const saved = JSON.parse(this.storage.getItem(KEY));
+        if (saved?.synced === this.snapshot && saved.url === this.s.url && saved.key === this.s.key &&
+            unchanged(saved, files, kinds ?? []) && files.every((f) => saved.files[f.id].text === this.s.files[f.id].text)) {
+          const at = Date.now();
+          this.storage.setItem(CHECKED, JSON.stringify({ snapshot: this.snapshot, at }));
+          this.s.synced = at;
+          return; // sync's final notification still refreshes time-dependent controls
+        }
+      } catch { /* use the normal save and storage warning below */ }
+    }
     this.change((s) => {
       const old = s.files;
       s.files = Object.fromEntries(files.map((f) => [f.id, { ...f, text: f.text ?? old[f.id]?.text ?? '' }]));

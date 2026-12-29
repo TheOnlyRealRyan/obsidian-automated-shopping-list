@@ -334,3 +334,40 @@ test('a new address for Drive keeps the sign-in and unsaved changes, and test da
   s.connect('test', 'test'); s.add(plan(0, 'Fri', 'Lasagna', '')); s.connect('v', 'test');
   assert.deepEqual([s.connected, s.waiting, s.view().plan], [false, 0, '']);
 });
+
+test('unchanged pulls keep the view and persist only the last check time', async () => {
+  const w = world(), s = await w.browser(), view = s.view();
+  const writes = [], save = s.storage.setItem;
+  s.storage.setItem = (k, v) => { writes.push(k); save(k, v); };
+  await s.sync();
+  await s.sync();
+  assert.deepEqual(writes, ['recipes:checked', 'recipes:checked']);
+  assert.equal(s.view(), view);
+  const reopened = new Store({ storage: s.storage, post: w.post });
+  assert.equal(reopened.s.synced, s.s.synced);
+  assert.deepEqual(reopened.view(), view);
+  w.obsidian.edit('Lasagna', (t) => t + ' changed');
+  await s.sync();
+  assert.equal(writes.at(-1), 'recipes');
+  assert.match(s.view().recipes.get('lasagna').text, /changed$/);
+});
+
+test('an unchanged response still picks up an offline edit queued in another tab', async () => {
+  const w = world(), s = await w.browser(), other = new Store({ storage: s.storage, post: w.post });
+  other.change((x) => x.ops.push({ id: 'queued', doc: 'plan', do: 'plan', day: 'Fri', to: 'Pie' }));
+  await s.pull();
+  assert.equal(s.s.ops[0].id, 'queued');
+  assert.equal(JSON.parse(s.storage.getItem('recipes')).ops[0].id, 'queued');
+});
+
+test('renames and failed timestamp writes take the ordinary save path', async () => {
+  const w = world(), s = await w.browser(), save = s.storage.setItem;
+  s.storage.setItem = (k, v) => { if (k === 'recipes:checked') throw Error('quota'); save(k, v); };
+  await s.sync();
+  assert.equal(s.view().recipes.has('lasagna'), true);
+  const f = [...w.obsidian.drive.values()].find((x) => x.name === 'Lasagna.md');
+  f.name = 'Pasta.md';
+  await s.sync();
+  assert.equal(s.view().recipes.has('lasagna'), false);
+  assert.equal(s.view().recipes.has('pasta'), true);
+});
