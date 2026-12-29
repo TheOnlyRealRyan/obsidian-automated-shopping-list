@@ -3,7 +3,38 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as V from '../docs/vault.js';
 import { filters } from '../docs/vault-scripts.js';
-import { linkIn, readPage, timeText } from '../docs/import.js';
+import { linkIn, readPage, readSaved, timeText } from '../docs/import.js';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const url = 'https://www.allrecipes.com/recipe/269500/creamy-garlic-pasta/';
+const saved = JSON.stringify({ '@type': 'Recipe', name: 'Pasta', url, recipeIngredient: ['1 onion'], recipeInstructions: [{ text: 'Dice.' }] });
+const html = '<script>throw Error()</script><script type="application/ld+json">[' + saved + ']</script>';
+
+test('saved HTML and recipe JSON fill the same fields without rendering HTML', () => {
+  assert.deepEqual(readSaved(html), readSaved(saved));
+  assert.equal(readSaved(saved).source, url);
+  assert.equal(readSaved(html, 'https://example.com/').source, 'https://example.com/');
+  assert.equal(readSaved(saved.replace(url, 'javascript:alert(1)')).source, '');
+  assert.equal(readSaved('<html>Access denied</html>'), null);
+});
+
+test('page fetch retries a refusal once and reports a persistent failure', () => {
+  const code = readFileSync(new URL('../backend/Code.gs', import.meta.url), 'utf8');
+  const calls = [], codes = [402, 200, 403, 403, 404];
+  const UrlFetchApp = { fetch(address, options) {
+    assert.equal(address, url);
+    calls.push(options.headers);
+    const status = codes.shift();
+    return { getResponseCode: () => status, getContentText: () => html };
+  } };
+  const page = runInNewContext(code + '\npage_', { UrlFetchApp });
+  assert.equal(readPage({ ...page({ url }), url }).ingredients, '1 onion');
+  assert.notEqual(calls[0]['User-Agent'], calls[1]['User-Agent']);
+  assert.equal(page({ url }).refused, 'The site answered 403');
+  assert.equal(page({ url }).refused, 'The site answered 404');
+  assert.equal(calls.length, 5);
+});
 
 const read = (o, url = 'https://a.example/x') => readPage({ url, blocks: [typeof o === 'string' ? o : JSON.stringify(o)] });
 

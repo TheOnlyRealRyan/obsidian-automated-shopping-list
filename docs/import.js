@@ -77,6 +77,8 @@ export function readPage({ url, blocks = [], page = '' }, readHtml = microdata) 
     types: Object.keys(MEAT).filter((t) => TYPES.includes(t) && MEAT[t].test(name)),
   };
   if (/dessert/i.test(list(r.recipeCategory).join())) out.types.push('dessert');
+  const source = r.url || r.mainEntityOfPage?.['@id'];
+  if (!url && typeof source === 'string' && /^https?:\/\/[^\s]+$/i.test(source)) out.source = source;
   return out.ingredients || out.directions ? out : null;
 }
 
@@ -97,21 +99,35 @@ export const linkIn = (text) => String(text ?? '').match(/https?:\/\/[^\s<>"]+/i
 const LABELS = { name: 'name', ingredients: 'ingredients', directions: 'directions', time: 'time', servings: 'servings' };
 const andList = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' or ' + a.at(-1) : a[0]);
 
+// Read only JSON-LD from disk. Never render the saved HTML or load its resources.
+export function readSaved(text, url = '') {
+  const blocks = text.trimStart().startsWith('<')
+    ? [...text.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m => m[1])
+    : [text];
+  return readPage({ blocks, url });
+}
+
 export function importing({ $, esc, store, forms }) {
   let filled = {}; // what the last link put in the form, so that another link replaces it and leaves typed text alone
 
   forms.link = async (f, d, say) => {
     const url = linkIn(d.get('url')), button = $('button', f), done = $('[role=status]', f), form = $('[data-form=recipe]');
     say(''); done.textContent = '';
-    if (!url) return say('Paste the address of a recipe. It starts with https://.');
+    const file = d.get('saved'), local = !!file?.name;
+    if (!url && !local) return say('Paste a recipe address or choose a saved recipe page.');
+    if (local && file.size > 10000000) return say('Choose a file smaller than 10 MB.');
     button.disabled = true; button.textContent = 'Reading';
     try {
-      const answer = await store.ask('page', { url });
+      const answer = local ? null : await store.ask('page', { url });
       if (!form.isConnected) return;
-      const got = answer.refused ? null : readPage({ ...answer, url });
+      const got = local ? readSaved(await file.text(), url) : answer.refused ? null : readPage({ ...answer, url });
+      if (!form.isConnected) return;
       if (!got) {
+        if (local) return say('No structured recipe found. Choose the original recipe page saved as HTML or a recipe JSON file.');
         const source = $('[name=source]', form); if (!source.value.trim() || source.value === filled.source) { put(source, url); filled.source = url; }
-        return say(answer.refused ? 'This site did not let the page be read. Its link is filled in as the source, and the recipe can be copied over by hand.' : 'No recipe was found on this page. Its link is filled in as the source, and the recipe can be copied over by hand.');
+        $('details', f).open = true;
+        const code = String(answer.refused).match(/^The site answered (\d{3})$/)?.[1];
+        return say((answer.refused ? 'Could not download the page' + (code ? ' (HTTP ' + code + ')' : '') + '.' : 'No recipe found on the page.') + ' Try a saved copy below.');
       }
       const kept = [];
       for (const k of ['name', 'time', 'servings', 'cuisine', 'source', 'ingredients', 'directions']) {
@@ -122,7 +138,9 @@ export function importing({ $, esc, store, forms }) {
       const boxes = [...form.querySelectorAll('[name=types]')], ticked = boxes.filter((x) => x.checked).map((x) => x.value).join();
       if (!ticked || ticked === filled.types) { for (const x of boxes) x.checked = got.types.includes(x.value); filled.types = boxes.filter((x) => x.checked).map((x) => x.value).join(); }
       const none = Object.keys(LABELS).filter((k) => !got[k]).map((k) => LABELS[k]);
-      done.textContent = `Filled in from ${new URL(url).hostname.replace(/^www\./, '')}. Check it, then add the recipe.${none.length ? ` The page gave no ${andList(none)}.` : ''}${kept.length ? ` What you had typed was kept: ${kept.join(', ')}.` : ''}`;
+      const origin = local ? file.name : new URL(url).hostname.replace(/^www\./, '');
+      if (local) f.elements.saved.value = '';
+      done.textContent = `Filled in from ${origin}. Check it, then add the recipe.${none.length ? ` The page gave no ${andList(none)}.` : ''}${kept.length ? ` What you had typed was kept: ${kept.join(', ')}.` : ''}`;
     } catch (e) {
       say(e.message === 'unknown request' ? 'Reading links needs the newest script in Google Apps Script.' : e.message);
     } finally { button.disabled = false; button.textContent = 'Fill in'; }
@@ -130,6 +148,6 @@ export function importing({ $, esc, store, forms }) {
   const put = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 
   return { // the box above the form of a new recipe
-    html: (url = '') => { filled = {}; return `<form data-form="link" class="from" novalidate><label for="from">From a link</label><div class="add"><input class="field" id="from" name="url" inputmode="url" value="${esc(url)}" placeholder="https://" autocomplete="off" enterkeyhint="go" aria-describedby="from-problem"><button class="btn">Fill in</button></div><small>Reads the ingredients, directions and time from a recipe page.</small><p class="problem" id="from-problem" role="alert"></p><p role="status"></p></form>`; },
+    html: (url = '') => { filled = {}; return `<form data-form="link" class="from" novalidate><label for="from">From a link</label><div class="add"><input class="field" id="from" name="url" inputmode="url" value="${esc(url)}" placeholder="https://" autocomplete="off" enterkeyhint="go" aria-describedby="from-problem"><button class="btn">Fill in</button></div><small>Reads the ingredients, directions and time from a recipe page.</small><p class="problem" id="from-problem" role="alert"></p><details><summary>Use a saved copy</summary><small>Open the recipe in your browser and save the page as HTML. Choose that file or recipe JSON here, then press Fill in. The file stays on this device. Leave the link blank to use the source in the file.</small><input class="field" type="file" name="saved" aria-label="Saved recipe" accept=".html,.htm,.json,.jsonld"></details><p role="status"></p></form>`; },
   };
 }

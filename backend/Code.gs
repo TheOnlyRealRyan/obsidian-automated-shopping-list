@@ -298,7 +298,17 @@ function page_(q) {
   const url = String(q.url || '');
   if (!/^https?:\/\/[^\s/]+\.[^\s/]+/i.test(url) || url.length > 2000) return { error: 'This is not the address of a web page.' };
   let r;
-  try { r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en' } }); }
+  try {
+    const headers = { Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en' };
+    r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers });
+    // Some publishers reject the default HTTP client. Apps Script may override
+    // User-Agent, so the form also accepts a locally saved page.
+    if ([402, 403, 460, 502, 503, 504].includes(r.getResponseCode())) {
+      r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: {
+        ...headers, 'User-Agent': 'Dinners/1.0 (personal recipe importer)'
+      } });
+    }
+  }
   catch (err) { return { refused: String(err.message || err).slice(0, 200) }; }
   if (r.getResponseCode() !== 200) return { refused: 'The site answered ' + r.getResponseCode() };
   const html = r.getContentText(), blocks = [], find = /<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi;
