@@ -309,10 +309,11 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   // in the place of the line `was` if there is one. edit: the saved food that this changes
   let foodAt = null;
   function editFood(prefill = {}, { date = null, meal = null, grams = null, was = null, then = null, edit = null } = {}) {
-    const p = { name: '', kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, each: false, barcode: '', source: '', ...prefill }, drink = p.source === LABEL;
+    const p = { name: '', kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, each: false, barcode: '', source: '', ...prefill }, drink = p.source === LABEL || (meal === DRINKS && !!p.barcode);
+    if (drink && !p.source) { p.source = LABEL; p.liquid = true; }
     foodAt = { p, was, date, meal, then, old: edit?.name ?? null, fresh: false, only: false };
     const opts = [['g', '100 g'], ['ml', '100 ml'], ['1', 'One piece']], on = p.each ? '1' : p.liquid ? 'ml' : 'g';
-    sheet(`${head(edit ? 'Change a food' : drink ? 'New drink' : 'New food')}<div class="in"><form data-form="food" novalidate>
+    sheet(`${head(edit ? 'Change a food' : drink ? 'New drink' : 'New food')}<div class="in"><form data-form="food" novalidate>${drink && !edit && !p.barcode ? SCAN : ''}
       <label><span>Name</span><input class="field" name="name" maxlength="80" autocomplete="off" value="${esc(p.name)}" placeholder="${drink ? 'Castle Double Malt' : 'Cadbury Whole Nut'}"></label><div class="alike" data-alike role="status"></div>
       <label><span>Figures on the label are for</span><select class="field" name="per">${opts.map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       ${energy.field(p.kcal)}${three(p)}
@@ -395,7 +396,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   acts['food-edit'] = (b) => { const f = saved().find((x) => x.name === b.dataset.name); if (f) editFood(f, { edit: f }); };
 
   const sips = drinks({ $, esc, cap, acts, forms, shared, sheet, toast, refresh, scan: SCAN_ICON }, {
-    at, ctx, rows, add, change, remove, restore, ask, editFood, head, shut, macroText, say, macrosOf, amountOf,
+    at, ctx, rows, add, change, remove, restore, ask, editFood, head, shut, say, macrosOf, amountOf,
     log: () => all().list, recipes: () => recipes().filter((r) => r.types.includes('drink')).map((r) => r.name),
   });
 

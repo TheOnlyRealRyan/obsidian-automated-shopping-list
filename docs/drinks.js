@@ -65,7 +65,7 @@ const TEA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h14v4a6 6 
 const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11l-1.300 13H5.300zM4.500 13h10M10 8l1.500-6H15"/></svg>'; // a glass with a straw
 const NEW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h4v4l2 3v11H7V10l2-3zM7 13h8M19.500 3v6M16.500 6h6"/></svg>'; // a bottle and a plus
 
-export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan }, { at, log, recipes, ctx, add, change, remove, ask, editFood, head, shut, macroText, say, macrosOf, amountOf }) {
+export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan }, { at, log, recipes, ctx, add, change, remove, ask, editFood, head, shut, say, macrosOf, amountOf }) {
   let cup = null, q = '', now = []; // the cup in the sheet, the search, and what the list shows
 
   function doHtml() {
@@ -101,7 +101,10 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan 
   function listHtml() {
     const c = ctx(), found = findDrinks(q.trim(), drinkList({ log: log(), recipes: recipes(), ctx: c }), c);
     now = [...found.typed, ...found.mine, ...found.common];
-    const row = (x) => { const v = macrosOf(x.line), facts = [x.line.details.replace(/ at .*/, ''), x.note, v ? macroText(v) : ''].filter(Boolean).join(', '); return `<li><button type="button" class="line" data-act="drink" data-i="${now.indexOf(x)}"><span><b>${esc(x.line.name)}</b><small>${esc(facts)}</small></span><span class="n">${v ? `<b>${say(v)}</b>` : '<b>Add macros</b>'}</span></button></li>`; };
+    const row = (x) => {
+      const v = macrosOf(x.line), portion = x.line.details.replace(/ at .*/, '');
+      return `<li><button type="button" class="line" data-act="drink" data-i="${now.indexOf(x)}"><span><b>${esc(x.line.name)}</b>${portion ? ` <small>${esc(portion)}</small>` : ''}</span><span class="n">${v ? say(v) : 'Add macros'}</span></button></li>`;
+    };
     const part = (title, list) => (list.length ? `<h3>${title}</h3><ul class="list foods">${list.map(row).join('')}</ul>` : '');
     return part('As you typed it', found.typed) + (q ? '' : found.mine.length ? '' : '<p class="muted">Drinks you log or save in My foods show here first.</p>') + part('Your drinks', found.mine) + part('Common drinks', found.common);
   }
