@@ -282,14 +282,21 @@ const pages = {};
 pages.plan = {
   title: 'Meal plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts">${factsHtml()}</div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="The chosen day"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts"></div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="The chosen day"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Meal plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
+    // Calculate weekly totals on demand. Refresh keeps them current while open.
+    const totals = $('.plan details.facts');
+    totals?.addEventListener('toggle', () => {
+      if (!totals.open || !totals.isConnected) return;
+      const body = $('[data-part=facts]', totals);
+      body.innerHTML = body.was = factsHtml();
+    });
     if (!wide.matches || when.at < -BACK) { sel = null; if (wide.matches) drawPanel(); return; }
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name && (when.at < 0 || !gone(d))));
     drawPanel(); refresh();
   },
-  parts: { copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: () => slots.html(), facts: () => factsHtml(), now: nowHtml, tools: () => toolsHtml('plan'), choices: choicesHtml },
+  parts: { copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: () => slots.html(), facts: () => $('.plan details.facts[open]') ? factsHtml() : undefined, now: nowHtml, tools: () => toolsHtml('plan'), choices: choicesHtml },
 };
 
 // ---------- recipes ----------
