@@ -121,3 +121,23 @@ test('a list asks for the small photos it is missing together, never for sharp o
   await Promise.all(names.map((n) => p.thumb(n)));
   assert.equal(store.calls.length, 2);
 });
+
+test('older sharp photos reopen offline while the recent ones stay in memory', async () => {
+  const disk = fakeDisk(), box = await disk.open('dinners-photos');
+  for (let i = 0; i < 20; i++) await box.put('./photo/' + i, new Response('photo ' + i));
+  const p = photoStore({ disk, store: { connected: false, s: {} } });
+  for (let i = 0; i < 20; i++) assert.equal(await p.get(String(i)), 'photo ' + i);
+  await box.put('./photo/0', new Response('reread'));
+  await box.delete('./photo/19');
+  assert.equal(await p.get('0'), 'reread');
+  assert.equal(await p.get('19'), 'photo 19');
+  await p.clear();
+  assert.equal(await p.get('19'), '');
+});
+
+test('without disk storage, cycling through photos keeps the only copies', async () => {
+  const store = drive(), p = photoStore({ store, disk: null });
+  for (let i = 0; i < 20; i++) await p.get(String(i));
+  store.connected = false;
+  assert.match(await p.get('0'), /of 0$/);
+});

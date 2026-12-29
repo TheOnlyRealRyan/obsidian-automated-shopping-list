@@ -10,9 +10,16 @@ function shelf(place, disk, now) {
   let kept = null, known = new Map(), turn = 0; // known: name -> when it was fetched. turn goes up at signing out
   const open = () => disk?.open(place);
   const list = () => (kept ??= (async () => {
-    const all = new Map(), box = await open();
-    for (const q of (await box?.keys()) ?? []) all.set(decodeURIComponent(q.url.split('/photo/')[1]), Number((await box.match(q)).headers.get('x-at')));
-    return (known = all);
+    const mine = turn, all = new Map(), box = await open();
+    const keys = (await box?.keys()) ?? [];
+    // Overlap cache metadata reads, with a bound on simultaneous response handles.
+    for (let i = 0; i < keys.length && mine === turn; i += 12) {
+      await Promise.all(keys.slice(i, i + 12).map(async (q) => {
+        const r = await box.match(q);
+        if (r) all.set(decodeURIComponent(q.url.split('/photo/')[1]), Number(r.headers.get('x-at')));
+      }));
+    }
+    return mine === turn ? (known = all) : new Map();
   })().catch(() => new Map())); // no room or a private window: photos then last for this visit
   return {
     list, has: (name) => known.has(name),
@@ -61,8 +68,21 @@ export function photoStore({ store, disk = globalThis.caches, now = Date.now }) 
     return it;
   };
 
+  // Limit sharp photos read from disk. Keep memory-only photos when storage is unavailable.
+  const recent = new Map();
   const get = (name) => once(held, name, async () => { // the sharp one. '' when there is none, or no way to get it now
-    const data = (await sharp.read(name)) || store.s.images?.[name] || await coming.get(name)?.catch(() => ''); // images: where the last six were kept before
+    const generation = turn, cached = await sharp.read(name);
+    if (generation !== turn) return '';
+    if (cached) {
+      recent.set(name, held.get(name));
+      if (recent.size > 12) {
+        const [old, promise] = recent.entries().next().value;
+        if (held.get(old) === promise) held.delete(old);
+        recent.delete(old);
+      }
+      return cached;
+    }
+    const data = store.s.images?.[name] || await coming.get(name)?.catch(() => ''); // images: where the last six were kept before
     if (data || !store.connected || failed.has(name)) return data || '';
     const mine = turn, one = address(await store.ask('image', { name }));
     if (mine !== turn) return '';
@@ -138,7 +158,7 @@ export function photoStore({ store, disk = globalThis.caches, now = Date.now }) 
 
   function clear() { // signing out leaves nothing behind
     turn++; queue = [];
-    for (const x of [held, heldSmall, heldThumb, coming, comingSmall, failed, failedSmall]) x.clear();
+    for (const x of [recent, held, heldSmall, heldThumb, coming, comingSmall, failed, failedSmall]) x.clear();
     return Promise.all([sharp.clear(), little.clear()]);
   }
 
