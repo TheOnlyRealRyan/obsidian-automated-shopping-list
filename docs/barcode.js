@@ -1,5 +1,4 @@
-// Scan a barcode on the Macros tab. A food that was saved before opens at once; a new one is looked up in Open Food Facts, a free
-// public database, and opens in the food form to be checked and saved to My foods. Only the number of the barcode is sent there.
+// Complete saved foods open locally. Only public product names and barcodes go to the catalogues.
 // Android's Chrome reads barcodes itself. Where the browser cannot (Safari), zxing-reader.js does, loaded the first time it is needed.
 const DATA = 'https://world.openfoodfacts.org', WASM = 'zxing-reader.wasm?v=98354cd653'; // the start of its SHA-256, which sw.js checks
 const FORMATS = ['ean_13', 'ean_8', 'upc_a'], WAIT = 12000;
@@ -13,7 +12,7 @@ export function codeOf(text) {
 }
 
 const tidy = (s, max) => String(s ?? '').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/[\s|]+/g, ' ').trim().slice(0, max);
-const within = (v, max) => (v !== null && v !== '' && Number(v) >= 0 && Number(v) <= max ? Number(v) : null);
+const within = (v, max) => ((typeof v === 'number' || (typeof v === 'string' && v.trim())) && Number(v) >= 0 && Number(v) <= max ? Number(v) : null);
 const tenth = (n) => (n === null ? null : Math.round(n * 10) / 10);
 
 // What Open Food Facts knows, as a food of My foods per 100 g or 100 ml: { food, doubt }, or null when it does not know the product.
@@ -21,10 +20,16 @@ const tenth = (n) => (n === null ? null : Math.round(n * 10) / 10);
 export function foodFrom(json, barcode) {
   const p = json?.product;
   if (!p || json.status === 0) return null;
-  const n = p.nutriments ?? {}, get = (k, max) => within(n[k + '_100g'] ?? null, max);
-  const kj = get('energy', 4000), kcal = get('energy-kcal', 950) ?? (kj === null ? null : kj / 4.184);
+  const n = p.nutriments ?? {}, serving = within(p.serving_quantity, 1000);
+  function get(k, max) {
+    const value = within(n[k + '_100g'], max);
+    if (value !== null || !serving || !/^(g|ml)$/i.test(p.serving_quantity_unit)) return value;
+    const amount = within(n[k + '_serving'], max * serving / 100);
+    return amount === null ? null : amount * 100 / serving;
+  }
+  const kj = get('energy-kj', 4000) ?? get('energy', 4000), kcal = get('energy-kcal', 950) ?? (kj === null ? null : kj / 4.184);
   const protein = get('proteins', 100), carbs = get('carbohydrates', 100), fat = get('fat', 100);
-  const name = tidy(p.product_name, 80), brand = tidy(String(p.brands ?? '').split(',')[0], 40), has = name.toLowerCase().includes(brand.toLowerCase());
+  const name = tidy(p.product_name || p.product_name_en, 80), brand = brandOf(p), has = name.toLowerCase().includes(brand.toLowerCase());
   const liquid = [p.product_quantity_unit, p.serving_quantity_unit].some((u) => /^(ml|cl|l)$/i.test(u ?? '')) || p.nutrition_data_per === '100ml';
   const sum = protein === null || carbs === null || fat === null ? null : protein * 4 + carbs * 4 + fat * 9 + (get('fiber', 100) ?? 0) * 2;
   const off = (a, b) => Math.abs(a - b) > Math.max(25, b * .2);
@@ -32,12 +37,115 @@ export function foodFrom(json, barcode) {
   return { food: { name: brand && !has ? `${brand} ${name}`.trim() : name, kcal: kcal === null ? null : Math.round(kcal), protein: tenth(protein), carbs: tenth(carbs), fat: tenth(fat), portion: within(p.serving_quantity ?? null, 1000) || null, liquid, barcode, source: 'Open Food Facts' }, doubt };
 }
 
-const FIELDS = 'product_name,brands,product_quantity_unit,serving_quantity,serving_quantity_unit,nutrition_data_per,nutriments';
-export async function lookUp(barcode, get = fetch) { // as foodFrom. Throws when it cannot be reached
-  const r = await get(`${DATA}/api/v2/product/${barcode}?fields=${FIELDS}`, { signal: AbortSignal.timeout(WAIT), credentials: 'omit', referrerPolicy: 'no-referrer' });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error('Open Food Facts answered ' + r.status);
-  return foodFrom(await r.json(), barcode);
+const brandOf = (p) => tidy(String(p.brands ?? '').split(',')[0].replace(/^[a-z]{2}:/i, ''), 40);
+const FIELDS = 'code,product_name,product_name_en,brands,product_quantity_unit,serving_quantity,serving_quantity_unit,nutrition_data_per,nutriments';
+const keys = ['kcal', 'protein', 'carbs', 'fat'];
+const count = (food) => keys.filter((k) => Number.isFinite(food?.[k])).length;
+const complete = (food) => count(food) === keys.length;
+const disagree = (a, b) => keys.some((k) => a[k] != null && b[k] != null && Math.abs(a[k] - b[k]) > (k === 'kcal' ? 2 : .5));
+const identity = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const gtin = (code) => /^\d{8,14}$/.test(code) ? String(code).padStart(14, '0') : '';
+
+function usda(row, barcode) {
+  // FoodData Central branded search values are normalized, not amounts per serving.
+  const unit = String(row.servingSizeUnit).toLowerCase();
+  if (!['g', 'grm', 'ml', 'mlt'].includes(unit)) return null;
+  const n = {};
+  for (const nutrient of row.foodNutrients) {
+    const { nutrientId, value, unitName } = nutrient ?? {};
+    const key = { 1003: 'proteins', 1004: 'fat', 1005: 'carbohydrates', 1008: 'energy-kcal' }[nutrientId];
+    if (key && String(unitName).toUpperCase() === (key === 'energy-kcal' ? 'KCAL' : 'G')) n[key + '_100g'] = value;
+  }
+  const result = foodFrom({ product: { product_name: row.description, brands: row.brandName,
+    serving_quantity: row.servingSize, serving_quantity_unit: unit.startsWith('ml') ? 'ml' : 'g', nutriments: n } }, barcode);
+  result.food.source = 'USDA FoodData Central';
+  return result;
+}
+
+export async function lookUp(barcode, get = fetch, { signal, progress } = {}) {
+  let failed = false;
+  async function request(url) {
+    try {
+      signal?.throwIfAborted();
+      const timeout = AbortSignal.timeout(url.startsWith(DATA) ? WAIT : 6000);
+      const r = await get(url, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(String(r.status));
+      return await r.json();
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      failed = true;
+      return null;
+    }
+  }
+  const data = await request(`${DATA}/api/v2/product/${barcode}?fields=${FIELDS}`);
+  const product = data?.product;
+  const id = gtin(barcode);
+  let best = product?.code && gtin(product.code) !== id ? null : foodFrom(data, barcode);
+  if (complete(best?.food) && !best.doubt) return best;
+  const name = best?.food.name, brand = best && brandOf(product);
+  progress?.(name);
+  function consider(next) {
+    if (!next || !count(next.food)) return;
+    if (best && best.food.liquid !== next.food.liquid &&
+        (count(best.food) || product?.product_quantity_unit || product?.serving_quantity_unit || product?.nutrition_data_per)) return;
+    if (!best || !count(best.food) || (best.doubt && !next.doubt && complete(next.food))) {
+      if (best?.food.liquid === next.food.liquid) next.food.portion = best.food.portion ?? next.food.portion;
+      if (best && disagree(best.food, next.food)) next.conflict = true;
+      best = next;
+      if (name) best.food.name = name;
+      return;
+    }
+    const f = best.food, other = next.food;
+    if (next.doubt) return;
+    const missing = keys.filter((k) => f[k] == null && other[k] != null);
+    if (!missing.length) return;
+    // Avoid splicing together different formulations of the same barcode.
+    const conflict = disagree(f, other);
+    if (conflict && !complete(other)) return;
+    if (conflict) {
+      next.conflict = true;
+      best = next;
+      other.name = name || other.name;
+      other.portion = f.portion ?? other.portion;
+    } else {
+      for (const k of missing) f[k] = other[k];
+      if (complete(f)) {
+        const sum = 4 * (f.protein + f.carbs) + 9 * f.fat;
+        best.doubt ||= Math.abs(f.kcal - sum) > Math.max(25, sum * .2);
+      }
+      if (f.source !== other.source) f.source += ' + ' + other.source;
+    }
+  }
+  async function branded(query) {
+    const json = await request('https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&dataType=Branded&pageSize=25&query=' + encodeURIComponent(query));
+    for (const row of Array.isArray(json?.foods) ? json.foods : []) {
+      if (id && gtin(row?.gtinUpc) === id && Array.isArray(row.foodNutrients)) consider(usda(row, barcode));
+    }
+  }
+  // Search by GTIN-14 first. Older records also use UPC-A or EAN and product text.
+  await branded(id);
+  if (complete(best?.food) && !best.doubt) return best;
+  const short = barcode.length === 13 && barcode.startsWith('0') ? barcode.slice(1) : barcode;
+  const [, search] = await Promise.all([
+    branded([...new Set([barcode, short, name].filter(Boolean))].join(' ')),
+    name && request(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(name)}&fields=${FIELDS}&page_size=24`)
+  ]);
+  let suggestion;
+  for (const hit of Array.isArray(search?.hits) ? search.hits : []) {
+    const code = codeOf(hit?.code);
+    if (!code) continue;
+    const candidate = foodFrom({ product: hit }, code);
+    if (gtin(code) === id) consider(candidate);
+    else if (!suggestion && brand && identity(brand) === identity(brandOf(hit)) &&
+      identity(name) === identity(candidate.food.name) && identity(name) !== identity(brand) &&
+      complete(candidate.food) && !candidate.doubt && candidate.food.liquid === best.food.liquid) {
+      suggestion = candidate.food;
+    }
+  }
+  if (!best && failed) throw new Error('Catalogue unavailable');
+  if (suggestion && !complete(best.food)) best.suggestion = suggestion;
+  return best;
 }
 
 async function native() { // the reader of the browser, or null
@@ -68,7 +176,7 @@ export const SCAN_ICON = '<button type="button" class="icon scan-icon" data-act=
 export function barcodes({ $, acts, forms, sheet, toast }, eat) {
   let run = null, to = null; // the camera or search that is on, and the date and meal it is for
 
-  function stop() { for (const t of run?.stream?.getTracks() ?? []) t.stop(); run = null; }
+  function stop() { run?.controller?.abort(); for (const t of run?.stream?.getTracks() ?? []) t.stop(); run = null; }
   const say = (text) => { const el = $('#sheet [data-scan]'); if (el) el.textContent = text; };
 
   async function watch() {
@@ -100,17 +208,45 @@ export function barcodes({ $, acts, forms, sheet, toast }, eat) {
   async function found(code) {
     stop();
     const saved = eat.foods().find((f) => codeOf(f.barcode) === code);
-    if (saved) return eat.knownFood(saved, to);
+    if (saved && (complete(saved) || saved.each)) return eat.knownFood(saved, to);
     navigator.vibrate?.(60);
-    const mine = run = {}; // closing the sheet, or another number, calls the search off
+    const mine = run = { controller: new AbortController() }; // closing the sheet, or another number, calls the search off
     const video = $('#sheet video'); if (video) video.hidden = true;
     say(`Looking up ${code}.`);
     let got = null, failed = false;
-    try { got = await lookUp(code); } catch { failed = true; }
+    try {
+      got = await lookUp(code, fetch, {
+        signal: mine.controller.signal,
+        progress: (name) => { if (run === mine) say(`Checking other sources for ${name || code}.`); }
+      });
+    } catch { failed = true; }
     if (run !== mine) return;
     run = null;
-    eat.editFood(got?.food ?? { barcode: code }, to);
-    const doubt = failed ? 'Open Food Facts cannot be reached. Type the figures from the label, or scan again later.' : !got ? 'Open Food Facts does not have this product. Type the label once and the next scan finds it.' : got.food.kcal === null ? 'This product has no figures yet. Type them from the label once.' : got.doubt ? 'These figures do not add up. Compare them with the label before you save.' : '';
+    function open(food) {
+      if (!saved) return eat.editFood(food ?? { barcode: code }, to);
+      // Leave the saved label intact until the user explicitly updates it.
+      const news = {};
+      if (food?.liquid === saved.liquid) {
+        for (const k of keys) if (saved[k] == null && food[k] != null) news[k] = food[k];
+      }
+      if (!Object.keys(news).length) return eat.knownFood(saved, to);
+      eat.editFood({ ...saved, ...news, source: [...new Set([saved.source, food.source].filter(Boolean))].join(' + ') }, { ...to, edit: saved });
+    }
+    const alt = got?.suggestion;
+    if (alt && (!saved || saved.liquid === alt.liquid)) {
+      acts['scan-label'] = () => open(got.food);
+      acts['scan-match'] = () => open({ ...got.food, ...Object.fromEntries(keys.map((k) => [k, alt[k]])),
+        source: `Open Food Facts (similar product ${alt.barcode})` });
+      sheet(`<div class="shut"><h2>Check the label</h2><button class="btn" data-act="close">Close</button></div>
+        <div class="in"><p data-match></p><p>Open Food Facts has the same brand and name under a different barcode, ${alt.barcode}. The recipe may differ.</p>
+        <p>Per 100 ${alt.liquid ? 'ml' : 'g'} &middot; ${alt.kcal} kcal &middot; ${alt.protein} g protein &middot; ${alt.carbs} g carbs &middot; ${alt.fat} g fat</p>
+        <div class="row"><button class="btn" data-act="scan-label">Enter from label</button><button class="btn" data-act="scan-match">These match my label</button></div></div>`, '', eat.shut(null));
+      $('#sheet [data-match]').textContent = `${got.food.name} - Scanned ${code}`;
+      return;
+    }
+    open(got?.food);
+    const conflict = got?.conflict || (saved && got && (saved.liquid !== got.food.liquid || disagree(saved, got.food)));
+    const doubt = conflict ? 'The figures differ between records. Check the amounts and units against your label.' : failed ? 'Could not reach all food databases. Check the label or try again later.' : !got ? 'No product found. Enter the label once to save it.' : !complete(got.food) ? 'Some figures are still missing. Check the label before saving.' : got.doubt ? 'These figures do not add up. Compare them with the label before you save.' : '';
     if (doubt) toast(doubt, null, 8000);
   }
 
@@ -119,7 +255,7 @@ export function barcodes({ $, acts, forms, sheet, toast }, eat) {
     const then = eat.shut(null);
     sheet(`<div class="shut"><h2>Scan a barcode</h2><button class="btn" data-act="close">Close</button></div><div class="in scan"><video muted playsinline hidden aria-label="Camera"></video><p data-scan role="status">Starting the camera.</p>
       <form data-form="barcode" novalidate><label><span>Or type the number under the barcode</span><input class="field" name="code" inputmode="numeric" maxlength="20" autocomplete="off"></label><p class="problem" role="alert"></p><button class="btn">Look it up</button></form>
-      <p class="muted">Product data comes from <a href="https://za.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License. Volunteers keep it, so check the label.</p></div>`, '', () => { stop(); then(); });
+      <p class="muted">Product data comes from <a href="https://za.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License. If figures are missing or inconsistent, the barcode and public product name may also be searched in USDA FoodData Central and Open Food Facts. Check the label.</p></div>`, '', () => { stop(); then(); });
     watch();
   };
   forms.barcode = (f, d, wrong) => {
