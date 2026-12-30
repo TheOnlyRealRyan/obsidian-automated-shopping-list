@@ -344,8 +344,8 @@ function ingredientsHtml(r) {
     if (!l.trim()) continue;
     if (/^#/.test(l)) { out += (open ? '</ul>' : '') + `<h3>${inline(l.replace(/^#+\s*/, ''))}</h3>`; open = false; continue; }
     if (!open) { out += '<ul class="list">'; open = true; }
-    const { cls, button } = prefs.line(r, i), text = inline(convertLine(r.scale === 1 ? l : neat(lib.scaleLine(l, r.scale)), serve.units(r)));
-    out += `<li${cls}>${button ? `<span>${text}</span>${button}` : text}</li>`;
+    const { cls, buttons, under, text: has } = prefs.line(r, i), text = inline(convertLine(r.scale === 1 ? has : neat(lib.scaleLine(has, r.scale)), serve.units(r)));
+    out += `<li${cls}>${buttons || under ? `<span>${text}${under}</span>${buttons && `<span class="does">${buttons}</span>`}` : text}</li>`;
   }
   return (out + (open ? '</ul>' : '')) || '<p class="muted">No ingredients yet.</p>';
 }
@@ -921,7 +921,7 @@ if (!person.guest() && person.user()) {
   store.onHistory = events => keep.set('sync:' + ownerKey, events);
 }
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay, cookedNow };
-const prefs = app.prefs = preferences(app);
+const prefs = app.prefs = preferences({ ...app, redraw: (r) => { const list = $('#cook[open] #cook-list'); if (list) list.innerHTML = `${$('h2', list).outerHTML}${ingredientsHtml(r)}`; } });
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });

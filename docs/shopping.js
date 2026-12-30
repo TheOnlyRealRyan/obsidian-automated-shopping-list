@@ -24,7 +24,7 @@ export function whole(entries) {
   });
 }
 
-export function shopping({ $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals }) {
+export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals }) {
   const change = (o) => store.add({ doc: 'shop', ...o });
   const order = () => keep.get('shop order', 'aisle');
   const leaving = new Map(); // ticked a moment ago: item -> when. They stay in place while they fade
@@ -32,13 +32,18 @@ export function shopping({ $, esc, keep, store, person, recipes, recipe, thumb, 
 
   // ---------- what is on the list ----------
 
-  const linesOf = (name) => (recipe(name)?.ingredients ?? '').split('\n').filter((l) => l.trim() && !/^#/.test(l));
+  const linesOf = (name) => (recipe(name) ? prefs.toBuy(recipe(name)) : []).filter((l) => l.trim() && !/^#/.test(l));
   const parts = (m) => linesOf(m.name).flatMap((l) => lib.parseItems(l, {})); // the same steps as Dev/Scripts/shopping-planner
   const needs = (m) => { const r = recipe(m.name); return parts(m).filter((i) => !m.got.has(norm(i.name))).map((i) => ({ ...i, qty: i.qty === null ? null : i.qty * r.scale, recipe: r.name, day: '' })); };
   let read = {};
+  const notesOf = (meals) => { // item -> what one of the people who share the list has in its place
+    const out = new Map();
+    for (const name of new Set(meals.map((m) => recipe(m.name)?.name).filter(Boolean))) for (const s of prefs.partly(recipe(name))) for (const i of lib.parseItems(s.line, {})) out.set(norm(i.name), [...new Set([...out.get(norm(i.name)) ?? [], `${s.who} has ${s.to}`])]);
+    return out;
+  };
   function all() { // { meals, items }, kept until something changes
     const v = store.view();
-    if (read.v !== v) { const meals = readMeals(v.shop); read = { v, meals, items: shopItems(lib.aggregate(whole(meals.flatMap(needs))), v.shop, v.kitchen) }; }
+    if (read.v !== v) { const meals = readMeals(v.shop); read = { v, meals, notes: notesOf(meals), items: shopItems(lib.aggregate(whole(meals.flatMap(needs))), v.shop, v.kitchen) }; }
     return read;
   }
   const items = () => all().items, itemOf = (key) => items().find((i) => i.key === key);
@@ -60,7 +65,7 @@ export function shopping({ $, esc, keep, store, person, recipes, recipe, thumb, 
 
   function row(i) {
     const since = leaving.has(i.key) ? performance.now() - leaving.get(i.key) : null; // drawn again halfway, it goes on where it was
-    return `<li${since === null ? '' : ` class="going" style="--since:-${Math.round(since)}ms"`}><label class="${i.have ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${i.have ? ' checked' : ''}><b>${esc(i.name)}</b><span class="amount">${esc(i.amounts.join(' + '))}</span></label><button type="button" class="more" data-act="shop-item" data-item="${esc(i.key)}" aria-label="Change ${esc(i.name)}">${DOTS}</button></li>`;
+    return `<li${since === null ? '' : ` class="going" style="--since:-${Math.round(since)}ms"`}><label class="${i.have ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${i.have ? ' checked' : ''}><b>${esc(i.name)}${all().notes.get(i.key) ? `<small class="was">${esc(all().notes.get(i.key).join(', '))}</small>` : ''}</b><span class="amount">${esc(i.amounts.join(' + '))}</span></label><button type="button" class="more" data-act="shop-item" data-item="${esc(i.key)}" aria-label="Change ${esc(i.name)}">${DOTS}</button></li>`;
   }
   const folded = (key, title, list, button = '') => (list.length ? `<section class="done"><div class="head"><button type="button" class="fold-up" data-act="shop-fold" data-v="${key}" aria-expanded="${shown[key]}">${svg(DOWN)}<h2>${title}</h2><span>${list.length}</span></button>${button}</div>${shown[key] ? `<ul class="buy">${list.map(row).join('')}</ul>` : ''}</section>` : '');
 

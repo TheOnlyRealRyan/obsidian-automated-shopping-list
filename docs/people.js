@@ -5,6 +5,7 @@
 //   ## Favourites   "[[Lasagna]]: Micaela, Abby"
 //   ## Macros       "Micaela: on", who switched the macros on or off
 //   ## Preferences  "Micaela: diet vegetarian; allergies gluten, milk; also allergic to kiwi; dislikes olives; asked 2026-12-30"
+//   ## Swaps        "Micaela, [[Lasagna]]: 250 g lasagne sheets => gluten-free lasagne sheets", an ingredient one person replaces for themselves. The recipe stays as it is
 import { norm } from './vault.js';
 
 export const MEMBERS = ['Ryan', 'Micaela', 'Abby', 'Leandre'];
@@ -99,6 +100,15 @@ export function setPrefs(text, { who, prefs, at }) {
   const said = PARTS.map(([k, lead]) => [lead, (prefs[k] ?? []).map(word).filter(Boolean)]).filter(([, l]) => l.length).map(([lead, l]) => `${lead} ${l.join(', ')}`);
   return edit(text, 'Preferences', (b) => norm(b.match(PREFERS)?.[1] ?? '') === norm(who), `${who}: ${[...said, 'asked ' + at].join('; ')}`);
 }
+const SWAP = /^([^,]+),\s*\[\[(.+?)\]\]:\s+(.*\S)\s+=>\s+(.+)$/;
+const plain = (s) => String(s).replace(/=>/g, ' ').replace(/\s+/g, ' ').trim();
+export const readSwaps = (text) => bullets(text.split(/\r?\n/), 'Swaps').map((l) => l.match(SWAP)).filter(Boolean).map((m) => ({ who: m[1].trim(), name: baseName(m[2]), line: m[3], to: m[4].trim() }));
+export function setSwap(text, { who, name, line, to }) { // `line`: the ingredient as the recipe has it. Without `to` it is as in the recipe again
+  const is = (b) => { const m = b.match(SWAP); return m && norm(m[1]) === norm(who) && norm(baseName(m[2])) === norm(name) && norm(m[3]) === norm(plain(line)); };
+  return edit(text, 'Swaps', is, to && word(to) ? `${who}, [[${name}]]: ${plain(line)} => ${word(to)}` : '');
+}
+export const sameLine = (a, b) => norm(plain(a)) === norm(plain(b));
+
 // Whose preferences a dish is held against: those who share the dinner plan look after each other, the others after themselves
 export const eatersOf = (text, me) => (!me ? [] : MATCHERS.includes(me) ? [me, ...MATCHERS.filter((p) => p !== me)] : [me]).map((p) => readPrefs(text, p)).filter(Boolean);
 

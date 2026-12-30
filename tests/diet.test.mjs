@@ -51,6 +51,19 @@ test('the answers are kept in Dinner People, and typed words cannot break the no
   assert.deepEqual(P.readPrefs(t, 'Leandre'), { who: 'Leandre', ...D.EMPTY }); assert.equal(t.match(/Leandre/g).length, 1);
   assert.deepEqual(P.readPeople(P.setFavourite(t, { who: 'Abby', name: 'Curry', on: true })).liked.length, 1);
 });
+test('a swap is one person\'s own, and can be undone', () => {
+  const line = '225 g spaghetti, or [[Buns]]', op = { who: 'Micaela', name: 'Pasta, quick', line };
+  let t = P.setSwap(P.PEOPLE, { ...op, to: 'gluten-free pasta' }); t = P.setSwap(t, { ...op, who: 'Ryan', to: 'rice' }); t = P.setSwap(t, { ...op, to: 'rice noodles' });
+  assert.deepEqual(P.readSwaps(t), [{ ...op, who: 'Ryan', to: 'rice' }, { ...op, to: 'rice noodles' }]);
+  assert.deepEqual(P.readSwaps(P.setSwap(t, { ...op, to: '' })).map((s) => s.who), ['Ryan']);
+  assert.deepEqual(['225 g spaghetti', '1 1/2 cups flour, sifted', '2 chicken breasts'].map((l) => D.swapped(l, 'tofu')), ['225 g tofu', '1 1/2 cups tofu', 'Tofu']);
+  assert.equal(D.swapped('2 cups flour', 'cornflour, half as much'), 'Cornflour, half as much');
+});
+test('a swap settles a dish only for who swapped', () => {
+  const r = recipe('250 g spaghetti\n1 onion'), both = [eater({ allergies: ['gluten'] }, 'Ryan'), eater({ allergies: ['gluten'] }, 'Micaela')], own = (who) => (who === 'Ryan' ? ['250 g gluten-free pasta', '1 onion'] : D.linesOf(r));
+  const c = D.checkEach(r, both, own); assert.equal(c.level, 'no'); assert.deepEqual(c.hits.map((h) => h.reasons.map((x) => x.who)), [['Micaela']]);
+  assert.equal(D.checkEach(r, both.slice(0, 1), own).level, '');
+});
 test('Ryan and Micaela look after each other, the others after themselves', () => {
   let t = P.PEOPLE; for (const who of P.MEMBERS) t = P.setPrefs(t, { who, prefs: D.EMPTY, at: '2026-12-30' });
   const of = (me) => P.eatersOf(t, me).map((p) => p.who);

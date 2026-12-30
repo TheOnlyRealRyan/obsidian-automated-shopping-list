@@ -203,4 +203,16 @@ export function labels(hits, sure) {
   const diets = [...new Set(put.filter((x) => x.kind === 'diet').map((x) => x.label.split('|')[0]))], no = diets.filter((d) => d.startsWith('no ')).map((d) => d.slice(3)); // "no pork" reads as has pork
   return { has: [...new Set([...list, ...no])], not: diets.filter((d) => !d.startsWith('no ')) };
 }
+// The line with something else in it: "250 g spaghetti" becomes "250 g gluten-free pasta". What is counted has no amount then, as 2 chicken breasts are not 2 tofu
+export function swapped(line, to) {
+  const amount = /,|\d/.test(to) ? '' : line.match(/^\s*(?:about\s+)?[\d¼½¾⅓⅔⅛][\d\s./¼½¾⅓⅔⅛-]*\s*(?:kg|g|ml|l|tsp|tbsp|teaspoons?|tablespoons?|cups?)\b(?:\s*\([^)]*\d[^)]*\))?/i)?.[0].trim();
+  return amount ? `${amount} ${to}` : to.charAt(0).toUpperCase() + to.slice(1);
+}
+// As checkRecipe, where everyone may have swapped ingredients for themselves. linesFor(who): the lines as that person has them
+export function checkEach(r, eaters, linesFor, linked) {
+  const all = eaters.map((p) => checkRecipe({ ...r, ingredients: linesFor(p.who).join('\n') }, [p], linked)), by = new Map();
+  for (const h of all.flatMap((c) => c.hits)) { const was = by.get(h.i); if (was) { was.reasons.push(...h.reasons); was.level = levelOf(was.reasons); } else by.set(h.i, { ...h, reasons: [...h.reasons] }); }
+  const hits = [...by.values()].sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i);
+  return { hits, level: hits.reduce((a, h) => (RANK[h.level] > (RANK[a] ?? 0) ? h.level : a), ''), unknown: all.some((c) => c.unknown) };
+}
 export const dislikesIn = (hits) => [...new Set(hits.flatMap((h) => h.reasons).filter((x) => x.kind === 'dislike').map((x) => x.label))];

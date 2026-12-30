@@ -821,3 +821,7 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 .prefs progress { width: 100%; height: 6px; accent-color: var(--accent); } .prefs > .turn { position: sticky; bottom: 0; justify-content: flex-end; padding: 12px 0 14px; background: var(--page); } .prefs > .turn .btn { min-width: 96px; min-height: 44px; }
 .tick { flex: none; width: 18px; height: 18px; padding: 1px; border: 1.5px solid var(--edge); border-radius: 5px; fill: none; stroke: transparent; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; } [aria-pressed=true] > .tick { border-color: var(--accent); background: var(--accent); stroke: var(--on-accent); }
 .line.without { align-items: center; }
+.was { display: block; font-size: .8125rem; font-weight: 400; line-height: 1.35; color: var(--muted); }
+.list .does { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.hit.swapped { --h: var(--vegetarian); animation: none; } .diet.done { --h: var(--vegetarian); align-items: center; border-width: 1px; padding: 10px 14px; } .diet.done > svg { width: 20px; height: 20px; margin: 0; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .picks .btn { min-height: 44px; white-space: normal; text-align: left; } .use form { margin-top: 10px; }
