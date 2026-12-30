@@ -798,3 +798,24 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
   .import-actions .btn { padding: 0 4px; gap: 4px; font-size: .85rem; white-space: normal; }
   .import-actions [data-pick=saved] { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Diet, allergies and dislikes: what is wrong with a dish, the ingredients that cause it, and Swap */
+:root { --amber: light-dark(#8a5a00, #f0bd5a); }
+.flag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border-radius: 6px; background: var(--raise); color: var(--text); font-size: .8125rem; font-weight: 600; line-height: 1.35; white-space: normal; text-align: left; }
+.flag:not(:last-child) { margin-right: 4px; } .flags .flag { margin: 0; } .flags { display: flex; flex-wrap: wrap; gap: 6px; }
+.flag svg, .diet svg, .swap svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.flag.no { background: var(--warn); color: light-dark(#ffffff, #2a0f08); } .flag.maybe { background: color-mix(in srgb, var(--amber) 20%, var(--page)); color: var(--amber); }
+.flag.only { padding: 3px; margin-right: 5px; vertical-align: -3px; }
+.slim .what .flag, .offer .flag, .auto .flag { margin-top: 3px; }
+.diet { display: flex; gap: 14px; margin-bottom: 20px; padding: 14px 16px; border: 2px solid var(--h); border-radius: 12px; background: color-mix(in srgb, var(--h) 12%, var(--page)); } .diet > svg { width: 28px; height: 28px; margin-top: 1px; color: var(--h); } .diet > div { display: grid; gap: 8px; min-width: 0; } .diet h2 { font-size: 1.25rem; color: var(--h); } .diet .small { font-size: .875rem; }
+.diet, .hit { --h: var(--edge); } .no:is(.diet, .hit) { --h: var(--warn); } .maybe:is(.diet, .hit) { --h: var(--amber); } .diet.dislike { border-width: 1px; } .diet.dislike h2 { color: var(--text); font-size: 1.1rem; }
+.hit { border-radius: 8px; background: color-mix(in srgb, var(--h) 16%, var(--page)); box-shadow: inset 4px 0 var(--h); }
+.list li.hit { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0; padding-left: 14px; padding-right: 6px; } .hit.no { font-weight: 600; }
+.swap { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--h, var(--line)); border-radius: 18px; background: var(--page); color: var(--text); font-size: .875rem; font-weight: 600; white-space: nowrap; }
+@media (hover: hover) { .swap:hover { background: var(--raise); } } @media (max-width: 860px) { .swap { min-height: 44px; } }
+.eaten li.hit { margin: 4px 0; padding-left: 12px; } .eaten li.hit .swap { grid-column: 1 / -1; justify-self: start; margin-bottom: 8px; } .eaten .flag { margin: 3px 0 0; } .eaten b + .flag { margin-left: 8px; }
+@media (prefers-reduced-motion: no-preference) { .hit { animation: throb 1.6s ease-in-out infinite alternate; } }
+@keyframes throb { from { background: color-mix(in srgb, var(--h) 8%, var(--page)); } to { background: color-mix(in srgb, var(--h) 34%, var(--page)); } }
+.because { padding-left: 18px; } .because li + li { margin-top: 6px; } .use { padding: 12px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--tint); } .use ul { margin-top: 6px; padding-left: 18px; font-weight: 600; } .swaps .small { font-size: .875rem; }
+.query .row { gap: 8px; } .query .chip { min-height: 42px; white-space: normal; text-align: left; } .query .chip small { color: var(--muted); font-size: .8125rem; font-weight: 400; } .query .chip span { font-size: 1.125rem; }
+.prefs progress { width: 100%; height: 6px; accent-color: var(--accent); } .prefs > .turn { position: sticky; bottom: 0; justify-content: flex-end; padding: 12px 0 14px; background: var(--page); } .prefs > .turn .btn { min-width: 96px; min-height: 44px; }

@@ -69,7 +69,7 @@ export function setSlot(text, { was = null, to = null }) {
 }
 
 // The meals of one date that `me` sees, in the order of the day. `dinners`: those on the plan of `me`, and `theirs`: the dinner of
-// Ryan and Micaela, for Abby. `with` says who else has it, or who has it instead of `me`; '' where that goes without saying
+// Ryan and Micaela, for someone with a plan of their own, such as Abby. `with` says who else has it, or who has it instead of `me`; '' where that goes without saying
 export function mealsOn(date, { slots, me, dinners = [], theirs = '' }) {
   const here = slots.filter((s) => s.date === date), pair = !PLANNERS[me], couple = (s) => s.who.filter((p) => MATCHERS.includes(p));
   const and = (list) => list.join(' and '), out = [];
@@ -80,8 +80,8 @@ export function mealsOn(date, { slots, me, dinners = [], theirs = '' }) {
     if (s.who.includes(me)) out.push({ ...s, slot: s, with: others.length ? 'With ' + and(others) : s.meal === 'dinner' && pair ? 'Just me' : '' });
     else if (pair && (me ? apart.includes(s) : couple(s).length === MATCHERS.length || apart.includes(s))) out.push({ ...s, slot: s, other: true, with: and(couple(s)) + (me || apart.includes(s) ? ' only' : '') });
   }
-  const joined = here.some((s) => norm(s.name) === norm(SAME) && !s.who.includes(me)), left = MATCHERS.filter((p) => !apart.some((s) => s.who.includes(p)));
-  for (const d of dinners) out.push({ ...d, date, meal: 'dinner', with: !pair ? '' : left.length === 1 && d.name ? (left[0] === me ? 'Just me' : left[0] + ' only') : joined && d.name ? 'With Abby' : '' });
+  const joined = MEMBERS.filter((p) => here.some((s) => norm(s.name) === norm(SAME) && s.who.includes(p) && p !== me)), left = MATCHERS.filter((p) => !apart.some((s) => s.who.includes(p)));
+  for (const d of dinners) out.push({ ...d, date, meal: 'dinner', with: !pair ? '' : left.length === 1 && d.name ? (left[0] === me ? 'Just me' : left[0] + ' only') : joined.length && d.name ? 'With ' + and(joined) : '' });
   return out.map((m, i) => [m, i]).sort(([a, i], [b, j]) => SLOTS.indexOf(a.meal) - SLOTS.indexOf(b.meal) || !!a.other - !!b.other || i - j).map(([m]) => m);
 }
 
@@ -103,7 +103,7 @@ const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
 
 // ---------- on the page ----------
 
-export function mealplan({ $, esc, keep, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
+export function mealplan({ prefs, $, esc, keep, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
   const me = () => person.me(), pair = () => !PLANNERS[me()], partner = () => MATCHERS.find((p) => p !== me());
   let read = {}, their = {};
   const slots = () => { const text = store.view().mealplan; if (read.text !== text) read = { text, list: readSlots(text) }; return read.list; };
@@ -163,8 +163,9 @@ export function mealplan({ $, esc, keep, store, person, wide, when, missed, meal
         const r = m.name && recipe(m.name), end = m.d ? missed.of(m.d) : null, said = end?.is === 'cooked' ? 'Cooked' : end?.is === 'skipped' ? 'Skipped' : '';
         const opens = r && !(edit && own(m)), act = opens || still || m.other ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : m.slot ? `data-act="slot" data-i="${slots().indexOf(m.slot)}"` : `data-act="day" data-row="${m.row}"`;
         const tag = [m.with, said === 'Cooked' ? '' : said].filter(Boolean).join(', ');
+        const flags = r ? prefs.badge(r, 1) : '';
         const bin = edit && own(m) ? `<button type="button" class="icon bin" data-act="slot-del" data-day="${esc(keyOf(x))}" data-i="${i}" title="Remove" aria-label="Remove ${esc(m.name || cap(m.meal))}">${BIN}</button>` : '';
-        return `<li><button ${act}><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${said === 'Cooked' || tag ? `<span class="under">${said === 'Cooked' ? `<small class="cooked">${CHECK}Cooked</small>` : ''}${tag ? `<small>${esc(tag)}</small>` : ''}</span>` : ''}</span><small class="kind">${cap(m.meal)}</small></button>${bin}</li>`;
+        return `<li><button ${act}><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${said === 'Cooked' || tag || flags ? `<span class="under">${said === 'Cooked' ? `<small class="cooked">${CHECK}Cooked</small>` : ''}${tag ? `<small>${esc(tag)}</small>` : ''}${flags}</span>` : ''}</span><small class="kind">${cap(m.meal)}</small></button>${bin}</li>`;
       }).join('');
       const nil = still ? `<p>${none()}</p>` : wide.matches ? `<button ${pick}><span class="what empty">${none()}</span></button>` : `<button data-act="slot-add" data-date="${x.date ?? ''}"${x.date ? '' : ` data-row="${x.row}"`}><span class="what empty">${none()}</span></button>`;
       const d = shortDay(x.d).split(' '), name = x.date ? spoken(x.date) : x.day, label = d[1] ? `<i>${esc(d[0])}</i><b>${esc(d[1])}</b>` : esc(d[0]);
@@ -181,7 +182,7 @@ export function mealplan({ $, esc, keep, store, person, wide, when, missed, meal
 
   // [change, undo] pairs that put a meal on a day. `was`: the row that it comes from, when one is being changed
   function steps({ date, meal: kind, together, name }, was = null) {
-    const all = MEMBERS.filter((p) => MATCHERS.includes(p) || !pair()), out = [], to = (who, what = name) => ({ date, meal: kind, who, name: what, link: linked(what) });
+    const all = MEMBERS.filter((p) => MATCHERS.includes(p) || p === me()), out = [], to = (who, what = name) => ({ date, meal: kind, who, name: what, link: linked(what) });
     if (was && was.who.length > 1 && !together) { out.push(slotOp(was, { ...was, who: was.who.filter((p) => p !== me()) })); was = null; } // the others keep it
     if (kind !== 'dinner') return [...out, slotOp(was, to(together ? MEMBERS.filter((p) => all.includes(p) || was?.who.includes(p)) : [me()]))];
     if (was?.date === date && was.meal === 'dinner' && !together) return [...out, slotOp(was, to([me()]))];
@@ -244,7 +245,7 @@ export function mealplan({ $, esc, keep, store, person, wide, when, missed, meal
     const typed = cleanName(form.q), list = found(), extra = form.meal === 'dinner' && !typed ? ['Leftovers', 'Takeaways', 'Eating out'] : [];
     const own = typed && !recipe(typed) && !list.some((x) => norm(x.name) === norm(typed));
     return `${own ? `<button type="button" class="btn main own" data-act="slot-pick" data-name="${esc(typed)}">Add “${esc(typed)}”</button>` : ''}${extra.length ? `<div class="row">${extra.map((n) => `<button type="button" class="chip" data-act="slot-pick" data-name="${n}">${n}</button>`).join('')}</div>` : ''}
-      <ul class="list">${list.map((x) => `<li><button type="button" class="pick" data-act="slot-pick" data-name="${esc(x.name)}">${node(x.r, x.r ? '' : 'empty')}<b>${esc(x.name)}</b><span class="sub">${esc(x.sub)}</span></button></li>`).join('')}</ul>${!list.length && !typed ? '<p class="muted">Type what it is, or part of a recipe’s name.</p>' : ''}`;
+      <ul class="list">${list.map((x) => `<li><button type="button" class="pick" data-act="slot-pick" data-name="${esc(x.name)}">${node(x.r, x.r ? '' : 'empty')}<b>${esc(x.name)}</b><span class="sub">${esc(x.sub)}${x.r ? prefs.badge(x.r) : ''}</span></button></li>`).join('')}</ul>${!list.length && !typed ? '<p class="muted">Type what it is, or part of a recipe’s name.</p>' : ''}`;
   }
   function there() { // the dinner that this one takes the place of
     const d = form.meal === 'dinner' ? planOn(form.date) : null, own = pair() ? ownDinner(form.date) : null;

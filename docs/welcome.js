@@ -2,7 +2,7 @@
 import { chef } from './chef.js';
 import { confetti } from './confetti.js';
 
-const COLOUR = { Ryan: 'accent', Micaela: 'dessert', Abby: 'seafood' };
+const COLOUR = { Ryan: 'accent', Micaela: 'dessert', Abby: 'seafood', Leandre: 'spice' };
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
 const PHOTOS = 6000, SLOW = 9000, LAST = 800; // ms: the longest it waits for photos, when it says that Google is slow, and how long the end stays
 

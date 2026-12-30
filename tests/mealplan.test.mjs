@@ -36,6 +36,9 @@ test('who sees what', () => {
   assert.deepEqual(see('Abby', [OATS, TACOS, SOLO, join], { theirs: 'Lasagna' }), [['dinner', 'Lasagna', 'With Ryan and Micaela']]);
   assert.deepEqual(see('Abby', [OATS, TACOS, SOLO], { theirs: 'Lasagna' }), []);
   assert.deepEqual(see('Ryan', [join], { dinners }), [['dinner', 'Lasagna', 'With Abby']]);
+  const also = slot('dinner', ['Leandre'], SAME), hers = slot('lunch', ['Abby'], 'Soup');
+  assert.deepEqual(see('Ryan', [join, also], { dinners }), [['dinner', 'Lasagna', 'With Abby and Leandre']]);
+  assert.deepEqual(see('Leandre', [join, hers, OATS], { theirs: 'Lasagna' }), []); assert.deepEqual(see('Abby', [also, hers], { theirs: 'Lasagna' }), [['lunch', 'Soup', '']]);
   assert.deepEqual(see('', [OATS, TACOS], { dinners }), [['lunch', 'Fish Tacos', 'Ryan and Micaela'], ['dinner', 'Lasagna', '']]);
 });
 

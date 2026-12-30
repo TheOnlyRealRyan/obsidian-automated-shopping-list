@@ -40,7 +40,7 @@ const labelOf = (meal) => (meal === MY_DINNER ? 'dinner' : meal);
 const and = (list) => list.join(', ').replace(/, ([^,]*)$/, ' and $1');
 export const mealAt = (now) => { const h = now.getHours() + now.getMinutes() / 60; return h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : h < 17 ? 'snacks' : 'dinner'; };
 
-export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate }) {
+export function eating({ prefs, $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate }) {
   const today = () => iso(new Date());
   let day = null, now = null, over = null; // the date in the panel, the meal by the clock, and the { date, meal } that is open in a sheet. whole: opened as a day, and then without a meal it shows all of them
   const kind = () => { const m = route()[1]; return m === 'dinner' || (!SUB.includes(m) && (now ??= mealAt(new Date())) === 'dinner') ? MY_DINNER : SUB.includes(m) ? m : now; };
@@ -111,7 +111,8 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const row = ({ line: l, i, count }) => {
       const m = macrosOf(l), name = esc(l.name), label = count > 1 ? `one of ${count} ${name}` : name;
       const sub = l.details || (recipe(l.name) ? '1 serving' : '');
-      return `<li><button class="line" data-act="eat-line" data-meal="${meal}" data-i="${i}" aria-label="Change ${label}"><span><b>${count > 1 ? `${count}\u00d7 ` : ''}${name}</b>${facts(sub)}</span><span class="n${m ? '' : ' ask'}">${m ? say({ ...m, kcal: m.kcal * count }) : 'Add macros'}</span></button><button class="icon" data-act="eat-off" data-meal="${meal}" data-i="${i}" aria-label="Remove ${label}" title="Remove ${label}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`;
+      const diet = prefs.food(l.name, l.details);
+      return `<li${diet.cls ? ` class="${diet.cls.trim()}"` : ''}><button class="line" data-act="eat-line" data-meal="${meal}" data-i="${i}" aria-label="Change ${label}"><span><b>${count > 1 ? `${count}\u00d7 ` : ''}${name}</b>${facts(sub)}${diet.chips}</span><span class="n${m ? '' : ' ask'}">${m ? say({ ...m, kcal: m.kcal * count }) : 'Add macros'}</span></button><button class="icon" data-act="eat-off" data-meal="${meal}" data-i="${i}" aria-label="Remove ${label}" title="Remove ${label}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${diet.button.replace('data-act="swap"', 'data-act="eat-swap"')}</li>`;
     };
     return `<ul class="eaten">${groupCups(list).map(row).join('')}</ul>
       ${list.length > 1 && v.length ? `<p class="sum"><span>Total${v.length < list.length ? ` of ${v.length} of ${list.length}` : ''}<small>${macroText(sum)}</small></span><b>${say(sum)}</b></p>` : ''}
@@ -129,7 +130,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const text = box()?.elements.text.value ?? '', items = intake(text, ctx());
     if (drop.open && items.at(-1)?.ask === 'macros' && suggestions().length) items.pop(); // still being typed
     const v = items.filter((x) => x.v).map((x) => ({ ...x.v, own: !x.est }));
-    return `${items.length ? `<ul class="eaten see">${items.map((x) => `<li${x.v ? '' : ' class="ask"'}><span><b>${esc(x.text)}</b>${facts(why(x))}</span><span class="n">${x.v ? `<b>${say({ ...x.v, own: !x.est })}</b>` : ''}</span></li>`).join('')}</ul>` : ''}${v.length > 1 ? `<p class="sum"><span>Together<small>${macroText(total(v))}</small></span><b>${say(total(v))}</b></p>` : ''}`;
+    return `${items.length ? `<ul class="eaten see">${items.map((x) => `<li${x.v ? '' : ' class="ask"'}><span><b>${esc(x.text)}</b>${facts(why(x))}${prefs.food(x.kind === 'recipe' ? x.food : x.text).chips}</span><span class="n">${x.v ? `<b>${say({ ...x.v, own: !x.est })}</b>` : ''}</span></li>`).join('')}</ul>` : ''}${v.length > 1 ? `<p class="sum"><span>Together<small>${macroText(total(v))}</small></span><b>${say(total(v))}</b></p>` : ''}`;
   }
   // The suggestions, in a list that drops down while the box is in use. at: the one the arrow keys are on
   const drop = { open: false, at: -1 };
@@ -215,6 +216,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
 
   const of = (b) => ({ date: at().date, meal: b.dataset.meal });
   acts['eat-line'] = (b) => { const { date, meal } = of(b), l = linesOf(date, meal)[b.dataset.i]; if (l && !sips.open(l, { date, meal })) lineSheet(l, { date, meal }); };
+  acts['eat-swap'] = (b) => prefs.openSwap(b.dataset, shut());
   acts['eat-off'] = (b) => {
     const { date, meal } = of(b), own = [...rows(date, meal)], l = linesOf(date, meal)[b.dataset.i];
     if (!l) return;
@@ -396,7 +398,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   function foodListHtml() {
     const all = [...saved()].sort((a, b) => a.name.localeCompare(b.name)), q = norm(look), list = all.filter((f) => !q || q.split(/\s+/).every((w) => norm(f.name).includes(w)) || (codeOf(look) && f.barcode === codeOf(look)));
     if (!all.length) return '<p class="muted">Nothing saved yet. Add a food from its label, or scan its barcode.</p>';
-    return `<p class="muted small">${q ? `${list.length} of ` : ''}${all.length} food${all.length === 1 ? '' : 's'}. Choose one to change or remove it.</p><ul class="list foods">${list.map((f) => `<li><button class="line" data-act="food-edit" data-name="${esc(f.name)}"><span><b>${esc(f.name)}</b><small>${esc(amounts(f))}</small><small>${esc(figures(f))}</small></span><span class="go">Edit</span></button></li>`).join('')}</ul>`;
+    return `<p class="muted small">${q ? `${list.length} of ` : ''}${all.length} food${all.length === 1 ? '' : 's'}. Choose one to change or remove it.</p><ul class="list foods">${list.map((f) => `<li><button class="line" data-act="food-edit" data-name="${esc(f.name)}"><span><b>${esc(f.name)}</b><small>${esc(amounts(f))}</small><small>${esc(figures(f))}</small>${prefs.food(f.name).chips}</span><span class="go">Edit</span></button></li>`).join('')}</ul>`;
   }
   const foodsPage = () => `<div class="pad my-foods"><div class="top"><h1>My foods</h1><a class="btn" href="#/meals">Back to meals</a></div><div class="row"><button class="btn main" data-act="food-new">Add a food</button>${SCAN}</div><input class="field" type="search" name="food-search" aria-label="Search my foods" placeholder="Search" autocomplete="off" value="${esc(look)}"><div data-part="food-list">${foodListHtml()}</div></div>`;
   barcodes({ $, acts, forms, sheet, toast, page: (url) => store.ask('page', { url, nutrition: true }) }, { foods: saved, ingredients: () => [...ctx().lists.raw.values()], editFood, knownFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });

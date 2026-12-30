@@ -60,7 +60,7 @@ function flicks(beats, length) {
   return [...out, { transform: 'rotate(0deg)', offset: 1 }];
 }
 
-export function roulette({ $, person, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture, card, food }) {
+export function roulette({ prefs, $, person, keep, esc, plan, planDay, recipes, recipe, time, made, fullDay, acts, sheet, toast, DEFAULTS, redrawPlan, nearby, picture, card, food }) {
   let g = null; // { mode, pool, row, list, spare, angle, hit, veto, spinning }
   const sound = player(), loud = () => keep.get('roulette sound', true);
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -101,9 +101,9 @@ export function roulette({ $, person, keep, esc, plan, planDay, recipes, recipe,
   }
 
   acts.roulette = () => {
-    const days = plan(), pool = deal({ recipes: recipes(), names: [...days.map((d) => d.name), ...nearby()], season: DEFAULTS.season });
+    const days = plan(), pool = deal({ recipes: recipes().filter(prefs.fits), names: [...days.map((d) => d.name), ...nearby()], season: DEFAULTS.season });
     const head = '<div class="shut"><h2>Dinner roulette</h2><button class="btn" data-act="close">Close</button></div>';
-    if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan. <a href="#/analytics/check">Check which recipes have no season</a></p></div>`);
+    if (!days.length || !pool.length) return sheet(`${head}<div class="in"><p>There is no ${DEFAULTS.season} dinner left that is not on the plan${prefs.any() ? ' and suits everyone’s allergies and diet' : ''}. <a href="#/analytics/check">Check which recipes have no season</a></p></div>`);
     const mine = g = { row: Math.max(0, days.findIndex((d) => !d.name && !gone(d))), mode: '', pool, list: pool.slice(0, SLICES), spare: pool.slice(SLICES), angle: 0, hit: null, veto: true, spinning: false };
     sheet(`${head}<div class="in roulette" data-roulette><div class="who"><label><span>Dinner for</span><select class="field" data-roulette-day>${days.map((d, i) => `<option value="${i}"${i === g.row ? ' selected' : ''}>${esc(fullDay(d.day) + (d.name ? ', replaces ' + d.name : ''))}</option>`).join('')}</select></label><button type="button" class="chip" data-act="roulette-sound" aria-pressed="${loud()}">Sound</button></div>
       <div class="seg" role="group" aria-label="Kind of wheel">${Object.entries(MODES).filter(([k]) => person.macros() || !['protein', 'light'].includes(k)).map(([k, [label]]) => `<button type="button" data-act="roulette-mode" data-v="${k}" aria-pressed="${!k}"${suits(pool, k, food.serving).length ? '' : ' disabled'}>${label}</button>`).join('')}</div>

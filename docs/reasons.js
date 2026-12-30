@@ -4,6 +4,8 @@ import { MATCHERS } from './people.js';
 import { isWeekday } from './weights.js';
 
 const PATHS = {
+  likes: '<path d="M17 13V4h3v9zM17 13l-4 7.500c-1.500 0-2.500-1-2.500-2.500l.7-4H5a1.800 1.800 0 0 1-1.700-2.200l1.500-6.300a2 2 0 0 1 2-1.500H17"/>',
+  labels: '<path d="M12 3.500L22 20.500H2zM12 10v4.500M12 17.500v.01"/>',
   favourites: '<path d="M12 4l2.500 5 5.500.8-4 3.900 1 5.500-5-2.600-5 2.600 1-5.500-4-3.900 5.500-.8z"/>',
   protein: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>',
   tonight: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500"/><circle cx="12" cy="12" r=".6"/>',
@@ -29,6 +31,9 @@ export function reasons(r, { row, names, day, O, S, dayOf, made, rand, me }) {
   const p = S.parts(r, row, names), { mine, shared } = S.saves(names, row)(r), v = O.macros(r), s = O.swiped?.(r), score = O.score?.(r), cost = O.cost?.(r), out = [];
   const add = (key, text, always) => { const n = Math.round(p[key] ?? 0); if (p[key] !== undefined || always) if (n || always) out.push({ key, n, text }); };
   add('favourites', 'One of your favourites');
+  const { dislikes = [], maybe = [] } = O.about?.(r) ?? {};
+  if (dislikes.length) add('likes', `Has ${and(dislikes)}, which ${dislikes.length > 1 ? 'are' : 'is'} not liked`);
+  if (maybe.length) add('labels', `Check the labels for ${and(maybe)}`);
   if (v) add('protein', `${v.own ? '' : '~'}${Math.round(v.protein ?? 0)} g protein a serving`);
   add('tonight', p.tonight > 0 ? 'Fits what is left of your macros today' : 'Does not fit what is left of your macros today');
   if (s) add('swipes', s.match || s.yes.length === MATCHERS.length ? 'You both swiped yes' : [...s.yes.map((w) => (w === me ? 'You' : w) + ' swiped yes'), ...s.no.map((w) => (w === me ? 'You' : w) + ' swiped not now')].join(', '));

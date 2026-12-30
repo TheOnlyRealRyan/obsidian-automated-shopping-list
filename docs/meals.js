@@ -44,7 +44,7 @@ export const partsOf = (name, dinners) => { const same = dinners.filter((d) => n
 
 export const say = (v) => `${v.own ? '' : '~'}${Math.round(v.kcal ?? 0)} kcal`;
 
-export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe, food, price, separate, energy, pages, acts, forms, shared, sheet, toast, refresh, route }) {
+export function meals({ prefs, $, esc, cap, store, person, wide, when, recipes, recipe, food, price, separate, energy, pages, acts, forms, shared, sheet, toast, refresh, route }) {
   const mine = () => person.macros(); // whoever switched the macros on has a page for their own meals
   const today = () => iso(new Date());
   let kept = {};
@@ -178,7 +178,7 @@ export function meals({ $, esc, cap, store, person, wide, when, recipes, recipe,
     return out;
   }
 
-  const eat = eating({ $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate });
+  const eat = eating({ prefs, $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate });
 
   return { openDay: eat.openDay, shown: eat.shown, sumOn: eat.sumOn, editFood: eat.editFood, foods: eat.foods, about, cost, macros, short, button, follow, drop, open, entry, eaten, dinnersSoFar, mine };
 }

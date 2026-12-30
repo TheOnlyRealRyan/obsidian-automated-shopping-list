@@ -92,6 +92,14 @@ test('Abby has her own plan, list and history, and the recipes are shared', asyn
   assert.ok(ryan.view().recipes.has('curry'));
 });
 
+test('Leandre has a plan apart from Abby and from the shared one', async () => {
+  const w = world(), abby = await w.browser(), leandre = await w.browser();
+  abby.own = P.PLANNERS.Abby; leandre.own = P.PLANNERS.Leandre; for (const s of [abby, leandre]) s.change(() => {});
+  leandre.add({ doc: 'plan', do: 'plan', row: 1, day: 'Tue', from: '', to: 'Lasagna', link: true }, { doc: 'kitchen', do: 'kitchen', item: 'egg', on: true }); await settle(leandre); await abby.sync();
+  assert.match(w.obsidian.text('Dinner Plan Leandre'), /Tue \| \[\[Lasagna\]\]/); assert.match(w.obsidian.text('In the kitchen Leandre'), /- egg/);
+  assert.deepEqual([V.readPlan(abby.view().plan)[1].name, abby.view().kitchen.includes('egg')], ['', false]);
+});
+
 test('what Abby cooks and removes leaves the shared history and the date in the recipe alone, and the other way round', async () => {
   const w = world(), ryan = await w.browser(), abby = await w.browser(), cook = (on, at) => ({ doc: 'history', do: 'cook', on, name: 'Lasagna', at }), made = (value) => ({ doc: 'recipe/lasagna', do: 'prop', key: 'last made', value });
   abby.own = 'abby'; abby.change(() => {});

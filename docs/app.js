@@ -19,6 +19,7 @@ import { have, mainOf, sharing } from './have.js';
 import { DISH, match } from './match.js';
 import { GUEST, USERS, profile } from './profile.js';
 import { OWNER, readPeople } from './people.js';
+import { preferences } from './preferences.js';
 import { names, welcome } from './welcome.js';
 import { photoStore } from './pictures.js';
 import { thumbs } from './thumbs.js';
@@ -99,7 +100,7 @@ const plan = (k = { plan: when.at, meals: when.at }[route()[0]] ?? 0) => when.da
 const paint = (r) => { const [a, b] = r?.types ?? []; return a ? ` style="--c:${b ? `linear-gradient(90deg, var(--${a}) 50%, var(--${b}) 50%)` : `var(--${a})`}"` : ''; };
 const node = (r, cls = '') => `<span class="node ${cls}"${paint(r)}></span>`;
 // A recipe in a list: a small photo, the name and the time. `more` is a second line, only for what the list was asked about
-const slim = (r, more = []) => { const sub = more.filter(Boolean).join(', '); return `${thumb.html(r)}<span class="what"><b>${esc(r.name)}</b>${sub ? `<small>${esc(cap(sub))}</small>` : ''}</span><span class="end">${esc(time(r))}</span>`; };
+const slim = (r, more = []) => { const sub = more.filter(Boolean).join(', '); return `${thumb.html(r)}<span class="what"><b>${esc(r.name)}</b>${sub ? `<small>${esc(cap(sub))}</small>` : ''}${prefs.badge(r)}</span><span class="end">${esc(time(r))}</span>`; };
 const time = (r) => r.time.replace(/ plus .*/, '');
 const made = (r) => (r.madeAt ? 'Made ' + cooked.ago(r.madeAt) : 'Not made yet');
 const DAYS = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
@@ -225,7 +226,7 @@ const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(w
 const MORE = svg('<path d="M12 5v14M5 12h14"/>');
 const OPEN = svg('<path d="M12 6.500c-2-1.500-4.500-2-8-2v13.500c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4.500c-3.500 0-6 .5-8 2zM12 6.500V20"/>');
 const chosen = ({ name, r, kind = 'dinner', meta, done, side = '', buttons = '', off = '' }) => `<li class="item">${r ? `<a class="pic" href="${link(r.name)}" title="Open recipe" tabindex="-1" aria-hidden="true"${paint({ types: r.types.slice(0, 1) })}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" hidden>` : ''}<span class="open">${OPEN}</span></a>` : `<div class="pic plain">${ICONS[kind]}</div>`}
-  <small class="kind">${cap(kind)}</small><b class="name" title="${esc(name)}">${r ? `<a href="${link(r.name)}">${esc(name)}</a>` : esc(name)}</b><p class="muted" title="${esc(meta)}">${done ? `<span class="cooked">${CHECK}${esc(done)}</span>` : ''}${esc(meta)}</p>${off ? `<div class="does">${off}</div>` : ''}${side || buttons ? `<div class="row">${side}${buttons}</div>` : ''}</li>`;
+  <small class="kind">${cap(kind)}</small><b class="name" title="${esc(name)}">${prefs.mark(r)}${r ? `<a href="${link(r.name)}">${esc(name)}</a>` : esc(name)}</b><p class="muted" title="${esc(meta)}">${done ? `<span class="cooked">${CHECK}${esc(done)}</span>` : ''}${esc(meta)}</p>${off ? `<div class="does">${off}</div>` : ''}${side || buttons ? `<div class="row">${side}${buttons}</div>` : ''}</li>`;
 const withWho = (what, who) => [what, what && who ? who.replace(/^(With|Just)/, (w) => w.toLowerCase()) : who].filter(Boolean).join(', ');
 function nowHtml() {
   const day = slots.dayOf(sel), add = day?.date && !person.guest() ? `<button type="button" class="more" data-act="slot-add" data-date="${day.date}" title="Add a meal">${MORE}<span>Add a meal</span></button>` : '';
@@ -334,10 +335,12 @@ const paras = (t) => t.split('\n').filter((l) => l.trim()).map((l) => `<p>${inli
 
 function ingredientsHtml(r) {
   let out = '', open = false;
-  for (const l of r.ingredients.split('\n').filter((x) => x.trim())) {
+  for (const [i, l] of r.ingredients.split('\n').entries()) {
+    if (!l.trim()) continue;
     if (/^#/.test(l)) { out += (open ? '</ul>' : '') + `<h3>${inline(l.replace(/^#+\s*/, ''))}</h3>`; open = false; continue; }
     if (!open) { out += '<ul class="list">'; open = true; }
-    out += `<li>${inline(convertLine(r.scale === 1 ? l : neat(lib.scaleLine(l, r.scale)), serve.units(r)))}</li>`;
+    const { cls, button } = prefs.line(r, i), text = inline(convertLine(r.scale === 1 ? l : neat(lib.scaleLine(l, r.scale)), serve.units(r)));
+    out += `<li${cls}>${button ? `<span>${text}</span>${button}` : text}</li>`;
   }
   return (out + (open ? '</ul>' : '')) || '<p class="muted">No ingredients yet.</p>';
 }
@@ -362,7 +365,7 @@ function recipeHtml(name) {
     ['Tags', person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
   ].filter(([, v]) => v);
   const steps = r.directions.split('\n').filter((l) => l.trim()), go = begun(r.name) ? 'Carry on cooking' : 'Start cooking', half = V.norm(side.name) === V.norm(r.name) ? side.v : 'ingredients';
-  return `<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${photo.button(r)}${exporter.button(r)}<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}</div>
+  return `${prefs.banner(r)}<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${photo.button(r)}${exporter.button(r)}<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}</div>
     <div class="begin">${steps.length ? `<button class="go-cook" data-act="cook" data-name="${esc(r.name)}" title="${go}" aria-label="${go}">${PLAY}</button>` : ''}<div class="does">${serve.control(r)}<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan this</button></div></div>
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}${diary.notes(r)}
@@ -884,6 +887,7 @@ async function pull() {
   try {
     if (greeting || !store.connected || document.hidden) return;
     await store.sync(); warm();
+    if (!dirty && !['edit', 'new'].includes(route()[0])) prefs.begin();
     if (!person.guest() && await when.begin() !== false) missed.settle();
   } catch { /* the status button reports sync failures */ }
   finally { schedule(); }
@@ -911,6 +915,7 @@ if (!person.guest() && person.user()) {
   store.onHistory = events => keep.set('sync:' + ownerKey, events);
 }
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay, cookedNow };
+const prefs = app.prefs = preferences(app);
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });

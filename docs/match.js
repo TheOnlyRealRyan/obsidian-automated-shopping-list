@@ -33,7 +33,7 @@ const AHEAD = 5; // cards in the pile, so that the next photos are there before 
 
 const listed = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
-export function match({ $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, draw }) {
+export function match({ prefs, $, esc, keep, store, person, plan, planDay, recipes, recipe, node, time, made, link, fullDay, pages, acts, forms, sheet, toast, ask, refresh, route, DEFAULTS, draw }) {
   let saved = {}, deck = null, last = null, leaving = 0;
   const today = () => dayOf(new Date());
   const note = () => { const text = store.view().people; if (saved.text !== text) saved = { text, ...readPeople(text) }; return saved; };
@@ -49,7 +49,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
     if (!deck?.length) deck = dealt();
     return deck;
   }
-  const dealt = () => deckFor({ recipes: recipes(), days: twoWeeks(), season: DEFAULTS.season, me: me(), note: note(), today: today() });
+  const dealt = () => deckFor({ recipes: recipes().filter(prefs.fits), days: twoWeeks(), season: DEFAULTS.season, me: me(), note: note(), today: today() });
   const soon = () => (!me() ? [] : deck?.length ? deck : dealt()).slice(0, AHEAD); // the first cards, so that their photos can be there before the page is opened
 
   const tint = (r) => (r.types[0] ? ` style="--c:var(--${r.types[0]})"` : '');
@@ -62,7 +62,7 @@ export function match({ $, esc, keep, store, person, plan, planDay, recipes, rec
       + chip(PAST, r.madeAt ? made(r).replace(/^Made /, '') : 'Not made yet') + ownTags(r.tags).map((t) => chip(LABEL, t)).join('');
   }
   const card = (r) => `<div class="pic"${tint(r)}>${DISH}${r.image ? `<img data-photo="${esc(r.image)}" alt="" draggable="false" hidden>` : ''}</div><div class="says"><div class="name"><h2>${esc(r.name)}</h2><a class="icon" href="${esc(link(r.name))}" draggable="false" title="Open recipe" aria-label="Open recipe">${BOOK}</a></div>
-    <ul class="told">${facts(r)}</ul><p class="muted gist">${esc(keyItems(r).join(', '))}</p><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span></div>`;
+    ${prefs.badge(r)}<ul class="told">${facts(r)}</ul><p class="muted gist">${esc(keyItems(r).join(', '))}</p><span class="stamp yes" aria-hidden="true">Yes</span><span class="stamp no" aria-hidden="true">Not now</span></div>`;
 
   // The top card and the ones after it. A card stays the same element from the back of the pile to the top, so its photo
   // is loaded once, while it is still waiting behind the others

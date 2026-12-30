@@ -1,5 +1,5 @@
 // What Auto suggest goes by. Each dinner gets points for each empty day, from the options that are on. Nothing here is a
-// filter: an option makes some dinners more likely and leaves the rest in play. The week is then judged as a whole, so that
+// filter: an option makes some dinners more likely and leaves the rest in play. Only what someone is allergic to, or their diet rules out, is never picked. The week is then judged as a whole, so that
 // one good pick does not spoil the days around it. No page, no notes.
 import { PARTS, norm } from './vault.js';
 import { dayName, gone } from './dates.js';
@@ -11,7 +11,7 @@ export const isDinner = (r) => !r.types.some((t) => PARTS.includes(t)) && !!r.in
 
 // Every option is on until someone leaves it out
 export const OPTIONS = [
-  ['favourites', 'Favourites'], ['protein', 'High protein'], ['tonight', 'Fits my macros today'], ['swipes', 'Swiped yes'], ['scores', 'Scored well'], ['season', 'In season'],
+  ['favourites', 'Favourites'], ['likes', 'Fewer dislikes'], ['protein', 'High protein'], ['tonight', 'Fits my macros today'], ['swipes', 'Swiped yes'], ['scores', 'Scored well'], ['season', 'In season'],
   ['waited', 'Not had lately'], ['quick', 'Quick on weekdays'], ['variety', 'Variety'], ['kitchen', 'In my fridge'], ['shared', 'Shares ingredients'], ['cost', 'Lower cost'],
 ];
 const LUCK = 18; // points at most, so that two rolls differ and still follow the options. A favourite gets 14
@@ -60,6 +60,7 @@ export function baseOf(r) { // what the plate is built on
 const kindOf = (r) => norm(r.name).split(/[^\p{L}]+/u).filter(Boolean).at(-1)?.replace(/s$/, ''); // the last word says what a dish is: Sweet Potato Nachos
 
 // o: { recipes, days: [{ day, date, name }], season, now, kitchen, off: [options left out], luck,
+//   fits: r -> false for a dinner that someone cannot have, about: r -> { dislikes: [ingredients], maybe: [what it may contain] },
 //   edges: names of the dinners right before and after the week, goal: protein a dinner on average, in grams,
 //   macros: r -> { kcal, protein, ... } or null, tonight: { date, left } or null, cost: r -> rand a serving or null,
 //   score: r -> { n, of } or null, swiped: r -> { yes: [who], no: [who], match } or null }
@@ -75,6 +76,9 @@ export function scorer(o) {
     if (on('waited')) p.waited = Math.min(since, 180) / 18 - (since < 21 ? 40 : 0);
     if (on('season') && r.season.length && !r.season.includes(season)) p.season = -60;
     if (on('favourites') && r.liked) p.favourites = 14;
+    const { dislikes = [], maybe = [] } = o.about?.(r) ?? {};
+    if (on('likes') && dislikes.length) p.likes = -Math.min(12 * dislikes.length, 30); // less often, never left out
+    if (maybe.length) p.labels = -6; // may hold an allergen, so one that surely does not goes first
     if (on('protein') && grams !== null) p.protein = between((grams - 15) / Math.max(goal - 5, 20), 0, 1.25) * 8;
     if (on('scores') && score) p.scores = ((score.n * score.of + 3.5 * 2) / (score.of + 2) - 3.5) * 7; // one score says less than five
     if (on('swipes') && swiped) p.swipes = swiped.match ? 14 : swiped.yes.length * 6 - swiped.no.length * 12;
@@ -123,7 +127,7 @@ export function scorer(o) {
 // The dinners that could go on one day, best first. `names` is what every day holds, suggestions included.
 export function rank({ names, row, also = [], ...o }, s = scorer(o)) {
   const taken = new Set([...names.filter((n, i) => n && i !== row), ...also].map(norm)), full = o.days.map((_, i) => names[i] ?? '');
-  return o.recipes.filter((r) => isDinner(r) && !taken.has(norm(r.name))).map((r) => [s.one(r, row, full), r]).sort((a, b) => b[0] - a[0]).map(([, r]) => r);
+  return o.recipes.filter((r) => isDinner(r) && o.fits?.(r) !== false && !taken.has(norm(r.name))).map((r) => [s.one(r, row, full), r]).sort((a, b) => b[0] - a[0]).map(([, r]) => r);
 }
 
 export const shortlist = (list) => list.slice(0, 12).map((r) => r.name);
@@ -134,7 +138,7 @@ export function fillDays({ keep = [], ...o }, s = scorer(o)) {
   const empty = o.days.flatMap((d, row) => (d.name || held(row) || gone(d) ? [] : [row])).sort((a, b) => isWeekday(o.days[b].day) - isWeekday(o.days[a].day) || a - b); // weekdays first, so that the weekend does not use up the quick ones
   for (const row of empty) names[row] = rank({ ...o, names, row }, s)[0]?.name ?? '';
   // Then the week as a whole: any dinner that another one beats is replaced, and two days trade when that is better
-  const rows = empty.filter((row) => names[row]), pool = o.recipes.filter(isDinner), also = (o.also ?? []).map(norm);
+  const rows = empty.filter((row) => names[row]), pool = o.recipes.filter((r) => isDinner(r) && o.fits?.(r) !== false), also = (o.also ?? []).map(norm);
   let now = s.week(names, rows);
   const better = (next) => { const n = s.week(next, rows); if (n <= now + .01) return false; now = n; names.splice(0, names.length, ...next); return true; };
   for (let round = 0, moved = true; moved && round < 4; round++) {

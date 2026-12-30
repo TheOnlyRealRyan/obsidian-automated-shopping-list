@@ -1,4 +1,4 @@
-// Who uses this device. Ryan, Micaela and Abby sign in with the same password, so a name says who someone is and does not prove it.
+// Who uses this device. Ryan, Micaela, Abby and Leandre sign in with the same password, so a name says who someone is and does not prove it.
 // Guest has a password of its own, and gets a key that the script lets read and not write.
 import { norm } from './vault.js';
 import { MATCHERS, MEMBERS, OWNER, PLANNERS, wantsMacros } from './people.js';
@@ -12,7 +12,7 @@ export const USERS = [...MEMBERS, GUEST];
 const EDITS = ['text', 'other', 'scale', 'planit', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
   'was-not', 'photo', 'photo-from', 'recipe-del', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'shop-off', 'shop-add', 'shop-own', 'shop-week-on', 'shop-recipe', 'shop-empty', 'shop-clear',
-  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'day-edit', 'slot-del', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped', 'use-macros'];
+  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'day-edit', 'slot-del', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped', 'use-macros', 'prefs'];
 const FORMS = ['other', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'eat', 'line', 'food', 'goals', 'weight'];
 const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view
 
@@ -48,8 +48,9 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   const pick = () => sheet(`<div class="shut"><h2>Switch profile</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><div class="row who-are">${USERS.map((u) => `<button class="btn" data-act="profile" data-who="${u}" aria-pressed="${u === user()}">${u}</button>`).join('')}</div>
     <p class="muted">${guest() ? 'Leaving Guest asks for the password.' : 'A guest can look at everything and change nothing. Going back from Guest asks for the password.'}</p>
     ${!swipes() ? '' : '<div><p class="muted">Clearing all swipes also clears the matches, and starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>'}</div>`);
-  acts['new-password'] = () => sheet(`<div class="shut"><h2>Change password</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted" style="margin-bottom:16px">Ryan, Micaela and Abby share it. Every other browser has to sign in again.</p><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form></div>`);
+  acts['new-password'] = () => sheet(`<div class="shut"><h2>Change password</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted" style="margin-bottom:16px">Ryan, Micaela, Abby and Leandre share it. Every other browser has to sign in again.</p><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form></div>`);
 
+  { const run = acts.prefs; acts.prefs = (b) => { shut(); run?.(b); }; }
   acts.people = () => { shut(); pick(); };
   acts.profile = (b) => choose(b.dataset.who);
 
@@ -66,7 +67,7 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   acts.me = (b) => {
     if (performance.now() - shutAt < 300) return; // the press on the icon has just closed it
     const at = b.getBoundingClientRect();
-    menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a>${store.connected && !testing() ? '<button data-act="new-password">Change password</button>' : ''}`}
+    menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a><button data-act="prefs">Preferences</button>${store.connected && !testing() ? '<button data-act="new-password">Change password</button>' : ''}`}
       <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>${guest() ? '' : `<button class="switch" role="switch" data-act="use-macros" aria-checked="${macros()}"><span>Enable macros</span><i aria-hidden="true"></i></button>`}`;
     menu.style.top = at.bottom + 4 + 'px'; menu.style.right = Math.max(8, document.documentElement.clientWidth - at.right) + 'px';
     menu.showPopover(); $('button', menu).focus({ preventScroll: true });

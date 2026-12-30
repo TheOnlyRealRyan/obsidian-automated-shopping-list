@@ -4,7 +4,7 @@
 // With data-go as well, a click opens the recipe. On a touch screen the first tap shows the card and a tap on the card opens it.
 import { DISH } from './match.js';
 
-export function peek({ $, esc, cap, recipe, node, time, made, link, mainOf, picture, loaded, cost, macros }) {
+export function peek({ prefs, $, esc, cap, recipe, node, time, made, link, mainOf, picture, loaded, cost, macros }) {
   const box = document.createElement('div');
   box.id = 'peek'; box.setAttribute('aria-hidden', 'true'); box.popover = 'manual'; document.body.append(box);
   let now = null, soon = 0, next = null; // next: what the mouse is waiting on
@@ -13,7 +13,7 @@ export function peek({ $, esc, cap, recipe, node, time, made, link, mainOf, pict
   function fill(r) {
     const facts = [['Time', time(r)], ['Servings', r.servings], ['Cost', cost(r)], ['Macros', macros(r)], ['Cuisine', r.cuisine], ['Season', r.season.map(cap).join(', ')]].filter(([, v]) => v);
     const main = mainOf(r);
-    box.innerHTML = `<div class="pic"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="facts"><h3>${node(r)}<span>${esc(r.name)}</span></h3><p class="muted">${esc(made(r))}</p>
+    box.innerHTML = `<div class="pic"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="facts"><h3>${node(r)}<span>${esc(r.name)}</span></h3><p class="muted">${esc(made(r))}</p>${prefs.badge(r)}
       <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${main.length ? `<p class="main">${esc(main.slice(0, 7).join(', '))}${main.length > 7 ? ` and ${main.length - 7} more` : ''}</p>` : ''}</div>`;
     const photo = () => now === r.name && picture(r.image).then((src) => { // the drawing of a plate stays until the photo is here
       if (!src || now !== r.name) return;

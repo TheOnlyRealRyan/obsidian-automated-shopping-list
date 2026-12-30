@@ -1,7 +1,7 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's own copies of six of them, the meals and goals of Micaela and Abby, and nothing else in Drive.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's and Leandre's own copies of six of them, the meals and goals of Micaela, Abby and Leandre, and nothing else in Drive.
  * A deleted recipe goes to the trash of Drive.
  * It adds photos of recipes to Media/Images, saves recipes as PDF in a folder "Recipe PDFs" in My Drive, and reads the web page of a recipe when the site asks for it.
  *
@@ -15,11 +15,13 @@ const CONFIG = {
   GUEST_PASSWORD: '',    // "salt:hash" of the guest's password. Empty: nobody can sign in as a guest
 };
 const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md', kitchen: 'In the kitchen.md', people: 'Dinner People.md', weeks: 'Dinner Weeks.md', meals: 'Meals.md', goals: 'Macro Goals.md', foods: 'My Foods.md', macros: 'Ingredient Macros.md', mealplan: 'Meal Plan.md',
-  'plan-abby': 'Dinner Plan Abby.md', 'weeks-abby': 'Dinner Weeks Abby.md', 'shop-abby': 'Shopping List Abby.md', 'kitchen-abby': 'In the kitchen Abby.md', 'history-abby': 'Cooking History Abby.md', 'meals-abby': 'Meals Abby.md', 'meals-micaela': 'Meals Micaela.md', 'goals-micaela': 'Macro Goals Micaela.md', 'goals-abby': 'Macro Goals Abby.md' };
+  'plan-abby': 'Dinner Plan Abby.md', 'weeks-abby': 'Dinner Weeks Abby.md', 'shop-abby': 'Shopping List Abby.md', 'kitchen-abby': 'In the kitchen Abby.md', 'history-abby': 'Cooking History Abby.md', 'meals-abby': 'Meals Abby.md', 'meals-micaela': 'Meals Micaela.md', 'goals-micaela': 'Macro Goals Micaela.md', 'goals-abby': 'Macro Goals Abby.md',
+  'plan-leandre': 'Dinner Plan Leandre.md', 'weeks-leandre': 'Dinner Weeks Leandre.md', 'shop-leandre': 'Shopping List Leandre.md', 'kitchen-leandre': 'In the kitchen Leandre.md', 'history-leandre': 'Cooking History Leandre.md', 'meals-leandre': 'Meals Leandre.md', 'goals-leandre': 'Macro Goals Leandre.md' };
 const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked', kitchen: 'made when the first ingredient is added', people: 'made with the first swipe or favourite', weeks: 'made when the site is first opened', meals: 'made with the first breakfast, lunch or details of a dinner', goals: 'made with the first target or weight', foods: 'made with the first food saved from a label', mealplan: 'made with the first breakfast, lunch, snack or separate dinner that is planned',
-  'plan-abby': 'made when Abby first uses it', 'weeks-abby': 'made when Abby first uses it', 'shop-abby': 'made when Abby first uses it', 'kitchen-abby': 'made when Abby first uses it', 'history-abby': 'made when Abby first uses it', 'meals-abby': 'made when Abby first uses it', 'meals-micaela': 'made when Micaela first logs a meal', 'goals-micaela': 'made with the first target or weight', 'goals-abby': 'made with the first target or weight' };
+  'plan-abby': 'made when Abby first uses it', 'weeks-abby': 'made when Abby first uses it', 'shop-abby': 'made when Abby first uses it', 'kitchen-abby': 'made when Abby first uses it', 'history-abby': 'made when Abby first uses it', 'meals-abby': 'made when Abby first uses it', 'meals-micaela': 'made when Micaela first logs a meal', 'goals-micaela': 'made with the first target or weight', 'goals-abby': 'made with the first target or weight',
+  'plan-leandre': 'made when Leandre first uses it', 'weeks-leandre': 'made when Leandre first uses it', 'shop-leandre': 'made when Leandre first uses it', 'kitchen-leandre': 'made when Leandre first uses it', 'history-leandre': 'made when Leandre first uses it', 'meals-leandre': 'made when Leandre first uses it', 'goals-leandre': 'made with the first target or weight' };
 
-const PRIVATE = ['goals', 'goals-micaela', 'goals-abby']; // notes that go only to the profile that asks for its own, and never to a guest
+const PRIVATE = ['goals', 'goals-micaela', 'goals-abby', 'goals-leandre']; // notes that go only to the profile that asks for its own, and never to a guest
 const GUEST_MAY = ['sync', 'image', 'images']; // the requests that change nothing
 
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -197,7 +199,7 @@ function rollover_(q) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     recoverRoll_();
-    const files = list_(), kind = q.own ? 'weeks-abby' : 'weeks', planKind = q.own ? 'plan-abby' : 'plan';
+    const own = q.own === true ? 'abby' : q.own, files = list_(), kind = own ? 'weeks-' + own : 'weeks', planKind = own ? 'plan-' + own : 'plan'; // a browser with an older copy of the site sends true for Abby
     const w = files.find(f => f.kind === kind), p = files.find(f => f.kind === planKind);
     if (!w || !p || w.id !== q.weeks.id || p.id !== q.plan.id || w.ver !== q.weeks.ver || p.ver !== q.plan.ver) return { stale: true };
     const plan = { id: p.id, ver: p.ver, text: q.plan.text };

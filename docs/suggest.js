@@ -6,12 +6,12 @@ import { readPeople, recent } from './people.js';
 import { iso } from './dates.js';
 import { SLIDERS } from './lean.js';
 import { icon, reasons, signed } from './reasons.js';
-import { OPTIONS, fillDays, isWeekday, rank, scorer, shortlist, thrift } from './weights.js';
+import { OPTIONS, fillDays, isDinner, isWeekday, rank, scorer, shortlist, thrift } from './weights.js';
 
 export { fillDays, isWeekday, rank, thrift };
 const GOALS = [25, 30, 35, 40, 45, 50, 55, 60], GOAL = 40; // grams of protein a serving, on average over the week
 
-export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, DEFAULTS, redrawPlan, nearby, edges, missed, joined, left, food, price, picture }) {
+export function suggest({ prefs, $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, DEFAULTS, redrawPlan, nearby, edges, missed, joined, left, food, price, picture }) {
   let picks = [], off = new Set(), more = false, dice = new Map(), O = null, S = null; // every time it opens, all options are on and folded away. O and S: what it goes by, and the scorer, as of the last pick
   const today = () => iso(new Date()), goal = () => { const n = keep.get('protein goal', GOAL); return GOALS.includes(n) ? n : GOAL; };
   const days = () => plan().map((d) => (d.name ? d : { ...d, name: (missed.of(d)?.name ?? '') || joined(d.date) })); // the plan forgets what was cooked, and that counts for variety
@@ -24,11 +24,11 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     const people = person.swipes() ? readPeople(view.people) : null, votes = people ? recent(people.votes, now) : [], matches = new Set(people ? recent(people.matches, now).map((m) => norm(m.name)) : []);
     const swiped = new Map();
     for (const v of votes) { const s = swiped.get(norm(v.name)) ?? { yes: [], no: [] }; s[v.yes ? 'yes' : 'no'].push(v.who); swiped.set(norm(v.name), s); }
-    return { recipes: all, days: days(), also: nearby(), edges: edges(), season: DEFAULTS.season, luck: (r) => { if (!dice.has(r.name)) dice.set(r.name, Math.random()); return dice.get(r.name); }, kitchen, off: [...off], goal: goal(),
+    return { recipes: all, fits: prefs.fits, about: prefs.about, days: days(), also: nearby(), edges: edges(), season: DEFAULTS.season, luck: (r) => { if (!dice.has(r.name)) dice.set(r.name, Math.random()); return dice.get(r.name); }, kitchen, off: [...off], goal: goal(),
       macros: seen ? food.serving : () => null, cost: (r) => price.each(r)?.n ?? null, tonight: open && days().some((d) => d.date === now) ? { date: now, left: open } : null,
       score: (r) => { const s = scores.get(norm(r.name)); return s ? { n: s.sum / s.of, of: s.of } : null; },
       swiped: (r) => { const s = swiped.get(norm(r.name)), match = matches.has(norm(r.name)); return s || match ? { yes: [], no: [], ...s, match } : null; },
-      known: { protein: seen, tonight: !!open && days().some((d) => d.date === now && !d.name), scores: scores.size, swipes: swiped.size + matches.size, kitchen: kitchen.length, favourites: all.some((r) => r.liked) } };
+      known: { likes: prefs.dislikes(), protein: seen, tonight: !!open && days().some((d) => d.date === now && !d.name), scores: scores.size, swipes: swiped.size + matches.size, kitchen: kitchen.length, favourites: all.some((r) => r.liked) } };
   }
   const shown = (o) => OPTIONS.filter(([k]) => o.known[k] === undefined || o.known[k]);
   const head = (title, tools = '') => `<div class="shut"><h2>${esc(title)}</h2>${tools}<button class="btn" data-act="close" autofocus>Close</button></div>`;
@@ -54,7 +54,7 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
   function rowHtml(p, i) {
     const r = p.name && recipe(p.name), day = esc(fullDay(p.day)), brief = /\d/.test(day) ? day.replace(/[A-Za-z]{4,}/g, (w) => w.slice(0, 3)) : day; // "Mon 4 Jan", so it stays on one line on a phone
     if (!r) return `<div class="pic"></div><div class="what"><small>${brief}</small><span class="muted">Left empty</span></div><div class="acts"><button class="btn" data-act="offer-swap" data-i="${i}" aria-label="Suggest a dinner for ${day}">Suggest</button></div>`;
-    return `<div class="pic" data-peek="${esc(r.name)}"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="what"><small>${brief}${time(r) ? `<span class="long">, ${esc(time(r))}</span>` : ''}</small><b>${esc(r.name)}</b></div>
+    return `<div class="pic" data-peek="${esc(r.name)}"${r.types[0] ? ` style="--c:var(--${r.types[0]})"` : ''}>${DISH}</div><div class="what"><small>${brief}${time(r) ? `<span class="long">, ${esc(time(r))}</span>` : ''}</small><b>${esc(r.name)}</b>${prefs.badge(r)}</div>
       <div class="acts"><button class="icon why" data-act="offer-why" data-i="${i}" aria-expanded="${!!p.open}" title="Why this one" aria-label="Why ${esc(r.name)}">${WHY}</button><button class="icon" data-act="offer-swap" data-i="${i}" title="Swap" aria-label="Swap ${esc(r.name)}, ${day}">${SWAP}</button><button class="icon" data-act="offer-drop" data-i="${i}" title="Leave empty" aria-label="Leave ${day} empty">${DROP}</button></div><div class="whys">${whyHtml(r, p)}</div>`;
   }
   const rowOf = (i) => $(`#sheet .auto [data-pick="${i}"]`);
@@ -128,9 +128,10 @@ export function suggest({ $, esc, keep, person, store, plan, planDay, recipes, r
     finish(); picks = []; off = new Set(); more = false; pick(true);
     const none = plan().length ? 'Every day has a dinner already.' : 'There is no plan to fill.';
     if (!picks.length) return sheet(`${head('Auto suggest')}<div class="in"><p>${none}</p></div>`);
+    const out = O.recipes.filter((r) => isDinner(r) && !prefs.fits(r)).length;
     const tools = `<div class="tune"><button type="button" class="icon" data-act="offer-more" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true">${SLIDERS}</svg><i></i></button><button type="button" class="icon" data-act="offer-again" title="Suggest again" aria-label="Suggest again">${SWAP}</button></div>`;
     sheet(`${head('Auto suggest', tools)}<div class="in auto"><div class="drawer" data-options></div>
-      <ul class="list">${picks.map((_, i) => `<li data-pick="${i}"></li>`).join('')}</ul><div class="foot"><p class="muted" data-mean role="status"></p><button class="btn main" data-act="offer-take"></button></div></div>`, '', finish);
+      <ul class="list">${picks.map((_, i) => `<li data-pick="${i}"></li>`).join('')}</ul><div class="foot">${out ? `<p class="muted">${dinners(out)} left out for allergies or diet</p>` : ''}<p class="muted" data-mean role="status"></p><button class="btn main" data-act="offer-take"></button></div></div>`, '', finish);
     drawOptions();
     picks.forEach((_, i) => drawRow(i));
     picks.forEach((_, i) => run(i, 750 + i * 260)); // one day after the other

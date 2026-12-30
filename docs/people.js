@@ -4,11 +4,12 @@
 //   ## Matches      "[[Lasagna]]: 2026-12-27", the dinners that both who swipe said yes to
 //   ## Favourites   "[[Lasagna]]: Micaela, Abby"
 //   ## Macros       "Micaela: on", who switched the macros on or off
+//   ## Preferences  "Micaela: diet vegetarian; allergies gluten, milk; also allergic to kiwi; dislikes olives; asked 2026-12-30"
 import { norm } from './vault.js';
 
-export const MEMBERS = ['Ryan', 'Micaela', 'Abby'];
+export const MEMBERS = ['Ryan', 'Micaela', 'Abby', 'Leandre'];
 export const MATCHERS = ['Ryan', 'Micaela']; // who swipe, and a match needs a yes from both
-export const PLANNERS = { Abby: 'abby' }; // who have a plan of their own, and what the kinds of their notes end in
+export const PLANNERS = { Abby: 'abby', Leandre: 'leandre' }; // who have a plan of their own, and what the kinds of their notes end in
 export const OWNER = MEMBERS[0]; // the vault is Ryan's, so his favourites are the `favourite` tag in the recipes, where Obsidian has them too
 export const PEOPLE = '# Dinner people\n\n## Votes\n\n## Matches\n\n## Favourites\n';
 export const LASTS = 14; // days a vote or a match counts, so that a no is a "not now"
@@ -84,6 +85,22 @@ export const wantsMacros = (text, who) => { // whether the site shows this perso
   return m ? norm(m[2]) === 'on' : who === OWNER;
 };
 export const setMacros = (text, { who, on }) => (wantsMacros(text, who) === on ? text : edit(text, 'Macros', (b) => norm(b.match(SWITCH)?.[1] ?? '') === norm(who), `${who}: ${on ? 'on' : 'off'}`));
+
+// Diet, allergies and dislikes. Someone without a line has not been asked yet: null
+const PARTS = [['diet', 'diet'], ['allergies', 'allergies'], ['other', 'also allergic to'], ['dislikes', 'dislikes']], PREFERS = /^([^:]+):\s+(.*\basked \d{4}-\d{2}-\d{2})$/i;
+const word = (s) => String(s).replace(/[;,\r\n[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+export function readPrefs(text, who) {
+  const m = bullets(text.split(/\r?\n/), 'Preferences').map((l) => l.match(PREFERS)).filter((x) => x && norm(x[1]) === norm(who)).at(-1);
+  if (!m) return null;
+  const said = m[2].split(';').map((s) => s.trim());
+  return { who, ...Object.fromEntries(PARTS.map(([k, lead]) => [k, split(said.find((s) => norm(s).startsWith(lead + ' '))?.slice(lead.length))])) };
+}
+export function setPrefs(text, { who, prefs, at }) {
+  const said = PARTS.map(([k, lead]) => [lead, (prefs[k] ?? []).map(word).filter(Boolean)]).filter(([, l]) => l.length).map(([lead, l]) => `${lead} ${l.join(', ')}`);
+  return edit(text, 'Preferences', (b) => norm(b.match(PREFERS)?.[1] ?? '') === norm(who), `${who}: ${[...said, 'asked ' + at].join('; ')}`);
+}
+// Whose preferences a dish is held against: those who share the dinner plan look after each other, the others after themselves
+export const eatersOf = (text, me) => (!me ? [] : MATCHERS.includes(me) ? [me, ...MATCHERS.filter((p) => p !== me)] : [me]).map((p) => readPrefs(text, p)).filter(Boolean);
 
 export function agreed(text, today) { // the dinners that both said yes to, in the order they were settled
   const { votes } = readPeople(text), yes = new Map();

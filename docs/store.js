@@ -38,7 +38,7 @@ const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history', 'meals'];
 const base = (doc) => (/^recipe\//.test(doc) ? doc : doc.split('-')[0]);
 const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tue |  |\n| Wed |  |\n| Thu |  |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n';
 // What someone ate and aims for is their own: Ryan's is in Meals and Macro Goals, and the others have notes such as "Meals Micaela".
-// Abby's Meals note is Abby's alone already, see OWN
+// Abby's and Leandre's Meals notes are theirs alone already, see OWN
 export const logOf = (who) => (who === 'Micaela' ? 'meals-micaela' : 'meals');
 export const goalsOf = (who) => (who && who !== P.OWNER ? 'goals-' + who.toLowerCase() : 'goals');
 const PORTIONS = 'portions of ';
@@ -77,6 +77,7 @@ function apply(op, text) {
   if (op.do === 'vote') return { text: P.setVote(text, op) };
   if (op.do === 'unvote') return { text: P.clearSwipes(text, op) };
   if (op.do === 'macros') return { text: P.setMacros(text, op) };
+  if (op.do === 'prefs') return { text: P.setPrefs(text, op) };
   if (op.do === 'match') return { text: P.setMatch(text, op) };
   if (op.doc === 'shop' && shopOps[op.do]) return { text: shopOps[op.do](text, op) };
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
@@ -256,7 +257,7 @@ export class Store {
       if (!updated) throw Error('Check the Dinner Plan table before moving weeks.');
       const backedUp = await this.backup(plan, weeks);
       if (restore && this.archive && !backedUp) throw Error('Restore paused until a backup can be saved.');
-      const r = await this.ask('rollover', { own: !!this.own, weeks: { id: weeks.id, ver: weeks.ver, text },
+      const r = await this.ask('rollover', { own: this.own || false, weeks: { id: weeks.id, ver: weeks.ver, text },
         plan: { id: plan.id, ver: plan.ver, text: updated } });
       if (r.stale) this.notice('Week notes changed. Refreshed from Drive without replacing them.');
       if (!r.done && !r.stale) throw Error('Update the Apps Script deployment for safe week changes.');
