@@ -82,7 +82,7 @@ function catalogue(primary, foods = [], hits = []) {
 test('name-only search uses public name and code, ignoring a different GTIN returned first', async () => {
   const { get, urls } = catalogue(first, (q) => ({ foods: q.includes('Jungle Oats') ? [row('6001275000003'), row()] : [] }));
   const { food } = await lookUp(code, get);
-  assert.ok(urls.some((u) => u.searchParams.get('query') === code + ' Jungle Oats'));
+  assert.ok(urls.some((u) => u.searchParams.get('query') === 'Jungle Oats'));
   assert.deepEqual(food, { name: 'Jungle Oats', barcode: code, kcal: 350, protein: 12, carbs: 62, fat: 6, liquid: false, portion: 40, source: 'USDA FoodData Central' });
 });
 
@@ -171,4 +171,60 @@ test('conflicting figures are flagged and never combined with a different formul
   const result = await lookUp(code, catalogue(partial, [row()]).get);
   assert.equal(result.conflict, true);
   assert.deepEqual([result.food.kcal, result.food.fat], [350, 6]);
+});
+
+test('a bare UPC search finds an exact match even without a product name', async () => {
+  const { get } = catalogue(404, q => ({ foods: q === '016000275287' ? [row(q)] : [] }));
+  const result = await lookUp('0016000275287', get);
+  assert.equal(result.food.protein, 12);
+});
+
+test('USDA full label supplies missing nutrients per serving only for the scanned GTIN', async () => {
+  const summary = { ...row(), fdcId: 123, foodNutrients: row().foodNutrients.slice(0, 1) };
+  const cat = catalogue(first, [summary]);
+  const labelNutrients = { fat: { value: 2.4 }, protein: { value: 4.8 }, carbohydrates: { value: 24.8 } };
+  for (const gtinUpc of [code, '6001275000003']) {
+    const result = await lookUp(code, (url, opts) => url.includes('/food/123?') ?
+      Response.json({ ...summary, gtinUpc, labelNutrients }) : cat.get(url, opts));
+    assert.deepEqual([result.food.kcal, result.food.protein, result.food.carbs, result.food.fat],
+      gtinUpc === code ? [350, 12, 62, 6] : [350, null, null, null]);
+  }
+});
+
+test('barcode-only index lookup recovers a failed primary request', async () => {
+  const { get, urls } = catalogue(503, [], [{ ...OATS.product, code }]);
+  const result = await lookUp(code, get);
+  assert.equal(result.food.kcal, 378);
+  assert.ok(urls.some(u => u.searchParams.get('q') === code));
+});
+
+test('local macro matches require confirmation, keep the barcode and preserve existing figures', async t => {
+  const { barcodes } = await import('../docs/barcode.js');
+  const cat = catalogue(product(first.product, { proteins_100g: 13 }));
+  t.mock.method(globalThis, 'fetch', cat.get);
+  const forms = {}, acts = {}, opened = [];
+  barcodes({ $: () => ({}), forms, acts, sheet: () => {} }, {
+    foods: () => [], ingredients: () => [foodFrom(OATS, code).food], shut: () => {}, editFood: f => opened.push(f)
+  });
+  forms.barcode(null, new Map([['code', code]]));
+  await new Promise(setImmediate);
+  assert.equal(opened.length, 0);
+  acts['scan-match']();
+  assert.deepEqual([opened[0].barcode, opened[0].protein, opened[0].fat], [code, 13, 7.9]);
+});
+
+test('incomplete saved pieces use their own weight and never assume a serving is a piece', async t => {
+  const { barcodes } = await import('../docs/barcode.js');
+  const saved = { ...foodFrom(OATS, code).food, each: true, portion: 50, kcal: 189, protein: null, fat: null, carbs: null };
+  t.mock.method(globalThis, 'fetch', catalogue(OATS).get);
+  const forms = {}, opened = [];
+  barcodes({ $: () => null, forms, acts: {}, toast: () => {} }, {
+    foods: () => [saved], editFood: f => opened.push(f)
+  });
+  for (const portion of [50, null]) {
+    saved.portion = portion;
+    forms.barcode(null, new Map([['code', code]]));
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(opened.map(f => f.carbs), [28.5, null]);
 });

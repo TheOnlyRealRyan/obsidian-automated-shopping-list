@@ -399,7 +399,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     return `<p class="muted small">${q ? `${list.length} of ` : ''}${all.length} food${all.length === 1 ? '' : 's'}. Choose one to change or remove it.</p><ul class="list foods">${list.map((f) => `<li><button class="line" data-act="food-edit" data-name="${esc(f.name)}"><span><b>${esc(f.name)}</b><small>${esc(amounts(f))}</small><small>${esc(figures(f))}</small></span><span class="go">Edit</span></button></li>`).join('')}</ul>`;
   }
   const foodsPage = () => `<div class="pad my-foods"><div class="top"><h1>My foods</h1><a class="btn" href="#/meals">Back to meals</a></div><div class="row"><button class="btn main" data-act="food-new">Add a food</button>${SCAN}</div><input class="field" type="search" name="food-search" aria-label="Search my foods" placeholder="Search" autocomplete="off" value="${esc(look)}"><div data-part="food-list">${foodListHtml()}</div></div>`;
-  barcodes({ $, acts, forms, sheet, toast, page: (url) => store.ask('page', { url, nutrition: true }) }, { foods: saved, editFood, knownFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });
+  barcodes({ $, acts, forms, sheet, toast, page: (url) => store.ask('page', { url, nutrition: true }) }, { foods: saved, ingredients: () => [...ctx().lists.raw.values()], editFood, knownFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });
   acts['food-new'] = () => editFood();
   acts['food-edit'] = (b) => { const f = saved().find((x) => x.name === b.dataset.name); if (f) editFood(f, { edit: f }); };
 
