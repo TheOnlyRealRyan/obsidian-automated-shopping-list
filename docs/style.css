@@ -825,3 +825,11 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 .list .does { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .hit.swapped { --h: var(--vegetarian); animation: none; } .diet.done { --h: var(--vegetarian); align-items: center; border-width: 1px; padding: 10px 14px; } .diet.done > svg { width: 20px; height: 20px; margin: 0; }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .picks .btn { min-height: 44px; white-space: normal; text-align: left; } .use form { margin-top: 10px; }
+
+/* The size of the photos in a list of recipes */
+.tally.sized { flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 0; } .sized .tally { flex: 1; min-width: 0; } .size { flex: none; margin: 4px 0; } .size button { display: grid; place-items: center; min-width: 40px; min-height: 36px; padding: 0; } .size svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.slim.medium .pick { grid-template-columns: 104px minmax(0, 1fr) auto; min-height: 88px; padding-block: 6px; } .slim.medium .thumb { width: 104px; height: 78px; border-radius: 10px; } .slim.medium .thumb svg { width: 60px; }
+.slim.large { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 18px 16px; padding: 4px 0 8px; } .slim.large li { position: relative; display: block; border: 0; }
+.slim.large .pick { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; padding: 0 0 4px; border-radius: 14px; } .slim.large .thumb { grid-column: 1 / -1; width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 14px; } .slim.large .thumb svg { width: 120px; }
+.slim.large .what { padding-left: 4px; } .slim.large .what b { font-size: 1.0625rem; } .slim.large .end { grid-column: 2; padding-right: 4px; line-height: 1.5; } .slim.large .star { position: absolute; top: 8px; right: 8px; border-radius: 50%; background: var(--page); }
+@media (max-width: 860px) { .size button { min-height: 42px; } .size { margin: 1px 0; } .tally.sized { margin-top: 6px; } }

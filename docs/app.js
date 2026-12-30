@@ -22,7 +22,7 @@ import { OWNER, readPeople } from './people.js';
 import { preferences } from './preferences.js';
 import { names, welcome } from './welcome.js';
 import { photoStore } from './pictures.js';
-import { thumbs } from './thumbs.js';
+import { photoSizes, thumbs } from './thumbs.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
 import { setupCook, openCook, begun } from './cook.js';
 import { importing } from './import.js';
@@ -202,10 +202,11 @@ let other = false; // the box for the name of a dinner without a recipe
 const noneHtml = () => `<div class="row" role="group" aria-label="Without a recipe">${[...new Set([...NOT_COOKED, ...idea.all().map((i) => i.name)])].map((n) => `<button type="button" class="btn" data-act="text" data-name="${esc(n)}">${esc(n)}</button>`).join('')}<button type="button" class="btn${other ? ' on' : ''}" data-act="other" aria-expanded="${other}">Other</button></div>${other ? `<form data-form="other" class="add"><input class="field" name="name" maxlength="100" aria-label="Name of the dinner" placeholder="Name of the dinner" autocomplete="off" enterkeyhint="done"><button class="btn main">${over() ? 'Save' : 'Plan it'}</button><p class="problem" role="alert"></p></form><p class="muted">Saved by name only, without a recipe. Once cooked, it counts in Analytics.</p>` : ''}`;
 const barHtml = (where) => (tool[where] === 'filters' ? filterBar(where) : tool[where] ? noneHtml() : '');
 const finder = (where) => `<div class="filters lean"><div class="find"><input type="search" data-search="${where}" value="${esc(find[where].q)}" placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search"><div class="row" data-part="tools">${toolsHtml(where)}</div></div><div class="drawer" data-bar="${where}">${barHtml(where)}</div></div>`;
+const sizes = photoSizes(keep); // of the photos in the list of recipes and in the one beside the plan
 function tallyHtml(where, text) { // how many there are, and the filters that are on
   const left = tool[where] === 'filters' ? '' : free(where).map((k) => offChip(`No ${prefs.allergen(k).toLowerCase()}`, freeing(where, k))).join('');
   const chips = left + (find[where].q || tool[where] === 'filters' ? '' : active(where).map(([k, v, label]) => offChip(esc(label), `data-act="filter" data-where="${where}" data-k="${k}" data-v="${v}"`)).join('')); // the search looks through everything, and the open filters show themselves
-  return `<div class="tally"><p class="count">${text}</p>${chips}</div>`;
+  return `<div class="tally sized"><div class="tally"><p class="count">${text}</p>${chips}</div>${sizes.html(where)}</div>`;
 }
 
 // ---------- dinner plan ----------
@@ -257,7 +258,7 @@ function choicesHtml() {
   const same = (r) => { const s = f.sort === 'shared' && !f.q ? shares()(r) : []; return s.length ? 'shares ' + s.join(', ') : ''; };
   const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${slim(r, [when(r) && 'planned for ' + when(r), same(r), ['protein', 'light'].includes(f.sort) && food.brief(r)], free('plan'))}</button></li>`).join('');
   const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="choose" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
-  return `${tallyHtml('plan', list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}<ul class="list slim">${rows}</ul>${own}`;
+  return `${tallyHtml('plan', list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}<ul class="list slim ${sizes.of('plan')}">${rows}</ul>${own}`;
 }
 
 const over = () => { const d = plan()[sel]; return d && gone(d) ? { d, end: missed.of(d) } : null; }; // the chosen day, if it has passed
@@ -317,7 +318,7 @@ const bookHtml = () => {
   if (group && !group.list.length) return '<p class="muted">No favourites yet. Star a recipe in the list or on its page. <a href="#/recipes">Show all recipes</a></p>';
   const about = (r) => [['protein', 'light'].includes(find.book.sort) && food.brief(r)];
   return `${tallyHtml('book', !list.length ? (find.book.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.') : list.length === recipes().length ? list.length + ' recipes' : list.length + ' of ' + recipes().length + ' recipes')}
-  <ul class="book slim">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${slim(r, about(r), free('book'))}</a>${tag.star(r)}</li>`).join('')}</ul>`;
+  <ul class="book slim ${sizes.of('book')}">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${slim(r, about(r), free('book'))}</a>${tag.star(r)}</li>`).join('')}</ul>`;
 };
 pages.recipes = {
   title: 'Recipes',
@@ -735,6 +736,7 @@ function refresh() {
 // ---------- events ----------
 
 const acts = {
+  size: (b) => { sizes.set(b.dataset.where, b.dataset.v); refresh(); },
   day: (b) => openDay(Number(b.dataset.row)),
   choose(b) { // asks which meal it is for. A plan without dates only has dinners
     const { name } = b.dataset, date = plan()[sel]?.date;
