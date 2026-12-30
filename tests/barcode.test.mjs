@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { codeOf, foodFrom, lookUp } from '../docs/barcode.js';
+import { codeOf, foodFrom, lookUp, remainder } from '../docs/barcode.js';
 
 const docs = new URL('../docs/', import.meta.url);
 const OATS = { status: 1, product: { product_name: 'Jungle Oats', brands: 'Jungle', product_quantity_unit: 'g', serving_quantity: '40', nutriments: { energy_100g: 1584, 'energy-kcal_100g': 378.226577437858, proteins_100g: 13.1, carbohydrates_100g: 57, fat_100g: 7.9, fiber_100g: 11.6 } } };
@@ -227,4 +227,35 @@ test('incomplete saved pieces use their own weight and never assume a serving is
     await new Promise(setImmediate);
   }
   assert.deepEqual(opened.map(f => f.carbs), [28.5, null]);
+});
+
+test('one missing macro is worked out from the energy, and only when that is no guess', () => {
+  const food = { kcal: 300, protein: 2.8, carbs: 72, fat: null, liquid: false };
+  assert.deepEqual(remainder(food), { key: 'fat', value: 0.1 });
+  assert.deepEqual(remainder({ ...food, kcal: 540, fat: 30, protein: 7, carbs: null }), { key: 'carbs', value: 60.5 });
+  assert.deepEqual(remainder({ ...food, kcal: 350, carbs: 60 }, { fibre: 10 }), { key: 'fat', value: 8.8 });
+  assert.equal(remainder({ ...food, protein: null }), null, 'two are missing');
+  assert.equal(remainder({ ...food, kcal: null }), null);
+  assert.equal(remainder({ ...food, kcal: 200 }), null, 'the others have more energy than the product');
+  assert.equal(remainder({ ...food, kcal: 900, protein: 0, carbs: 40 }), null, 'more than 100 g');
+  assert.equal(remainder({ ...food, kcal: 43, protein: .5, carbs: 3.6, liquid: true }), null, 'beer: the rest is alcohol');
+  assert.deepEqual(remainder({ ...food, kcal: 42, protein: 0, carbs: 10.6, liquid: true }), { key: 'fat', value: 0 });
+  assert.equal(remainder(food, { alcohol: 5 }), null);
+});
+
+test('a scan fills the missing fat, says so in the source, and warns no more', async (t) => {
+  const { barcodes } = await import('../docs/barcode.js');
+  const mallows = product({ product_name: 'Beacon marshmallows', serving_quantity: 25 }, { 'energy-kcal_100g': 300, proteins_100g: 2.8, carbohydrates_100g: 72 });
+  t.mock.method(globalThis, 'fetch', catalogue(mallows, () => 429).get);
+  const got = await lookUp('6001120627034');
+  assert.equal(got.food.fat, null, 'the record itself stays as it is');
+  const forms = {}, opened = [], said = [], list = [];
+  barcodes({ $: () => null, forms, acts: {}, toast: (x) => said.push(x) }, { foods: () => list, editFood: (f) => opened.push(f) });
+  const scan = async () => { forms.barcode(null, new Map([['code', '6001120627034']])); await new Promise(setImmediate); };
+  await scan();
+  list.push({ ...got.food, each: false });
+  await scan();
+  for (const f of opened) assert.deepEqual([f.fat, f.source], [0.1, 'Open Food Facts, fat worked out from the energy']);
+  assert.equal(opened.length, 2);
+  assert.deepEqual(said, []);
 });

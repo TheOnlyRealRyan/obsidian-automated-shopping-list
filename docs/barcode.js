@@ -46,6 +46,17 @@ const keys = ['kcal', 'protein', 'carbs', 'fat'];
 const count = (food) => keys.filter((k) => Number.isFinite(food?.[k])).length;
 const complete = (food) => count(food) === keys.length;
 const disagree = (a, b) => keys.some((k) => a[k] != null && b[k] != null && Math.abs(a[k] - b[k]) > (k === 'kcal' ? 2 : .5));
+// One missing macro, worked out from the energy that the others leave: { key, value }, or null when that would be a guess.
+// Fibre has 2 kcal per g. In a drink the rest may be alcohol, so there it only counts when nothing is left
+const PER = { protein: 4, carbs: 4, fat: 9 };
+export function remainder(food, { fibre = null, alcohol = null } = {}) {
+  const gone = Object.keys(PER).filter((k) => food?.[k] == null), [key] = gone;
+  if (gone.length !== 1 || food.kcal == null || alcohol > 0) return null;
+  const others = Object.keys(PER).filter((k) => k !== key), left = food.kcal - others.reduce((n, k) => n + food[k] * PER[k], 0) - (fibre ?? 0) * 2;
+  if (left < -Math.max(10, food.kcal * .05) || (food.liquid && left > 5)) return null;
+  const value = tenth(Math.max(0, left) / PER[key]);
+  return value + others.reduce((n, k) => n + food[k], 0) > 101 ? null : { key, value };
+}
 const identity = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const gtin = (code) => /^\d{8,14}$/.test(code) ? String(code).padStart(14, '0') : '';
 
@@ -183,6 +194,10 @@ export async function lookUp(barcode, get = fetch, { signal, progress, page } = 
   }
   if (!best && failed) throw new Error('Catalogue unavailable');
   if (suggestion && !complete(best.food)) best.suggestion = suggestion;
+  if (best && !best.doubt && !best.conflict) {
+    const extra = remainder(best.food, { fibre: within(product?.nutriments?.fiber_100g, 100), alcohol: within(product?.nutriments?.alcohol_100g, 100) });
+    if (extra) best.extra = extra; // apart from the food, as it is not a figure of the label
+  }
   return best;
 }
 
@@ -271,16 +286,19 @@ export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
       }
       return piece;
     }
-    function open(food) {
-      if (!saved) return eat.editFood(food ?? { barcode: code }, to);
+    function open(food) { // the figures that it still leaves empty
+      if (got?.extra && food === got.food) food = { ...food, [got.extra.key]: got.extra.value, source: `${food.source}, ${got.extra.key} worked out from the energy` };
+      const empty = (f) => keys.filter((k) => f?.[k] == null);
+      if (!saved) { eat.editFood(food ?? { barcode: code }, to); return empty(food); }
       // Leave the saved label intact until the user explicitly updates it.
       food = forSaved(food);
       const news = {};
       if (food?.liquid === saved.liquid) {
         for (const k of keys) if (saved[k] == null && food[k] != null) news[k] = food[k];
       }
-      if (!Object.keys(news).length) return eat.editFood({ ...saved }, { ...to, edit: saved });
-      eat.editFood({ ...saved, ...news, source: [...new Set([saved.source, food.source].filter(Boolean))].join(' + ') }, { ...to, edit: saved });
+      if (!Object.keys(news).length) { eat.editFood({ ...saved }, { ...to, edit: saved }); return empty(saved); }
+      eat.editFood({ ...saved, ...news, source: food.source.startsWith(saved.source ?? '') ? food.source : `${saved.source} + ${food.source}` }, { ...to, edit: saved });
+      return empty({ ...saved, ...news });
     }
     // Local name matches stay on the device. Never silently treat a name as a barcode.
     const base = got?.food ?? (saved?.each ? null : saved);
@@ -316,10 +334,9 @@ export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
       } else origin.textContent = 'Open Food Facts has the same brand and name under a different barcode, ' + alt.barcode + '. The recipe may differ.';
       return;
     }
-    open(got?.food);
+    const missing = open(got?.food);
     const scanned = forSaved(got?.food);
     const conflict = got?.conflict || (saved && scanned && (saved.liquid !== scanned.liquid || disagree(saved, scanned)));
-    const missing = keys.filter((k) => scanned?.[k] == null && saved?.[k] == null);
     const doubt = saved?.each && !scanned ? 'Check the label per piece. A known piece weight and figures per 100 g are needed to convert it.' : conflict ? 'The figures differ between records. Check the amounts and units against your label.' : failed ? 'Could not reach all food databases. Check the label or try again later.' : !got ? 'No product found. Enter the label once to save it.' : missing.length ? `Missing ${missing.join(', ')}. Check the label before saving.` : got.doubt ? 'These figures do not add up. Compare them with the label before you save.' : '';
     if (doubt) toast(doubt, null, 8000);
   }
