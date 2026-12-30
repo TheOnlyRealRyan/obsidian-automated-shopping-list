@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cupIn, cupLine, drinkList, findDrinks, isDrink, lastCup } from '../docs/drinks.js';
+import { cupIn, cupLine, drinkList, findDrinks, groupCups, isDrink, lastCup } from '../docs/drinks.js';
 import { habits, lists } from '../docs/intake.js';
 import { MEAL_NOTE, readMeals, setLine } from '../docs/mealnote.js';
 
@@ -24,6 +24,22 @@ test('a cup keeps its milk and sugar in the note, and the next one is made like 
 test('the same cup twice is two rows', () => {
   const on = { date: '2026-12-28', meal: 'drinks', to: cupLine('tea', { milk: 'full cream milk', ml: 30, sugar: 0 }, LISTS) };
   assert.equal(readMeals(setLine(setLine(MEAL_NOTE, { ...on, have: 0 }), { ...on, have: 1 })).length, 2);
+});
+
+test('custom cup volume survives the note and changes calories', () => {
+  const cup = { milk: 'skim milk', ml: 35, sugar: 1, volume: 500 };
+  const to = cupLine('coffee', cup, LISTS);
+  const [back] = readMeals(setLine(MEAL_NOTE, { date: '2026-12-28', meal: 'drinks', to }));
+  assert.deepEqual(cupIn(back), { kind: 'coffee', ...cup });
+  assert.ok(to.kcal > cupLine('coffee', { ...cup, volume: 100 }, LISTS).kcal);
+});
+
+test('only matching cups group, with original edit indices', () => {
+  const cup = { milk: 'skim milk', ml: 0, sugar: 0 }, tea = cupLine('tea', cup, LISTS);
+  const coffee = cupLine('coffee', cup, LISTS), other = { name: 'Water', details: '1 glass' };
+  const lines = [tea, coffee, tea, other, other, coffee, tea, cupLine('tea', { ...cup, volume: 350 }, LISTS)];
+  assert.deepEqual(groupCups(lines).map(({ i, count }) => [i, count]), [[0, 3], [1, 2], [3, 1], [4, 1], [7, 1]]);
+  assert.equal(lines.length, 8);
 });
 
 test('the list has what was logged, the drinks of My foods and drink recipes first', () => {

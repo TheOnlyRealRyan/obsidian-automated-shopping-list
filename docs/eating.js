@@ -12,7 +12,7 @@ import { total } from './tally.js';
 import { macrosOf, say, settle } from './meals.js';
 import { SCAN, SCAN_ICON, barcodes, codeOf } from './barcode.js';
 import { alike } from './alike.js';
-import { DRINKS, LABEL, drinks } from './drinks.js';
+import { DRINKS, LABEL, drinks, groupCups } from './drinks.js';
 
 const SUB = ['breakfast', 'lunch', 'dinner', 'snacks', DRINKS], REPEAT = ['breakfast', 'lunch', 'snacks', DRINKS];
 const NONE = { from: '', details: '', cost: null, kcal: null, protein: null, carbs: null, fat: null, est: false };
@@ -100,12 +100,20 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
   // ---------- one meal ----------
 
   const macroText = (v) => ['protein', 'carbs', 'fat'].filter((k) => v[k] !== null && v[k] !== undefined).map((k) => `${Math.round(v[k])} g ${k}`).join(', ');
-  const facts = (sub, v) => { const list = [esc(sub ?? ''), v ? macroText(v) : ''].filter(Boolean); return list.length ? `<small class="detail">${list.map((x) => `<span>${x}</span>`).join(' ')}</small>` : ''; };
+  const facts = (sub) => {
+    const portion = (sub || '').replace(/ at [\d.,]+ kcal per 100 .*/, '');
+    return portion ? ` <small class="detail">${esc(portion)}</small>` : '';
+  };
   function linesHtml(meal = at().meal, brief = false) { // brief: one of the meals of a whole day, which says once for all of them what a change does
     const { date } = at(), list = date ? linesOf(date, meal) : [], own = rows(date, meal), v = list.map(macrosOf).filter(Boolean), sum = total(v);
     const back = `<button class="link" data-act="eat-plan" data-meal="${meal}">Back to the meal plan</button>`, changed = meal !== MY_DINNER && own.some((l) => ofPlan(l));
     if (!list.length) return `<p class="nothing">${meal === DRINKS ? 'No drinks yet.' : `Nothing yet for ${labelOf(meal)}.`}</p>${changed ? back : ''}`;
-    return `<ul class="eaten">${list.map((l, i) => { const m = macrosOf(l), r = recipe(l.name), sub = [ofPlan(l) ? 'From the meal plan' : l.from, l.details || (r ? '1 serving' : '')].filter(Boolean).join(', '); return `<li><button class="line" data-act="eat-line" data-meal="${meal}" data-i="${i}" aria-label="Change ${esc(l.name)}"><span><b>${esc(l.name)}</b>${facts(sub, m)}</span><span class="n${m ? '' : ' ask'}">${m ? `<b>${say(m)}</b>` : '<b>Add macros</b>'}</span></button><button class="icon" data-act="eat-off" data-meal="${meal}" data-i="${i}" aria-label="Remove ${esc(l.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`; }).join('')}</ul>
+    const row = ({ line: l, i, count }) => {
+      const m = macrosOf(l), name = esc(l.name), label = count > 1 ? `one of ${count} ${name}` : name;
+      const sub = l.details || (recipe(l.name) ? '1 serving' : '');
+      return `<li><button class="line" data-act="eat-line" data-meal="${meal}" data-i="${i}" aria-label="Change ${label}"><span><b>${count > 1 ? `${count}\u00d7 ` : ''}${name}</b>${facts(sub)}</span><span class="n${m ? '' : ' ask'}">${m ? say({ ...m, kcal: m.kcal * count }) : 'Add macros'}</span></button><button class="icon" data-act="eat-off" data-meal="${meal}" data-i="${i}" aria-label="Remove ${label}" title="Remove ${label}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`;
+    };
+    return `<ul class="eaten">${groupCups(list).map(row).join('')}</ul>
       ${list.length > 1 && v.length ? `<p class="sum"><span>Total${v.length < list.length ? ` of ${v.length} of ${list.length}` : ''}<small>${macroText(sum)}</small></span><b>${say(sum)}</b></p>` : ''}
       ${brief ? (changed || (meal === MY_DINNER && own.length && planned(date).length) ? back : '') : meal !== MY_DINNER ? `${changed ? back : ''}${list.some((l) => l.slot) ? `<p class="muted small">${date > today() ? 'The meal plan counts from the day itself. ' : ''}What you change here does not change the meal plan.</p>` : ''}` : own.length ? (planned(date).length ? back : '') : `<p class="muted small">From the meal plan. ${list.some((l) => l.planned) ? 'It counts from the day itself. ' : ''}What you change here counts only in your macros.</p>`}`;
   }
@@ -121,7 +129,7 @@ export function eating({ $, esc, cap, store, wide, when, recipes, recipe, food, 
     const text = box()?.elements.text.value ?? '', items = intake(text, ctx());
     if (drop.open && items.at(-1)?.ask === 'macros' && suggestions().length) items.pop(); // still being typed
     const v = items.filter((x) => x.v).map((x) => ({ ...x.v, own: !x.est }));
-    return `${items.length ? `<ul class="eaten see">${items.map((x) => `<li${x.v ? '' : ' class="ask"'}><span><b>${esc(x.text)}</b>${facts(why(x), x.v)}</span><span class="n">${x.v ? `<b>${say({ ...x.v, own: !x.est })}</b>` : ''}</span></li>`).join('')}</ul>` : ''}${v.length > 1 ? `<p class="sum"><span>Together<small>${macroText(total(v))}</small></span><b>${say(total(v))}</b></p>` : ''}`;
+    return `${items.length ? `<ul class="eaten see">${items.map((x) => `<li${x.v ? '' : ' class="ask"'}><span><b>${esc(x.text)}</b>${facts(why(x))}</span><span class="n">${x.v ? `<b>${say({ ...x.v, own: !x.est })}</b>` : ''}</span></li>`).join('')}</ul>` : ''}${v.length > 1 ? `<p class="sum"><span>Together<small>${macroText(total(v))}</small></span><b>${say(total(v))}</b></p>` : ''}`;
   }
   // The suggestions, in a list that drops down while the box is in use. at: the one the arrow keys are on
   const drop = { open: false, at: -1 };
