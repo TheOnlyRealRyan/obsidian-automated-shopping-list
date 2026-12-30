@@ -148,12 +148,18 @@ export async function fetchRecipe(url, store, request = fetch) {
   if (/^(www\.)?allrecipes\.com$/.test(target.host) &&
       /^\/(?:recipe\/\d+(?:\/[a-z0-9-]+)?|[a-z0-9-]+-\d+)\/?$/i.test(target.pathname)) {
     try {
-      const response = await request('http://127.0.0.1:47831/recipe', {
+      const read = () => request('http://127.0.0.1:47831/recipe', {
         method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: 'https://www.allrecipes.com' + target.pathname }),
         signal: AbortSignal.timeout(18000),
       });
+      let response = await read();
+      // The reader reports a transient publisher failure as 502.
+      if (response.status === 502) {
+        await new Promise(resolve => setTimeout(resolve, 800));
+        response = await read();
+      }
       if (response.ok) {
         const recipe = readPage({ url, blocks: [await response.text()] });
         if (recipe?.ingredients && recipe.directions) return { recipe };

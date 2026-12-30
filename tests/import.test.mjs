@@ -139,3 +139,10 @@ test('only same-site recipe images go through the authenticated reader', () => {
   assert.equal(page({ url, photo: image }).image, 'data:image/jpeg;base64,AQID');
   assert.equal(page({ url, photo: 'https://example.org/x.jpg' }).missing, true);
 });
+
+test('a transient reader error retries once before falling back to Google', async () => {
+  let attempts = 0;
+  const { recipe } = await fetchRecipe(url, {}, async () => ++attempts === 1 ? new Response(null, { status: 502 }) : new Response(saved));
+  assert.equal(recipe.name, 'Pasta');
+  assert.equal(attempts, 2);
+});
