@@ -7,6 +7,7 @@ import { allItems, matching } from './have.js';
 import { svg } from './lean.js';
 
 const ALERT = svg('<path d="M12 3.500L22 20.500H2zM12 10v4.500M12 17.500v.01"/>'), SWAP = svg('<path d="M4 8.500h14M14.500 5L18 8.500 14.500 12M20 15.500H6M9.500 12L6 15.500 9.500 19"/>');
+const TICK = svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>').replace('<svg', '<svg class="tick"'); // a box in each answer, as several can be chosen
 const and = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list.join(''));
 
 export function preferences({ $, esc, cap, store, person, recipes, recipe, link, acts, sheet, refresh }) {
@@ -74,15 +75,15 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   // ---------- the questions ----------
 
   const ASK = [
-    ['diet', 'Do you follow a diet?', 'Choose all that apply.', 'No diet', DIETS],
-    ['allergies', 'Are you allergic or intolerant to anything?', 'Choose all that apply. Recipes with these are marked clearly and never suggested.', 'No allergies', ALLERGENS],
+    ['diet', 'Do you follow a diet?', 'Choose as many as you like, such as Halal and No alcohol.', 'No diet', DIETS],
+    ['allergies', 'Are you allergic or intolerant to anything?', 'Choose as many as you need. Recipes with these are marked clearly and never suggested.', 'No allergies', ALLERGENS],
     ['dislikes', 'Which ingredients do you not like?', 'Auto suggest picks dinners with these less often, but does not leave them out.', 'I like everything', []],
   ];
   let form = null; // { step: null for all questions at once, diet, allergies, other, dislikes, none: Set of the questions answered with nothing }
   const answered = (k) => form.none.has(k) || form[k].length > 0 || (k === 'allergies' && form.other.length > 0);
   const boxOf = (k) => (k === 'allergies' ? 'other' : k); // where typed answers of a question go
   function question([k, title, hint, none, options]) {
-    const typed = boxOf(k), press = (act, v, on, label, note = '') => `<button type="button" class="chip" data-act="${act}" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+    const typed = boxOf(k), press = (act, v, on, label, note = '') => `<button type="button" class="chip" data-act="${act}" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${TICK}${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
     const box = k === 'diet' ? '' : `<div class="with"><input class="field" data-pref="${typed}" list="pref-${typed}" maxlength="60" autocomplete="off" autocapitalize="none" enterkeyhint="done" aria-label="${k === 'dislikes' ? 'Ingredient you do not like' : 'Another allergy'}" placeholder="${k === 'dislikes' ? 'Mushrooms, olives...' : 'Another allergy, such as kiwi'}"><button type="button" class="btn" data-act="pref-add" data-k="${k}">Add</button></div><datalist id="pref-${typed}"></datalist>`;
     const own = k === 'diet' ? '' : form[typed].map((v) => `<button type="button" class="chip" data-act="pref-off" data-k="${typed}" data-v="${esc(v)}" aria-pressed="true" aria-label="Take off ${esc(v)}">${esc(cap(v))}<span aria-hidden="true">×</span></button>`).join('');
     return `<section class="query" data-ask="${k}"><h3 id="ask-${k}">${title}</h3><p class="muted">${hint}</p><div class="row" role="group" aria-labelledby="ask-${k}">${options.map(([v, label, note]) => press('pref', v, form[k].includes(v), label, k === 'allergies' ? note : '')).join('')}${own}${press('pref-none', '', form.none.has(k), none)}</div>${box}<p class="problem" role="alert"></p></section>`;
