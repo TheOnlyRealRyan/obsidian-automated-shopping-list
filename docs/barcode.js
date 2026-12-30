@@ -179,7 +179,8 @@ export async function lookUp(barcode, get = fetch, { signal, progress, page } = 
       if (gtin(hit?.code) === id) consider(foodFrom({ product: hit }, barcode));
     }
   }
-  if (page && !complete(best?.food) && !signal?.aborted) {
+  const worked = () => (best && !best.doubt && !best.conflict ? remainder(best.food, { fibre: within(product?.nutriments?.fiber_100g, 100), alcohol: within(product?.nutriments?.alcohol_100g, 100) }) : null);
+  if (page && !complete(best?.food) && !worked() && !signal?.aborted) { // the shops take up to 16 seconds, so not for a figure that the energy gives
     const query = best?.food.name || name;
     progress?.(query, true);
     const sa = await southAfrica(barcode, query, page, signal);
@@ -194,10 +195,8 @@ export async function lookUp(barcode, get = fetch, { signal, progress, page } = 
   }
   if (!best && failed) throw new Error('Catalogue unavailable');
   if (suggestion && !complete(best.food)) best.suggestion = suggestion;
-  if (best && !best.doubt && !best.conflict) {
-    const extra = remainder(best.food, { fibre: within(product?.nutriments?.fiber_100g, 100), alcohol: within(product?.nutriments?.alcohol_100g, 100) });
-    if (extra) best.extra = extra; // apart from the food, as it is not a figure of the label
-  }
+  const extra = worked();
+  if (extra) best.extra = extra; // apart from the food, as it is not a figure of the label
   return best;
 }
 

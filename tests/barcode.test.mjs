@@ -247,7 +247,7 @@ test('a scan fills the missing fat, says so in the source, and warns no more', a
   const { barcodes } = await import('../docs/barcode.js');
   const mallows = product({ product_name: 'Beacon marshmallows', serving_quantity: 25 }, { 'energy-kcal_100g': 300, proteins_100g: 2.8, carbohydrates_100g: 72 });
   t.mock.method(globalThis, 'fetch', catalogue(mallows, () => 429).get);
-  const got = await lookUp('6001120627034');
+  const got = await lookUp('6001120627034', fetch, { page: () => assert.fail('the shops are slow, and not needed here') });
   assert.equal(got.food.fat, null, 'the record itself stays as it is');
   const forms = {}, opened = [], said = [], list = [];
   barcodes({ $: () => null, forms, acts: {}, toast: (x) => said.push(x) }, { foods: () => list, editFood: (f) => opened.push(f) });
