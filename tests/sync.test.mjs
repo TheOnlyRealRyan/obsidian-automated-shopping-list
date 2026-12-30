@@ -237,6 +237,12 @@ test('a photo: saved under a free name, linked in the note, and shown before Dri
 
 test('a web page: only the recipe comes back, and a refusal is told apart', async () => {
   const w = world(), s = await w.browser();
+  const wool = 'https://www.woolworths.co.za/prod/_/A-6009171079987';
+  w.web[wool] = w.answer(200, '<p>Milk</p><script>{"data":[{"sequence":1,"element1":"278","element2":"695","element3":"kJ","text":"Energy","type":"NUTRITIONAL"}]}</script>');
+  const label = await s.ask('page', { url: wool, nutrition: true });
+  assert.equal(label.page, '<p>Milk</p>');
+  assert.equal(label.nutrition[0].element1, '278');
+  assert.equal(label.nutrition[0].element2, undefined);
   w.web['https://a.example/pie'] = w.answer(200, '<script type="application/ld+json">{"@type":"Recipe"}</script><script type="application/ld+json">{"@type":"Person"}</script>');
   w.web['https://a.example/old'] = w.answer(200, '<style>x</style><p>Pie</p><script>1</script>');
   w.web['https://a.example/no'] = w.answer(403, 'no');

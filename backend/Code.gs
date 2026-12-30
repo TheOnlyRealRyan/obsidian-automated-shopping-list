@@ -380,6 +380,17 @@ function page_(q) {
   catch (err) { return { refused: String(err.message || err).slice(0, 200) }; }
   if (r.getResponseCode() !== 200) return { refused: 'The site answered ' + r.getResponseCode() };
   const html = r.getContentText(), blocks = [], find = /<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi;
+  // Woolworths keeps per-100 nutrition inside the product script. Return only the label rows.
+  if (q.nutrition && /^https:\/\/www\.woolworths\.co\.za\/prod\/_\/A-(?:\d{8}|\d{13})$/.test(url)) {
+    const nutrition = [], row = /\{[^{}]{0,900}"type":"NUTRITIONAL"\}/g;
+    for (let m; (m = row.exec(html)) && nutrition.length < 100;) {
+      try {
+        const { sequence, text, element1, element3 } = JSON.parse(m[0]);
+        nutrition.push({ sequence, text, element1, element3 });
+      } catch (_) { /* Ignore malformed rows. */ }
+    }
+    return { nutrition, page: html.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, '').slice(0, 800000) };
+  }
   for (let m; (m = find.exec(html));) if (/Recipe/.test(m[1]) && m[1].length < 500000) blocks.push(m[1]);
   return blocks.length ? { blocks } : { blocks, page: html.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, '').slice(0, 800000) };
 }

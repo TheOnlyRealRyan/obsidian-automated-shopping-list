@@ -1,3 +1,5 @@
+import { southAfrica } from './sa-food.js';
+
 // Complete saved foods open locally. Only public product names and barcodes go to the catalogues.
 // Android's Chrome reads barcodes itself. Where the browser cannot (Safari), zxing-reader.js does, loaded the first time it is needed.
 const DATA = 'https://world.openfoodfacts.org', WASM = 'zxing-reader.wasm?v=98354cd653'; // the start of its SHA-256, which sw.js checks
@@ -62,7 +64,7 @@ function usda(row, barcode) {
   return result;
 }
 
-export async function lookUp(barcode, get = fetch, { signal, progress } = {}) {
+export async function lookUp(barcode, get = fetch, { signal, progress, page } = {}) {
   let failed = false;
   async function request(url) {
     try {
@@ -143,6 +145,19 @@ export async function lookUp(barcode, get = fetch, { signal, progress } = {}) {
       suggestion = candidate.food;
     }
   }
+  if (page && !complete(best?.food) && !signal?.aborted) {
+    const query = best?.food.name || name;
+    progress?.(query, true);
+    const sa = await southAfrica(barcode, query, page, signal);
+    if (sa.exact) {
+      const food = { kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, ...sa.exact };
+      if (!best) best = { food, doubt: false };
+      else if (food.kcal != null && food.liquid !== best.food.liquid && (count(best.food) || product?.product_quantity_unit || product?.serving_quantity_unit || product?.nutrition_data_per)) {
+        suggestion = food;
+      } else consider({ food, doubt: false });
+    }
+    if (sa.suggestion && !complete(best?.food) && !suggestion?.url) suggestion = sa.suggestion;
+  }
   if (!best && failed) throw new Error('Catalogue unavailable');
   if (suggestion && !complete(best.food)) best.suggestion = suggestion;
   return best;
@@ -173,7 +188,7 @@ export const SCAN = '<button type="button" class="btn" data-act="scan">Scan barc
 export const SCAN_ICON = '<button type="button" class="icon scan-icon" data-act="scan" title="Scan barcode" aria-label="Scan barcode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7.5 8.5v7M11 8.5v7M13.5 8.5v7M16.5 8.5v7"/></svg></button>';
 
 // eat, from eating.js: { foods, editFood, knownFood, at: the date and meal in view, shut: what a sheet does once it is closed }
-export function barcodes({ $, acts, forms, sheet, toast }, eat) {
+export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
   let run = null, to = null; // the camera or search that is on, and the date and meal it is for
 
   function stop() { run?.controller?.abort(); for (const t of run?.stream?.getTracks() ?? []) t.stop(); run = null; }
@@ -216,8 +231,8 @@ export function barcodes({ $, acts, forms, sheet, toast }, eat) {
     let got = null, failed = false;
     try {
       got = await lookUp(code, fetch, {
-        signal: mine.controller.signal,
-        progress: (name) => { if (run === mine) say(`Checking other sources for ${name || code}.`); }
+        signal: mine.controller.signal, page,
+        progress: (name, local) => { if (run === mine) say(`Checking ${local ? 'South African shops and manufacturers' : 'other sources'} for ${name || code}.`); }
       });
     } catch { failed = true; }
     if (run !== mine) return;
@@ -236,12 +251,20 @@ export function barcodes({ $, acts, forms, sheet, toast }, eat) {
     if (alt && (!saved || saved.liquid === alt.liquid)) {
       acts['scan-label'] = () => open(got.food);
       acts['scan-match'] = () => open({ ...got.food, ...Object.fromEntries(keys.map((k) => [k, alt[k]])),
-        source: `Open Food Facts (similar product ${alt.barcode})` });
+        liquid: alt.liquid, portion: alt.liquid === got.food.liquid ? got.food.portion : null,
+        source: alt.url ? alt.source + ' (label confirmed)' : `Open Food Facts (similar product ${alt.barcode})` });
       sheet(`<div class="shut"><h2>Check the label</h2><button class="btn" data-act="close">Close</button></div>
-        <div class="in"><p data-match></p><p>Open Food Facts has the same brand and name under a different barcode, ${alt.barcode}. The recipe may differ.</p>
+        <div class="in"><p data-match></p><p data-origin></p>
         <p>Per 100 ${alt.liquid ? 'ml' : 'g'} &middot; ${alt.kcal} kcal &middot; ${alt.protein} g protein &middot; ${alt.carbs} g carbs &middot; ${alt.fat} g fat</p>
         <div class="row"><button class="btn" data-act="scan-label">Enter from label</button><button class="btn" data-act="scan-match">These match my label</button></div></div>`, '', eat.shut(null));
       $('#sheet [data-match]').textContent = `${got.food.name} - Scanned ${code}`;
+      const origin = $('#sheet [data-origin]');
+      if (alt.url) {
+        const link = document.createElement('a');
+        link.href = alt.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        link.textContent = alt.source + ' - ' + alt.name;
+        origin.append(link, alt.barcode === code ? ' uses different units. Confirm the amounts and units on your pack.' : ' matches by name only. Check the recipe and amounts on your pack.');
+      } else origin.textContent = 'Open Food Facts has the same brand and name under a different barcode, ' + alt.barcode + '. The recipe may differ.';
       return;
     }
     open(got?.food);
@@ -255,7 +278,7 @@ export function barcodes({ $, acts, forms, sheet, toast }, eat) {
     const then = eat.shut(null);
     sheet(`<div class="shut"><h2>Scan a barcode</h2><button class="btn" data-act="close">Close</button></div><div class="in scan"><video muted playsinline hidden aria-label="Camera"></video><p data-scan role="status">Starting the camera.</p>
       <form data-form="barcode" novalidate><label><span>Or type the number under the barcode</span><input class="field" name="code" inputmode="numeric" maxlength="20" autocomplete="off"></label><p class="problem" role="alert"></p><button class="btn">Look it up</button></form>
-      <p class="muted">Product data comes from <a href="https://za.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License. If figures are missing or inconsistent, the barcode and public product name may also be searched in USDA FoodData Central and Open Food Facts. Check the label.</p></div>`, '', () => { stop(); then(); });
+      <p class="muted">Product data comes from <a href="https://za.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License. If figures are missing or inconsistent, the barcode and public product name may also be searched in USDA FoodData Central, Open Food Facts and South African supermarket and manufacturer sites. Check the label.</p></div>`, '', () => { stop(); then(); });
     watch();
   };
   forms.barcode = (f, d, wrong) => {
