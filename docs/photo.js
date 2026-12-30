@@ -5,7 +5,7 @@ import { svg } from './lean.js';
 const LONGEST = 1600;
 const CAMERA = svg('<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.500"/>');
 
-async function shrink(file) { // a JPEG of at most 1600 pixels, the right way up, without the location a phone puts in a photo
+export async function shrink(file) { // a JPEG of at most 1600 pixels, the right way up, without the location a phone puts in a photo
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('This photo cannot be opened here. Try a JPEG or PNG.'); }
   const by = Math.min(1, LONGEST / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
@@ -30,7 +30,7 @@ export function photos({ esc, store, recipe, recipeDoc, acts, sheet, toast, refr
     if (!store.connected) return toast('Sign in to add a photo.');
     saving.add(name); refresh();
     try {
-      const data = await shrink(file), r = await store.ask('photo', { name, data: data.slice(data.indexOf(',') + 1) });
+      const data = typeof file === 'string' ? file : await shrink(file), r = await store.ask('photo', { name, data: data.slice(data.indexOf(',') + 1) });
       const was = recipe(name)?.image;
       if (was === undefined) throw new Error('This recipe was removed in Obsidian, so the photo was not added.');
       pictures.put(r.name, data); // shown at once, without reading it back
@@ -50,5 +50,5 @@ export function photos({ esc, store, recipe, recipeDoc, acts, sheet, toast, refr
   };
   acts['photo-from'] = (b) => { const { name, camera } = b.dataset; pick(name, !!camera); $('#sheet').close(); };
 
-  return { button(r) { const label = saving.has(r.name) ? 'Saving photo' : r.image ? 'Change photo' : 'Add photo'; return `<button class="icon snap" data-act="photo" data-name="${esc(r.name)}" aria-label="${label}" title="${label}"${saving.has(r.name) ? ' disabled' : ''}>${CAMERA}</button>`; } };
+  return { save, button(r) { const label = saving.has(r.name) ? 'Saving photo' : r.image ? 'Change photo' : 'Add photo'; return `<button class="icon snap" data-act="photo" data-name="${esc(r.name)}" aria-label="${label}" title="${label}"${saving.has(r.name) ? ' disabled' : ''}>${CAMERA}</button>`; } };
 }

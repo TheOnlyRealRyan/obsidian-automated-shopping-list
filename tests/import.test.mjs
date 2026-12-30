@@ -99,3 +99,43 @@ test('other sites skip the helper and unavailable readers fall back to Apps Scri
   }
   assert.equal(tries, 1);
 });
+
+test('type suggestions use the main ingredients and avoid broth and seasoning false positives', async () => {
+  const { inferTypes } = await import('../docs/import.js');
+  assert.deepEqual(inferTypes('Pasta', 'chicken broth\nspaghetti'), []);
+  assert.deepEqual(inferTypes('Stew', 'beef chuck\nbacon'), ['beef', 'pork']);
+  assert.deepEqual(inferTypes('Dinner', '2 salmon fillets'), ['seafood']);
+  assert.deepEqual(inferTypes('Vegan chicken curry', 'tofu'), ['vegetarian']);
+  assert.deepEqual(inferTypes('Chicken seasoning', 'salt'), ['spice']);
+  assert.deepEqual(inferTypes('Potatoes', 'salt', 'Side Dish'), ['side']);
+  assert.deepEqual(inferTypes('Peach smoothie', 'peach'), ['drink']);
+  assert.deepEqual(inferTypes('Apple pie', '', 'Desserts'), ['dessert']);
+});
+
+test('embedded dish photos are accepted without loading external images from saved copies', () => {
+  const base = JSON.parse(saved);
+  assert.equal(read({...base, image:'data:image/jpeg;base64,AAAA'}).image, 'data:image/jpeg;base64,AAAA');
+  assert.equal(read({...base, image:'https://example.com/tracking.jpg'}).image, undefined);
+  assert.equal(read({...base, image:'data:image/svg+xml;base64,AAAA'}).image, undefined);
+});
+
+test('a scanned card keeps ingredient quantities, wrapped steps and total time', async () => {
+  const { parseScan } = await import('../docs/scan.js');
+  const r = parseScan('Lemon Chicken\nPrep time: 5 min\nTotal time: 1 hr 10 mins\nServes 4\nCuisine: Italian\nIngredients:\n2 chicken breasts\n1/2 lemon\nMethod\n1. Slice the\nlemon.\n2. Cook.\nNutrition Facts\n500 calories');
+  assert.deepEqual(r, { name: 'Lemon Chicken', time: '1 h 10 min', servings: '4', cuisine: 'Italian', ingredients: '2 chicken breasts\n1/2 lemon', directions: 'Slice the lemon.\nCook.' });
+});
+
+test('only same-site recipe images go through the authenticated reader', () => {
+  const image = 'https://www.allrecipes.com/thmb/example.jpg';
+  const r = read({ '@type': 'Recipe', recipeInstructions: [{ text: 'Serve.', image: [{ url: image }] }] }, url);
+  assert.equal(r.photoUrl, image);
+  const code = readFileSync(new URL('../backend/Code.gs', import.meta.url), 'utf8');
+  const UrlFetchApp = { fetch(address, options) {
+    assert.equal(address, image);
+    assert.equal(options.followRedirects, false);
+    return { getResponseCode: () => 200, getBlob: () => ({ getContentType: () => 'image/jpeg', getBytes: () => [1,2,3] }) };
+  } };
+  const page = runInNewContext(code + '\npage_', { UrlFetchApp, Utilities: { base64Encode: a => Buffer.from(a).toString('base64') } });
+  assert.equal(page({ url, photo: image }).image, 'data:image/jpeg;base64,AQID');
+  assert.equal(page({ url, photo: 'https://example.org/x.jpg' }).missing, true);
+});

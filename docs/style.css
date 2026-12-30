@@ -786,3 +786,15 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 .slim .end { grid-row: auto; } .thumb { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; } .thumb svg { width: 32px; height: auto; }
 .shop-add .field[type=search] { position: sticky; top: calc(69px + env(safe-area-inset-top)); z-index: 1; width: 100%; margin-bottom: 6px; } .shop-add label:has(.thumb) { grid-template-columns: 24px 40px minmax(0, 1fr) auto; min-height: 52px; } .shop-add label:has(.thumb) > * { grid-row: 1; } .shop-add label:has(.thumb) .amount { grid-column: 4; } .shop-add .off { opacity: .55; cursor: default; }
 .empty-list { margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--warn); font-weight: 550; font-size: .9375rem; }
+
+.import-actions { margin-top: 4px; }
+.import-actions .btn { gap: 7px; padding: 0 10px; font-size: .9rem; }
+.import-actions svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.from [data-scan-text] summary { cursor: pointer; margin-bottom: 8px; }
+#dish-preview:not([hidden]) { display: flex; align-items: center; gap: 16px; }
+#dish-preview img { width: 128px; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; }
+@media (max-width: 560px) {
+  .import-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .import-actions .btn { padding: 0 4px; gap: 4px; font-size: .85rem; white-space: normal; }
+  .import-actions [data-pick=saved] { grid-column: 1 / -1; grid-row: 2; }
+}

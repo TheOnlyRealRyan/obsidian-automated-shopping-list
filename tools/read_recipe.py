@@ -4,7 +4,35 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
+from base64 import b64encode
+from http.client import HTTPException
+
+
+class NoImageRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def dish_photo(image):
+    """Only read the publisher's own lead photo, never arbitrary embedded URLs."""
+    if isinstance(image, list):
+        image = next(iter(image), None)
+    if isinstance(image, dict):
+        image = image.get('url') or image.get('contentUrl')
+    if not isinstance(image, str) or not image.startswith('https://www.allrecipes.com/thmb/'):
+        return None
+    try:
+        request = Request(image, headers={'User-Agent': 'Dinners/1.0 (personal recipe importer)'})
+        with build_opener(NoImageRedirect()).open(request, timeout=5) as response:
+            mime = response.headers.get_content_type()
+            if mime not in ('image/jpeg', 'image/png', 'image/webp'):
+                return None
+            data = response.read(4_000_001)
+            if 0 < len(data) <= 4_000_000:
+                return 'data:' + mime + ';base64,' + b64encode(data).decode('ascii')
+    except (OSError, HTTPException, ValueError):
+        return None
 
 
 class RecipePage(HTMLParser):
@@ -54,15 +82,20 @@ def download(url, *, opener=urlopen, timeout=25):
         page.feed(data.decode(response.headers.get_content_charset() or 'utf-8', errors='replace'))
         page.close()
     keys = ('name', 'headline', 'totalTime', 'prepTime', 'cookTime', 'recipeYield', 'yield',
-            'recipeIngredient', 'ingredients', 'recipeInstructions', 'recipeCuisine', 'recipeCategory')
+            'recipeIngredient', 'ingredients', 'recipeInstructions', 'recipeCuisine', 'recipeCategory', 'suitableForDiet')
     def count(r):
         return sum(len(v) if isinstance(v, list) else int(bool(v))
                    for v in (r.get('recipeIngredient') or r.get('ingredients'), r.get('recipeInstructions')))
     recipe = max(page.recipes, key=count, default={})
     if not count(recipe):
         raise ValueError('No structured recipe found on the page.')
-    return {'@context': 'https://schema.org', '@type': 'Recipe', 'url': url,
-            **{k: recipe[k] for k in keys if k in recipe}}
+    result = {'@context': 'https://schema.org', '@type': 'Recipe', 'url': url,
+              **{k: recipe[k] for k in keys if k in recipe}}
+    if urlsplit(url).hostname in ('www.allrecipes.com', 'allrecipes.com'):
+        photo = dish_photo(recipe.get('image'))
+        if photo:
+            result['image'] = photo
+    return result
 
 
 if __name__ == '__main__':

@@ -398,8 +398,9 @@ function formHtml(r, isNew) {
     ${isNew ? text('name', 'Name', '', 'maxlength="100" required autocomplete="off" aria-describedby="problem"') + problem : ''}
     <fieldset><legend>Season</legend><div class="row" style="gap:4px 20px">${tick('season', V.SEASONS, isNew)}</div></fieldset>
     <fieldset><legend>Type</legend><div class="row" style="gap:4px 20px">${tick('types', V.TYPES)}</div></fieldset>
-    <div class="three">${text('time', 'Total time', '', 'placeholder="1 h 30 min"')}${text('servings', 'Servings', '', 'placeholder="4"')}${text('cuisine', 'Cuisine')}</div>
-    ${text('source', 'Source', '', 'inputmode="url" placeholder="https://"')}
+    <div class="three">${text('time', 'Total time', '', 'placeholder="1 h 30 min"')}${text('servings', 'Servings', '', 'placeholder="4"')}${text('cuisine', 'Cuisine', '', 'type="search" list="cuisines" autocomplete="off" placeholder="Search cuisines"')}</div>
+    ${fromLink.cuisines(recipes())}
+    ${isNew ? '' : text('source', 'Source', '', 'inputmode="url" placeholder="https://"')}
     ${area('ingredients', 'Ingredients', 'One per line, amount first, such as “500 g beef mince”. Start a line with # to name a group, such as “# Sauce”.')}
     ${area('directions', 'Directions', 'One step per line. The numbers are added for you.')}
     ${area('notes', 'Notes', 'Anything worth remembering next time.')}
@@ -411,7 +412,9 @@ pages.edit = { title: (name) => 'Edit ' + name, html: (name) => (recipe(name) ? 
 
 let dirty = false;
 function saveRecipe(form) {
-  const d = new FormData(form), fields = Object.fromEntries(['time', 'servings', 'cuisine', 'source', 'ingredients', 'directions', 'notes'].map((k) => [k, String(d.get(k)).replace(/\r\n/g, '\n')]));
+  const d = new FormData(form);
+  if (!form.dataset.name) d.set('source', $('#from').value.trim());
+  const fields = Object.fromEntries(['time', 'servings', 'cuisine', 'source', 'ingredients', 'directions', 'notes'].map((k) => [k, String(d.get(k)).replace(/\r\n/g, '\n')]));
   fields.season = d.getAll('season'); fields.types = d.getAll('types');
   let name = form.dataset.name;
   if (name) { // only what changed goes along, so an edit made in Obsidian to another part is kept
@@ -424,6 +427,8 @@ function saveRecipe(form) {
     const bad = !name ? 'Give the recipe a name.' : recipe(name) ? `There is already a recipe called ${recipe(name).name}. Use another name, or edit that one.` : '';
     if (bad) { $('.problem', form).textContent = bad; const el = $('[name=name]', form); el.setAttribute('aria-invalid', 'true'); el.focus(); return; }
     store.add({ doc: recipeDoc(name), do: 'new', name, text: V.newRecipe(name, fields) });
+    const image = fromLink.selectedPhoto();
+    if (image) photo.save(name, image);
     idea.used(route()[1]);
   }
   price.keepNote(name); food.keepNote(name);
@@ -828,9 +833,15 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.id === 'from') dirty = true;
   if (t.dataset.search) { find[t.dataset.search].q = t.value; refresh(); }
   else if (t.dataset.filter) { find[t.dataset.filter][t.dataset.k] = t.value; filtered(t.dataset.filter); }
   else if (t.closest('[data-form=recipe]')) { dirty = true; if (t.ariaInvalid) { t.removeAttribute('aria-invalid'); $('#problem').textContent = ''; } }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.matches('[data-import-file]') && t.files.length) t.form.requestSubmit();
+  if (t.closest('[data-form=recipe][data-name=""]') && ['name', 'ingredients', 'types'].includes(t.name)) fromLink.suggestTypes(t.form, t.name);
 });
 document.addEventListener('keydown', (e) => { // Go on a phone keyboard moves on in a long form instead of saving it half filled in
   const t = e.target;

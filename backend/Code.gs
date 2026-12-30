@@ -352,6 +352,17 @@ function pdf_(q) {
 
 /** The parts of a web page that describe a recipe, for the site to read. Drive's sign-in never goes along. */
 function page_(q) {
+  if (q.photo) {
+    const image = String(q.photo), host = /^https:\/\/([a-z0-9.-]+\.[a-z]{2,})\//i;
+    const site = host.exec(String(q.url)), target = host.exec(image);
+    if (!site || !target || site[1] !== target[1] || image.length > 2000 || /[\\\s]/.test(image)) return { missing: true };
+    const response = UrlFetchApp.fetch(image, { followRedirects: false, muteHttpExceptions: true });
+    if (response.getResponseCode() !== 200) return { missing: true };
+    const blob = response.getBlob(), mime = blob.getContentType();
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return { missing: true };
+    const bytes = blob.getBytes();
+    return bytes.length <= 4000000 ? { image: 'data:' + mime + ';base64,' + Utilities.base64Encode(bytes) } : { missing: true };
+  }
   const url = String(q.url || '');
   if (!/^https?:\/\/[^\s/]+\.[^\s/]+/i.test(url) || url.length > 2000) return { error: 'This is not the address of a web page.' };
   let r;
