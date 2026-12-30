@@ -143,8 +143,24 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
     later = true; open(true);
   }
 
+  // The filter "Without" of the recipe lists: a dish that has one of the allergens goes, one that may have it stays and says so
+  let without = { key: '', kept: new WeakMap() };
+  function freeOf(r, list) {
+    const key = list.join(' '); if (without.key !== key) without = { key, kept: new WeakMap() };
+    if (!without.kept.has(r)) without.kept.set(r, checkRecipe(r, [{ who: '', ...EMPTY, allergies: list }], recipe));
+    return without.kept.get(r);
+  }
+  const without_ = (r, list) => !list.length || freeOf(r, list).level !== 'no';
+  function doubt(r, list) { // the badge for what is not certain, unless the person's own says it already
+    if (!list.length) return '';
+    const own = badge(r), c = freeOf(r, list), maybe = labels(c.hits, false).has.filter((l) => !own.includes(l));
+    return c.unknown ? (own ? '' : chips([['maybe', 'Ingredients not known']])) : maybe.length ? chips([['maybe', `May contain ${and(maybe)}`]]) : '';
+  }
+  let found = { of: null, list: [] };
+  const allergens = () => { const all = recipes(), of = all.map((r) => r.name + r.ingredients.length).join(); if (found.of !== of) found = { of, list: ALLERGENS.filter(([k]) => all.some((r) => freeOf(r, [k]).level)) }; return found.list; }; // those that some recipe has
+
   // For Auto suggest, the roulette and the swipe cards: never a dinner that someone cannot have
   const fits = (r) => !eaters().all.length || check(r).level !== 'no';
   const about = (r) => { const c = eaters().all.length ? check(r) : { hits: [] }; const l = labels(c.hits, false); return { dislikes: dislikesIn(c.hits), maybe: [...l.has, ...l.not] }; };
-  return { badge, mark, banner, line, food, openSwap, begin, fits, about, any: () => eaters().all.length > 0, dislikes: () => eaters().all.some((p) => p.dislikes.length) };
+  return { without: without_, doubt, allergens, allergen: (k) => ALLERGENS.find(([x]) => x === k)?.[1] ?? k, badge, mark, banner, line, food, openSwap, begin, fits, about, any: () => eaters().all.length > 0, dislikes: () => eaters().all.some((p) => p.dislikes.length) };
 }

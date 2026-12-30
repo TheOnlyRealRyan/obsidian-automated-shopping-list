@@ -100,7 +100,7 @@ const plan = (k = { plan: when.at, meals: when.at }[route()[0]] ?? 0) => when.da
 const paint = (r) => { const [a, b] = r?.types ?? []; return a ? ` style="--c:${b ? `linear-gradient(90deg, var(--${a}) 50%, var(--${b}) 50%)` : `var(--${a})`}"` : ''; };
 const node = (r, cls = '') => `<span class="node ${cls}"${paint(r)}></span>`;
 // A recipe in a list: a small photo, the name and the time. `more` is a second line, only for what the list was asked about
-const slim = (r, more = []) => { const sub = more.filter(Boolean).join(', '); return `${thumb.html(r)}<span class="what"><b>${esc(r.name)}</b>${sub ? `<small>${esc(cap(sub))}</small>` : ''}${prefs.badge(r)}</span><span class="end">${esc(time(r))}</span>`; };
+const slim = (r, more = [], left = []) => { const sub = more.filter(Boolean).join(', '); return `${thumb.html(r)}<span class="what"><b>${esc(r.name)}</b>${sub ? `<small>${esc(cap(sub))}</small>` : ''}${prefs.badge(r)}${prefs.doubt(r, left)}</span><span class="end">${esc(time(r))}</span>`; };
 const time = (r) => r.time.replace(/ plus .*/, '');
 const made = (r) => (r.madeAt ? 'Made ' + cooked.ago(r.madeAt) : 'Not made yet');
 const DAYS = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
@@ -159,9 +159,11 @@ function shares() { // what a recipe has in common with the other planned days; 
 
 const dinners = (where) => !find[where].type && (where === 'plan' || (!find[where].group && !find[where].all)); // desserts, sides, spices and drinks only when asked
 
+const free = (where) => find[where].free ?? []; // the allergens that are left out
 function search(where) {
   const f = find[where], words = V.norm(f.q).split(/\s+/).filter(Boolean);
   const out = (groupOf(recipes(), f.group)?.list ?? recipes()).filter((r) => {
+    if (!prefs.without(r, free(where))) return false; // also in a search: who leaves out gluten never wants it back by typing
     const text = V.norm([r.name, r.cuisine, r.tags.join(' '), r.ingredients].join(' '));
     if (words.length) return words.every((w) => text.includes(w)); // a search looks through everything
     if (f.fav && !isFavourite(r)) return false;
@@ -182,13 +184,15 @@ function filterBar(where) {
   return `<div class="line"><div class="seg" role="group" aria-label="Season">${[['', 'All'], ['summer', 'Summer'], ['winter', 'Winter']].map(([v, t]) => `<button type="button" ${on('season', v)}>${t}</button>`).join('')}</div>
     ${pick('time', 'Total time', [['', 'Any time'], ['30', '30 min or less'], ['60', '1 hour or less']])}
     ${pick('sort', 'Order', [['oldest', 'Not had lately'], ...(where === 'plan' ? [['shared', 'Shares items']] : []), ...(person.macros() ? [['protein', 'Most protein'], ['light', 'Fewest kcal']] : []), ['name', 'A to Z']])}</div>
-    <div class="line scroll">${where === 'book' && !f.group ? `<button type="button" class="chip" data-act="filter" data-where="book" data-k="all" data-v="yes" aria-pressed="${dinners(where)}">Dinners only</button>` : ''}${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>`;
+    <div class="line scroll">${where === 'book' && !f.group ? `<button type="button" class="chip" data-act="filter" data-where="book" data-k="all" data-v="yes" aria-pressed="${dinners(where)}">Dinners only</button>` : ''}${f.group === 'favourites' ? '' : `<button type="button" class="chip" ${on('fav', 'yes')}>Favourites</button>`}${used.map((t) => `<button type="button" class="chip" ${on('type', t)}><span class="node" style="--c:var(--${t})"></span>${cap(t)}</button>`).join('')}</div>
+    <div class="line without" role="group" aria-label="Without these allergens"><span class="muted">Without</span>${prefs.allergens().map(([k, label]) => `<button type="button" class="chip" ${freeing(where, k)} aria-pressed="${free(where).includes(k)}">${label}</button>`).join('')}</div>`;
 }
+const freeing = (where, k) => `data-act="free" data-where="${where}" data-v="${k}"`;
 
 // A list of recipes shows only its search. The filters, and beside the plan the dinners without a recipe, open from a button
 const tool = { plan: '', book: '', shop: '', fridge: '' }; // 'filters', 'none' or ''
 const BOWL = '<path d="M5 11.500h14a7 7 0 0 1-14 0zM8 20h8M9 8c0-1.500 1.500-1.500 1.500-3M13.500 8c0-1.500 1.500-1.500 1.500-3"/>';
-const toolsHtml = (where) => filtersButton(where, tool[where] === 'filters', active(where).length) + (where === 'plan' ? toolButton(where, 'none', 'No recipe', BOWL, tool.plan === 'none') : '');
+const toolsHtml = (where) => filtersButton(where, tool[where] === 'filters', active(where).length + free(where).length) + (where === 'plan' ? toolButton(where, 'none', 'No recipe', BOWL, tool.plan === 'none') : '');
 const SORTS = { oldest: 'Not had lately', shared: 'Shares items', protein: 'Most protein', light: 'Fewest kcal', name: 'A to Z' }, PLAIN = { plan: 'oldest', book: 'name' };
 function active(where) { // the filters that are on: [key, the value that takes it off, label]
   const f = find[where];
@@ -199,7 +203,8 @@ const noneHtml = () => `<div class="row" role="group" aria-label="Without a reci
 const barHtml = (where) => (tool[where] === 'filters' ? filterBar(where) : tool[where] ? noneHtml() : '');
 const finder = (where) => `<div class="filters lean"><div class="find"><input type="search" data-search="${where}" value="${esc(find[where].q)}" placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search"><div class="row" data-part="tools">${toolsHtml(where)}</div></div><div class="drawer" data-bar="${where}">${barHtml(where)}</div></div>`;
 function tallyHtml(where, text) { // how many there are, and the filters that are on
-  const chips = find[where].q || tool[where] === 'filters' ? '' : active(where).map(([k, v, label]) => offChip(esc(label), `data-act="filter" data-where="${where}" data-k="${k}" data-v="${v}"`)).join(''); // the search looks through everything, and the open filters show themselves
+  const left = tool[where] === 'filters' ? '' : free(where).map((k) => offChip(`No ${prefs.allergen(k).toLowerCase()}`, freeing(where, k))).join('');
+  const chips = left + (find[where].q || tool[where] === 'filters' ? '' : active(where).map(([k, v, label]) => offChip(esc(label), `data-act="filter" data-where="${where}" data-k="${k}" data-v="${v}"`)).join('')); // the search looks through everything, and the open filters show themselves
   return `<div class="tally"><p class="count">${text}</p>${chips}</div>`;
 }
 
@@ -250,7 +255,7 @@ function choicesHtml() {
   const list = search('plan'), f = find.plan, days = plan(), name = V.cleanName(f.q);
   const when = (r) => days.filter((d) => V.norm(d.name) === V.norm(r.name)).map(shortDay).join(', ');
   const same = (r) => { const s = f.sort === 'shared' && !f.q ? shares()(r) : []; return s.length ? 'shares ' + s.join(', ') : ''; };
-  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${slim(r, [when(r) && 'planned for ' + when(r), same(r), ['protein', 'light'].includes(f.sort) && food.brief(r)])}</button></li>`).join('');
+  const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${slim(r, [when(r) && 'planned for ' + when(r), same(r), ['protein', 'light'].includes(f.sort) && food.brief(r)], free('plan'))}</button></li>`).join('');
   const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="choose" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
   return `${tallyHtml('plan', list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}<ul class="list slim">${rows}</ul>${own}`;
 }
@@ -312,7 +317,7 @@ const bookHtml = () => {
   if (group && !group.list.length) return '<p class="muted">No favourites yet. Star a recipe in the list or on its page. <a href="#/recipes">Show all recipes</a></p>';
   const about = (r) => [['protein', 'light'].includes(find.book.sort) && food.brief(r)];
   return `${tallyHtml('book', !list.length ? (find.book.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.') : list.length === recipes().length ? list.length + ' recipes' : list.length + ' of ' + recipes().length + ' recipes')}
-  <ul class="book slim">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${slim(r, about(r))}</a>${tag.star(r)}</li>`).join('')}</ul>`;
+  <ul class="book slim">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${slim(r, about(r), free('book'))}</a>${tag.star(r)}</li>`).join('')}</ul>`;
 };
 pages.recipes = {
   title: 'Recipes',
@@ -738,6 +743,7 @@ const acts = {
   text: (b) => choose(b.dataset.name, false),
   other: () => { other = !other; filtered('plan'); $('[data-form=other] input')?.focus(); },
   filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
+  free: (b) => { const { where, v } = b.dataset, f = find[where]; f.free = free(where).includes(v) ? free(where).filter((k) => k !== v) : [...free(where), v]; filtered(where); },
   tool: (b) => { const { where, v } = b.dataset; other = false; tool[where] = tool[where] === v ? '' : v; if (find[where]) return filtered(where); refresh(); if (where === 'fridge' && tool.fridge && $('.stock .drawer').getBoundingClientRect().top < 100) scrollTo(0, 0); },
   went: (b) => { location.hash = link(b.dataset.name); },
   half: (b) => { // slides, as only an attribute changes. Further down the page, the start of the other half comes into view
