@@ -8,6 +8,8 @@ import { confetti } from './confetti.js';
 import { isSold } from './meals.js';
 import { iso, plus, spoken } from './dates.js';
 import { nutrients } from './nutrients.js';
+import { WINDOW, averageOf, gapsOf } from './gaps.js';
+import { goalsWith } from './micros.js';
 import { ageOn, needsFor } from './nutrition.js';
 
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -15,7 +17,7 @@ const kg = (n) => (Math.round(n * 10) / 10).toFixed(1) + ' kg';
 const num = (n) => Math.round(n).toLocaleString('en-ZA').replace(/[\s\u00a0,]/g, ' ');
 const LIMITS = { kcal: [500, 10000], protein: [10, 500], carbs: [10, 1500], fat: [10, 500] };
 
-export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, sheet, toast, shared }) {
+export function goals({ $, esc, cap, keep, store, recipe, recipes, recipeDoc, link, node, prefs, food, meal, acts, forms, sheet, toast, shared, DEFAULTS }) {
   const today = () => iso(new Date()), mine = () => meal.mine();
   let read = {}, sums = {};
   const note = () => { const text = mine() ? store.view().goals : ''; if (read.text !== text) read = { text, ...readGoals(text) }; return read; };
@@ -57,7 +59,18 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
   // The target that a day is held against: one before the first target has that one, as on the cards
   const against = (date) => { const [first] = note().targets, t = mine() ? on(date) ?? (first && date < first.date ? targetOn([first], first.date) : null) : null; return t && filled(t); };
   function needs() { const a = mine() && note().about; return a ? needsFor({ age: ageOn(a, today()), gender: a.gender, kcal: on(today())?.kcal }) : null; } // vitamins and minerals for who gave an age and a gender
-  const nuts = nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared }, { targetOn: against, own: () => note().micros ?? {}, needs });
+  // What the complete days of the last week had on average, and what fell short of its goal: { mean, gaps, days }, or null with too few days
+  let week = {};
+  function lately() {
+    const v = store.view(), now = today();
+    if (!mine()) return null;
+    if (week.v !== v || week.now !== now) {
+      const full = Array.from({ length: WINDOW }, (_, i) => plus(now, -1 - i)).filter((d) => days().get(d) && !days().get(d).gap), mean = averageOf(full.map(meal.foodsOn));
+      week = { v, now, is: mean && { mean, days: full.length, gaps: gapsOf(mean, goalsWith(note().micros ?? {}, needs())) } };
+    }
+    return week.is;
+  }
+  const nuts = nutrients({ $, esc, cap, store, recipes, recipeDoc, link, node, prefs, food, meal, acts, forms, sheet, shared, DEFAULTS }, { targetOn: against, own: () => note().micros ?? {}, needs, lately });
   shared.rings = ringsHtml;
 
   function cheer(date, list, streak) { // once a day for each: the protein target, and all three rings
@@ -162,5 +175,5 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
   }
   shared.monthMacros = monthHtml; // not a data-part: journal.js asks for it
 
-  return { on, left, cards };
+  return { on, left, cards, gaps: () => lately()?.gaps ?? [] };
 }

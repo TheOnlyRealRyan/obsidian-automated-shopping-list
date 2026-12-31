@@ -432,14 +432,15 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
   const mealOf = (s) => (s === 'dinner' ? MY_DINNER : s);
   const sumOn = (date) => { const v = SUB.flatMap((s) => linesOf(date, mealOf(s))).map(macrosOf).filter(Boolean); return v.length ? total(v) : null; };
   // Every food of a day with its macros and what its vitamins and minerals come from: [{ meal, line, v, parts, unknown }]
-  let foods = {};
+  let foods = {}; // the days that were asked for, until a note changes
   function foodsOn(date) {
     const v = store.view(), now = today();
-    if (foods.v !== v || foods.now !== now || foods.date !== date) {
+    if (foods.v !== v || foods.now !== now) foods = { v, now, days: new Map() };
+    if (!foods.days.has(date)) {
       const c = { ...ctx(), micros: (name) => { const r = recipe(name); return r ? food.micros(r) : null; } };
-      foods = { v, now, date, list: SUB.flatMap((s) => linesOf(date, mealOf(s)).filter((l) => !isSkipped(l)).map((line) => ({ meal: s, line, v: macrosOf(line), ...lineMicros(line, c) }))) };
+      foods.days.set(date, SUB.flatMap((s) => linesOf(date, mealOf(s)).filter((l) => !isSkipped(l)).map((line) => ({ meal: s, line, v: macrosOf(line), ...lineMicros(line, c) }))));
     }
-    return foods.list;
+    return foods.days.get(date);
   }
   function dayHtml() {
     const { date } = at(), sum = sumOn(date);

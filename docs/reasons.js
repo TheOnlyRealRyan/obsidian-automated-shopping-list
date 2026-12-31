@@ -3,6 +3,7 @@ import { norm } from './vault.js';
 import { MATCHERS } from './people.js';
 import { isWeekday } from './weights.js';
 import { sayDate } from './useby.js';
+import { short } from './gaps.js';
 
 const PATHS = {
   likes: '<path d="M17 13V4h3v9zM17 13l-4 7.500c-1.500 0-2.500-1-2.500-2.500l.7-4H5a1.800 1.800 0 0 1-1.700-2.200l1.500-6.300a2 2 0 0 1 2-1.500H17"/>',
@@ -10,6 +11,7 @@ const PATHS = {
   favourites: '<path d="M12 4l2.500 5 5.500.8-4 3.900 1 5.500-5-2.600-5 2.600 1-5.500-4-3.900 5.500-.8z"/>',
   protein: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>',
   tonight: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500"/><circle cx="12" cy="12" r=".6"/>',
+  gaps: '<path d="M12 20.500c-5 0-8-3.500-8-8C4 7 9 4 20 3.500c.5 11-2.500 17-8 17zM4.500 20.500C7 15 10.500 11.500 15 9"/>',
   swipes: '<path d="M12 19.500C6 15.500 3.500 12.300 3.500 9a4.300 4.300 0 0 1 8.500-1.500A4.300 4.300 0 0 1 20.500 9c0 3.300-2.500 6.500-8.500 10.500z"/>',
   scores: '<path d="M7 11v9H4v-9zM7 11l4-7.500c1.500 0 2.500 1 2.500 2.500l-.7 4H19a1.800 1.800 0 0 1 1.700 2.200l-1.500 6.300a2 2 0 0 1-2 1.500H7"/>',
   season: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/>',
@@ -38,6 +40,8 @@ export function reasons(r, { row, names, day, O, S, dayOf, made, rand, me }) {
   if (maybe.length) add('labels', `Check the labels for ${and(maybe)}`);
   if (v) add('protein', `${v.own ? '' : '~'}${Math.round(v.protein ?? 0)} g protein a serving`);
   add('tonight', p.tonight > 0 ? 'Fits what is left of your macros today' : 'Does not fit what is left of your macros today');
+  const rich = O.gaps?.(r)?.rich ?? [];
+  add('gaps', rich.length ? `Rich in ${and(rich.slice(0, 3).map((g) => short(g.name)))}, low for you this week` : 'A little of what you were low on this week');
   if (s) add('swipes', s.match || s.yes.length === MATCHERS.length ? 'You both swiped yes' : [...s.yes.map((w) => (w === me ? 'You' : w) + ' swiped yes'), ...s.no.map((w) => (w === me ? 'You' : w) + ' swiped not now')].join(', '));
   if (score) add('scores', `Scored ${Math.round(score.n * 10) / 10} of 5`);
   if (r.season.length && !O.off.includes('season')) add('season', p.season ? 'Not in season' : 'In season', true);

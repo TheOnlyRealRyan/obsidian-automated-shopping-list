@@ -12,7 +12,7 @@ export const isDinner = (r) => !r.types.some((t) => PARTS.includes(t)) && !!r.in
 
 // Every option is on until someone leaves it out
 export const OPTIONS = [
-  ['favourites', 'Favourites'], ['likes', 'Fewer dislikes'], ['protein', 'High protein'], ['tonight', 'Fits my macros today'], ['swipes', 'Swiped yes'], ['scores', 'Scored well'], ['season', 'In season'],
+  ['favourites', 'Favourites'], ['likes', 'Fewer dislikes'], ['protein', 'High protein'], ['tonight', 'Fits my macros today'], ['gaps', 'Fills my gaps'], ['swipes', 'Swiped yes'], ['scores', 'Scored well'], ['season', 'In season'],
   ['waited', 'Not had lately'], ['quick', 'Quick on weekdays'], ['variety', 'Variety'], ['kitchen', 'In my fridge'], ['soon', 'Expires first'], ['shared', 'Shares ingredients'], ['cost', 'Lower cost'],
 ];
 const LUCK = 18; // points at most, so that two rolls differ and still follow the options. A favourite gets 14
@@ -70,6 +70,7 @@ const kindOf = (r) => norm(r.name).split(/[^\p{L}]+/u).filter(Boolean).at(-1)?.r
 //   fits: r -> false for a dinner that someone cannot have, about: r -> { dislikes: [ingredients], maybe: [what it may contain] },
 //   today and dates: what at home is good until when, name -> { date, own },
 //   edges: names of the dinners right before and after the week, goal: protein a dinner on average, in grams,
+//   gaps: r -> { n: 0 to 1, how well a serving fills what this week was short of } or null (gaps.js),
 //   macros: r -> { kcal, protein, ... } or null, tonight: { date, left } or null, cost: r -> rand a serving or null,
 //   score: r -> { n, of } or null, swiped: r -> { yes: [who], no: [who], match } or null }
 export function scorer(o) {
@@ -88,6 +89,7 @@ export function scorer(o) {
     if (on('likes') && dislikes.length) p.likes = -Math.min(12 * dislikes.length, 30); // less often, never left out
     if (maybe.length) p.labels = -6; // may hold an allergen, so one that surely does not goes first
     if (on('protein') && grams !== null) p.protein = between((grams - 15) / Math.max(goal - 5, 20), 0, 1.25) * 8;
+    if (on('gaps')) { const g = o.gaps?.(r); if (g) p.gaps = g.n * 12; } // points only, so a dinner without them stays in play
     if (on('scores') && score) p.scores = ((score.n * score.of + 3.5 * 2) / (score.of + 2) - 3.5) * 7; // one score says less than five
     if (on('swipes') && swiped) p.swipes = swiped.match ? 14 : swiped.yes.length * 6 - swiped.no.length * 12;
     if (on('cost') && cost !== null) p.cost = between((80 - cost) / 60, 0, 1) * 5;

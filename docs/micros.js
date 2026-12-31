@@ -5,6 +5,7 @@ import { lib, macros as M } from './vault-scripts.js';
 import { keyOf, pieces, read, rowOf, savedFood, servingsIn, weighOne } from './intake.js';
 import { cupIn, cupParts } from './drinks.js';
 import { isSkipped } from './goalsums.js';
+import { kindOf, left, readCooking, typedWay } from './cooked.js';
 import { norm } from './vault.js';
 
 // In the order of the figures. `goal` is the reference value for people of 4 years and older on South African food labels (Annexure 3
@@ -46,7 +47,26 @@ function columnsOf(list) {
   }
   return columns.get(list);
 }
-export function recipeMicros(lines, list, n = 1) { // { parts: [{ name, grams, f }] of one of `n` portions, unknown: [names] }
+// What the steps leave of each ingredient: name -> the part of every figure that is left, with { cooks, read, said, cooked, raw } for the window
+function cooking(r, list) {
+  const items = [], share = new Map(), cooked = new Set(), raw = new Set();
+  let group = '';
+  for (const line of r.ingredients.split('\n')) {
+    if (/^#/.test(line)) { group = line.replace(/^#+\s*/, ''); continue; }
+    if (line.trim()) for (const x of M.calculate([line], list, lib).items) { const row = M.find(list, x.name); items.push({ name: x.name, grams: x.grams, line, group, kind: kindOf(row?.name ?? x.name, row?.kcal ?? null) }); }
+  }
+  const steps = [r.directions, ...(r.extra ?? []).filter((x) => x.title === 'To finish').map((x) => x.text)].join('\n'), { items: ways, ...is } = readCooking(items, steps, r.cooked);
+  const total = new Map(), weigh = (x) => x.grams || 1e-6;
+  for (const x of items) total.set(x.name, (total.get(x.name) ?? 0) + weigh(x));
+  items.forEach((x, i) => { // the same ingredient on two lines counts by weight, such as tomatoes in the sauce and in the salad
+    const { way, raw: stays } = ways[i], keep = way ? left(x.kind, way) : null, part = weigh(x) / total.get(x.name), all = share.get(x.name) ?? none();
+    share.set(x.name, all.map((n, j) => n + part * (keep ? stays + (1 - stays) * (keep[MICROS[j].key] ?? 1) : 1)));
+    if (x.kind) { if (way) cooked.add(x.name); if (!way || stays) raw.add(x.name); }
+  });
+  return { share, is: { ...is, said: r.cooked || '', cooked: [...cooked], raw: [...raw] } };
+}
+// `r`: the recipe that the lines are from, to take off what cooking destroys. Without it the figures are those of raw ingredients
+export function recipeMicros(lines, list, n = 1, r = null) { // { parts: [{ name, grams, f }] of one of `n` portions, unknown: [names], cooking }
   const by = new Map(), unknown = new Set();
   columnsOf(list).forEach((rows, g) => {
     const sum = M.calculate(lines, rows, lib);
@@ -58,7 +78,9 @@ export function recipeMicros(lines, list, n = 1) { // { parts: [{ name, grams, f
   });
   const parts = [...by.values()];
   for (const p of parts) if (p.f.pop() > 0) { unknown.add(p.name); p.none = true; }
-  return { parts: parts.filter((p) => !p.none), unknown: [...unknown] };
+  const heat = r && cooking(r, list);
+  if (heat) for (const p of parts) { const s = heat.share.get(p.name); if (s) p.f = p.f.map((x, i) => x * s[i]); }
+  return { parts: parts.filter((p) => !p.none), unknown: [...unknown], cooking: heat?.is ?? null };
 }
 
 // ---------- a line of a meal ----------
@@ -72,9 +94,10 @@ function foodOf(text, ctx, line = null) { // one food in words: { parts, unknown
   if (!mine && ctx.recipe(r.food)) { const m = ctx.micros(ctx.recipe(r.food).name); return m && x.servings ? { parts: scaled(m.parts, x.servings), unknown: m.unknown } : missing; }
   const row = rowOf(mine?.name ?? r.food, ctx.lists), f = row ? figures(row.name, ctx.lists.eaten.get(keyOf(row.name)) === row) : null;
   if (!f) return missing;
+  const kind = kindOf(row.name, row.kcal), way = f === figures(row.name) ? typedWay(text, kind) : '', keep = way && left(kind, way); // what is listed as eaten is cooked already
   const said = line?.details.match(/^(\d+(?:\.\d+)?) (?:g|ml) at /), per = mine && !mine.each ? mine.kcal : row.kcal;
   const grams = said ? Number(said[1]) : x.grams ?? (line?.kcal != null && per > 0 ? (line.kcal / per) * 100 : line?.kcal === 0 && row.kcal === 0 ? 0 : null);
-  return grams === null ? missing : { parts: [part(mine?.name ?? r.food, f, grams)], unknown: [] };
+  return grams === null ? missing : { parts: [part(mine?.name ?? r.food, keep ? f.map((x, i) => (x === null ? null : x * (keep[MICROS[i].key] ?? 1))) : f, grams)], unknown: [] };
 }
 
 // ctx: what intake.js needs, with micros: name of a recipe -> recipeMicros() of one portion. `line.about` says what a takeaway was

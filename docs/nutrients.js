@@ -4,6 +4,8 @@ import { GROUPS, MICROS, amount, goalsWith, score, sumMicros } from './micros.js
 import { MACROS, numberOf } from './mealnote.js';
 import { groupCups } from './drinks.js';
 import { spoken } from './dates.js';
+import { isDinner } from './weights.js';
+import { richest, short } from './gaps.js';
 
 const ICONS = { // filled, as in a food label
   protein: '<path d="M14.6 2.6c3.600-.6 7 2.300 7 6 0 4.200-3.300 6.900-7.400 6.900-1.300 0-2.200.2-3 1l-1.300 1.300c.5 1.300.2 2.500-.7 3.100-1 .7-2.300.3-2.700-.9-.2-.5-.5-.8-1-1-1.200-.4-1.600-1.700-.9-2.700.6-.9 1.800-1.200 3.100-.7L9 14.300c.8-.8.9-1.700.9-3 0-4.300 1.600-8.200 4.700-8.700z"/>',
@@ -21,7 +23,7 @@ export function dial(kind, part, over = 0) {
   return `<svg class="dial-ring" viewBox="0 0 120 120" aria-hidden="true">${blend ? `<defs><linearGradient id="ring-${kind}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(${blend[1]})"/><stop offset="1" stop-color="var(${blend[0]})"/></linearGradient></defs>` : ''}<g transform="rotate(-90 60 60)"><circle cx="60" cy="60" r="${r}" stroke="${blend ? 'var(--raise)' : `color-mix(in srgb, var(--${kind}) 24%, transparent)`}"/>${arc(part, blend ? `url(#ring-${kind})` : `var(--${kind})`)}${arc(over, 'var(--over)')}</g></svg>`;
 }
 
-export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared }, { targetOn, own, needs }) {
+export function nutrients({ $, esc, cap, store, recipes, recipeDoc, link, node, prefs, food, meal, acts, forms, sheet, shared, DEFAULTS }, { targetOn, own, needs, lately }) {
   const goals = () => goalsWith(own(), needs());
   let at = null; // { date, from: the group that a nutrient was opened from }
 
@@ -46,10 +48,23 @@ export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared
   }
   const notCounted = (names) => { const list = [...new Set(names)]; return list.length ? `<p class="muted small">Not counted, as ${list.length === 1 ? 'its' : 'their'} vitamins and minerals are not known: ${esc(list.join(', '))}.</p>` : ''; };
 
+  const lowLine = (group) => { // what this week was short of. The window of each has the dinners that are rich in it
+    const low = (lately()?.gaps ?? []).filter((g) => MICROS[g.i].group === group);
+    return low.length ? `<p class="small"><b>Low this week:</b> ${low.map((g) => `${esc(short(g.name))} ${Math.floor(g.part * 100)}%`).join(', ')}.</p>` : '';
+  };
+  // For a vitamin or mineral that is low, over the week when enough days are complete and else on this day: the dinners with the most of it
+  function richHtml(m, sum, of) {
+    const week = lately(), part = week ? week.mean[m.i] / of : sum / of;
+    if (m.limit || !(of > 0) || part >= .8) return '';
+    const list = richest(recipes().filter((r) => isDinner(r) && prefs.fits(r) && (!r.season.length || r.season.includes(DEFAULTS.season)) && food.serving(r)), m.i, food.micros).slice(0, 4);
+    if (!list.length) return '';
+    return `<h3>Dinners rich in ${esc(short(m.name))}</h3>${week ? `<p class="muted small">You averaged ${Math.floor(part * 100)}% of your goal over ${week.days} complete days this week.</p>` : ''}<ul class="rich">${list.map(({ r, n }) => `<li><a href="${esc(link(r.name))}">${node(r)}<span><b>${esc(r.name)}</b><small>${amount(n)} ${m.unit}, ${percent(n, of)}% of a day</small></span></a>${prefs.badge(r)}<button class="btn" data-act="planit" data-name="${esc(r.name)}" aria-label="Plan ${esc(r.name)}">Plan it</button></li>`).join('')}</ul>`;
+  }
+
   function groupSheet(group, date) {
     const foods = meal.foodsOn(date), sum = sumMicros(foods.flatMap((x) => x.parts)), g = goals(), s = score(sum, group, g);
     sheet(`<div class="shut"><h2>${GROUPS[group]}</h2><button class="btn" data-act="close">Close</button></div><div class="in nut-sheet"><div class="nut-top"><p class="muted">${esc(spoken(date))}. Choose one to see which foods it comes from.</p><span class="face mini">${dial(group, s / 100)}<span class="mid"><b>${s}<small>%</small></b></span></span></div>${rows(group, sum, g, date)}
-      ${notCounted(foods.flatMap((x) => x.unknown))}<p class="muted small">Estimates from raw ingredients, so cooking losses are not taken off. ${group === 'minerals' ? 'Sodium is a limit and does not count in the percentage. ' : ''}Goals are ${needs() ? 'the reference intakes for your age and gender, with B1 and B3 following your calories' : 'the reference values of South African food labels'}${group === 'minerals' ? ', and the WHO guideline for potassium and sodium' : ''}, unless you set your own.</p></div>`);
+      ${lowLine(group)}${notCounted(foods.flatMap((x) => x.unknown))}<p class="muted small">Estimates. What cooking usually destroys is taken off, as each recipe's steps say. ${group === 'minerals' ? 'Sodium is a limit and does not count in the percentage. ' : ''}Goals are ${needs() ? 'the reference intakes for your age and gender, with B1 and B3 following your calories' : 'the reference values of South African food labels'}${group === 'minerals' ? ', and the WHO guideline for potassium and sodium' : ''}, unless you set your own.</p></div>`);
   }
   acts.micros = (b) => groupSheet(b.dataset.group, b.dataset.date);
 
@@ -71,6 +86,7 @@ export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared
       <p class="muted">${esc(spoken(date))}. ${of ? micro?.limit ? over ? `${show(sum - of)} ${unit} over the limit.` : `${show(of - sum)} ${unit} below the limit.` : sum >= of ? key === 'kcal' && sum > of ? `${show(sum - of)} ${unit} over.` : 'Goal reached.' : `${show(of - sum)} ${unit} to go.` : `No daily target set, so each part is of what you ate.`}</p>
       <h3>Where it comes from</h3>${gave.length ? `<ul class="micros sources">${gave.map(row).join('')}</ul>` : `<p class="nothing">${foods.length ? `Nothing with ${name.toLowerCase() === 'energy' ? 'energy' : esc(name)} yet.` : 'Nothing logged or planned for this day.'}</p>`}
       ${nothing.length ? `<p class="muted small">None from: ${esc(nothing.join(', '))}.</p>` : ''}${micro ? notCounted(foods.flatMap((x) => x.unknown)) : counted.some((x) => !x.known) ? `<p class="muted small">Not counted, as ${LABEL[key].toLowerCase()} is not filled in: ${esc(counted.filter((x) => !x.known).map((x) => x.name).join(', '))}.</p>` : ''}
+      ${micro ? richHtml(micro, sum, of) : ''}
       ${micro ? `<details class="own-goal"><summary>Change my ${micro.limit ? 'limit' : 'goal'}</summary><form data-form="micro-goal" novalidate><label><span>${micro.limit ? 'Limit' : 'Goal'} a day, ${unit}</span><input class="field short" name="goal" inputmode="decimal" autocomplete="off" value="${of}"></label><small class="muted">The usual ${micro.limit ? 'limit' : 'goal'} is ${amount(goalsWith({}, needs())[micro.key])} ${unit}${needs() && !micro.limit && micro.key !== 'potassium' ? ' for your age and gender' : ''}. Yours is kept in your Macro Goals note.</small><p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${mine ? '<button type="button" class="btn" data-act="micro-usual">Use the usual one</button>' : ''}</div></form></details>` : `<button class="btn" data-act="goals">${of ? 'Change' : 'Set'} targets</button>`}</div>`);
   }
   acts.nutrient = (b) => sourceSheet(b.dataset.key, b.dataset.date, b.dataset.from);
@@ -83,10 +99,24 @@ export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared
   acts['micro-usual'] = () => save(null);
 
   // One serving of a recipe, in its Macros window
-  shared.recipeMicros = (m) => {
+  // How its ingredients were read, and a way to say otherwise. The answer is the property `cooked` of the note, so it counts for everyone who has the recipe
+  function cookingHtml(m, r) {
+    const c = m.cooking;
+    if (!c || !r) return '';
+    const names = (list) => esc(list.slice(0, 12).join(', ')) + (list.length > 12 ? ` and ${list.length - 12} more` : ''), said = /^(?:yes|true)$/i.test(c.said) ? 'yes' : /^(?:no|false)$/i.test(c.said) ? 'no' : '';
+    const say = !c.cooks ? said ? 'You marked this as not cooked, so nothing is taken off.' : 'The steps have no cooking in them, so nothing is taken off.' : `${c.read ? '' : 'There are no cooking steps to read, so this is a guess. '}Taken off for cooking: ${names(c.cooked) || 'nothing'}.${c.raw.length ? ` Counted as raw: ${names(c.raw)}.` : ''}`;
+    return `<div class="cooking"><p class="muted small">${say}</p>${r.lent ? '' : `<div class="row" role="group" aria-label="Is this recipe cooked?">${[['', 'From the steps'], ['yes', 'Cooked'], ['no', 'Not cooked']].map(([k, label]) => `<button type="button" class="chip" data-act="cooked" data-name="${esc(r.name)}" data-k="${k}" aria-pressed="${k === said}">${label}</button>`).join('')}</div>`}</div>`;
+  }
+  acts.cooked = (b) => {
+    const { name, k } = b.dataset;
+    store.add({ doc: recipeDoc(name), do: 'prop', key: 'cooked', value: k || null });
+    acts.macros({ dataset: { name } });
+    const d = $('#sheet .recipe-micros'); if (d) { d.open = true; $(`[data-act=cooked][data-k="${k}"]`, d)?.focus(); }
+  };
+  shared.recipeMicros = (m, r) => {
     if (!m?.parts.length) return '';
     const sum = sumMicros(m.parts), g = goals();
-    return `<details class="recipe-micros"><summary>Vitamins and minerals</summary><p class="muted small">Estimated for the same amount, beside your goals for a day.</p>${Object.entries(GROUPS).map(([k, label]) => `<h3>${label}</h3>${rows(k, sum, g)}`).join('')}${notCounted(m.unknown)}</details>`;
+    return `<details class="recipe-micros"><summary>Vitamins and minerals</summary><p class="muted small">Estimated for the same amount, beside your goals for a day.</p>${cookingHtml(m, r)}${Object.entries(GROUPS).map(([k, label]) => `<h3>${label}</h3>${rows(k, sum, g)}`).join('')}${notCounted(m.unknown)}</details>`;
   };
   return { cards };
 }

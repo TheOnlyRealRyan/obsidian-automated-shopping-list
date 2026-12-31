@@ -72,7 +72,7 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
   function micros(r) { // { parts, unknown } of one serving or piece, or null when its number is not known
     const m = of(r), y = M.yieldOf(r.servings);
     if (!y || !m.sum.items.length) return null;
-    if (!kept.has(m)) kept.set(m, recipeMicros(linesOf(r.ingredients), list, y.n));
+    if (!kept.has(m)) kept.set(m, recipeMicros(linesOf(r.ingredients), list, y.n, r));
     return kept.get(m);
   }
 
@@ -86,7 +86,7 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
     sheet(`<div class="shut"><h2>Macros of ${esc(r.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in">
       <p class="muted">${m.own ? `You set ${esc(M.text(m.own))}. The estimate for ${what} is below.` : `Estimated for ${what}${y ? ` of ${y.n}` : '. Fill in the servings to see them per serving'}.`} It counts every ingredient in full, also a marinade or fat that stays in the pan.</p>${mine(r).changed ? `<p>With your own changes to the ingredients it is about ${esc(M.text(mine(r).v))}. The table below is the recipe as written.</p>` : ''}
       <div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Ingredient</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${big.map((i) => row(cap(i.name), M.divide(i, n))).join('')}${small.length ? row(`${small.length} small ${small.length === 1 ? 'item' : 'items'}`, add(small), true) : ''}</tbody><tfoot><tr><th scope="row">Total</th>${M.KEYS.map((k) => `<td>${M.round(per)[k]}</td>`).join('')}</tr></tfoot></table></div>
-      ${shared.recipeMicros?.(micros(r)) ?? ''}
+      ${shared.recipeMicros?.(micros(r), r) ?? ''}
       ${m.sum.unknown.length ? `<p class="muted">Not counted: ${esc(m.sum.unknown.join(', '))}. Add a row for ${m.sum.unknown.length === 1 ? 'it' : 'each'} to the note Ingredient Macros in Obsidian.</p>` : ''}
       <form data-form="macros" data-name="${esc(r.name)}" novalidate><p>Your own figures, for one serving</p>${energy.field(m.own?.kcal, m.now?.kcal)}<div class="four">${M.KEYS.slice(1).map((k) => `<label><span>${cap(k)}, g</span><input class="field" name="${k}" inputmode="decimal" autocomplete="off" value="${m.own?.[k] ?? ''}" placeholder="${m.now?.[k] ?? ''}"></label>`).join('')}</div><small class="muted">Used in place of the estimate. Empty them all to go back to the estimate.</small><p class="problem" role="alert"></p><div><button class="btn">Save</button></div></form>
       ${old.length ? `<section class="fill"><p class="muted">${old.length === 1 ? '1 recipe note does' : old.length + ' recipe notes do'} not have the latest estimate, which is what the planner in Obsidian shows.</p><button class="btn" data-act="macro-notes">Add estimates to the notes</button></section>` : ''}</div>`);
