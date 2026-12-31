@@ -18,12 +18,12 @@ function calloutAt(all, head) {
   return [i, j];
 }
 
-function readCallout(text, head) {
+export function readCallout(text, head) {
   const all = text.split(/\r?\n/), at = calloutAt(all, head);
   return at ? all.slice(at[0] + 1, at[1]).map((l) => l.match(/^>\s*[-*+]\s+(?:\[.\]\s+)?(.*\S)\s*$/)?.[1]).filter(Boolean) : [];
 }
 
-function writeCallout(text, head, items) { // an empty one is removed
+export function writeCallout(text, head, items) { // an empty one is removed
   const eol = text.includes('\r\n') ? '\r\n' : '\n', all = text.split(/\r?\n/), at = calloutAt(all, head);
   if (items.join('\n') === readCallout(text, head).join('\n')) return text;
   const put = items.map((t) => '> - ' + t);

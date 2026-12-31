@@ -2,6 +2,7 @@
 import { norm } from './vault.js';
 import { MATCHERS } from './people.js';
 import { isWeekday } from './weights.js';
+import { sayDate } from './useby.js';
 
 const PATHS = {
   likes: '<path d="M17 13V4h3v9zM17 13l-4 7.500c-1.500 0-2.500-1-2.500-2.500l.7-4H5a1.800 1.800 0 0 1-1.700-2.200l1.500-6.300a2 2 0 0 1 2-1.500H17"/>',
@@ -16,6 +17,7 @@ const PATHS = {
   quick: '<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/>',
   variety: '<path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c1.600 0 2.700-1 3.600-2.400M13.500 9.300C14.400 8 15.400 7 17 7h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/>',
   kitchen: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v1.500M9 13v3"/>',
+  soon: '<path d="M7 3.500h10M7 20.500h10M8 3.500v3.500l4 5 4-5V3.500M8 20.500V17l4-5 4 5v3.500"/>',
   shared: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
   cost: '<path d="M4 12V5a1 1 0 0 1 1-1h7l8 8-8 8z"/><circle cx="8.500" cy="8.500" r="1"/>',
   luck: '<rect x="4" y="4" width="16" height="16" rx="3.500"/><path d="M8.500 8.500v.01M15.500 8.500v.01M12 12v.01M8.500 15.500v.01M15.500 15.500v.01"/>',
@@ -28,7 +30,7 @@ const and = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' 
 // [{ key, n: whole points, text }], what helped most first and what counted against it last. A weight that did nothing is left out,
 // but in season and different enough from the days around it are worth knowing, although they only spare it points
 export function reasons(r, { row, names, day, O, S, dayOf, made, rand, me }) {
-  const p = S.parts(r, row, names), { mine, shared } = S.saves(names, row)(r), v = O.macros(r), s = O.swiped?.(r), score = O.score?.(r), cost = O.cost?.(r), out = [];
+  const p = S.parts(r, row, names), { mine, shared, soon } = S.saves(names, row)(r), v = O.macros(r), s = O.swiped?.(r), score = O.score?.(r), cost = O.cost?.(r), out = [];
   const add = (key, text, always) => { const n = Math.round(p[key] ?? 0); if (p[key] !== undefined || always) if (n || always) out.push({ key, n, text }); };
   add('favourites', 'One of your favourites');
   const { dislikes = [], maybe = [] } = O.about?.(r) ?? {};
@@ -43,6 +45,7 @@ export function reasons(r, { row, names, day, O, S, dayOf, made, rand, me }) {
   if (isWeekday(day)) add('quick', r.minutes === null ? 'No cooking time given' : `${r.minutes} min${r.minutes <= 35 ? ', quick for' : ' on'} a weekday`);
   if (!O.off.includes('variety')) { const c = S.clashes(r, row, names); add('variety', c.length ? and([...new Set(c.map((x) => x.text))].slice(0, 3)).replace(/^./, (x) => x.toUpperCase()) : 'Different from the rest of the week', true); }
   if (mine.length) add('kitchen', `Uses your ${and(mine.slice(0, 3))}`);
+  if (soon.length) add('soon', `Uses up ${and(soon.slice(0, 2).map((x) => `${x.item} (${sayDate(x, O.today)})`))}`);
   if (shared.length) { const at = names.findIndex((x) => norm(x) === norm(shared[0].name)); add('shared', `Shares ${and(shared.filter((x) => x.name === shared[0].name).slice(0, 2).map((x) => x.item))} with ${at < 0 ? shared[0].name : dayOf(at) + '’s dinner'}`); }
   if (cost) add('cost', `About ${rand(cost)} a serving`);
   add('luck', 'Luck of this roll');

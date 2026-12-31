@@ -5,6 +5,8 @@ import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle } from './aisles.js';
 import { atHome, readSections } from './shop.js';
+import { iso } from './dates.js';
+import { readDates } from './useby.js';
 import { filtersButton, offChip, orderButton } from './lean.js';
 
 // Assumed to be in every kitchen, so they neither count nor show as missing
@@ -89,6 +91,9 @@ export const sift = (items, { section, planned, often, lacking }, { needed, kept
 // The other order of the list: what the most recipes use first, equal ones from A to Z
 export const mostUsed = (items) => [...items].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
 
+// What has to go first, then what is at home without a date, then the rest. dates: Map(as stored -> { date })
+export const useFirst = (items, dates) => { const at = (i) => (i.stored ? dates.get(i.stored)?.date ?? '8' : '9'); return [...items].sort((a, b) => at(a).localeCompare(at(b)) || a.name.localeCompare(b.name)); };
+
 // The same count for any recipe: { got, total }, the main ingredients at home and all of them
 export function counter(mine) {
   const known = new WeakMap();
@@ -99,14 +104,15 @@ export const byHome = (count) => (a, b) => { const x = count(a), y = count(b); r
 // The other order of those recipes: the most ingredients at home first, however long the recipe is
 export const mostHad = (ranked) => [...ranked].sort((a, b) => b.got - a.got || a.total - b.total || a.r.name.localeCompare(b.r.name));
 
-export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, time, link, acts, forms, pages, refresh, wide, PARTS, tool }) {
+export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, time, link, acts, forms, pages, refresh, wide, PARTS, tool, fresh }) {
   let was = null, mine = [], from = null, list = [], items = [], view = 'all', sure = false, only = {};
   const by = { items: 'section', makes: 'best' }; // the order of the ingredients (`most`: by how many recipes use it, in one list without shop sections) and of the recipes
+  const dated = new Map(); // the date of what was just unticked, for when that was a slip
   const kept = new Map(); // ticked or unticked in a list that then leaves them out: these stay until the view or a filter changes, so a slip is easy to undo
   const load = () => { const t = store.view().kitchen; if (t !== was) { was = t; mine = readKitchen(t); } };
-  const put = (names, on) => { if (names.length) store.add(...names.map((item) => ({ doc: 'kitchen', do: 'kitchen', item, on }))); };
+  const put = (names, on, more) => { if (names.length) store.add(...names.map((item) => ({ doc: 'kitchen', do: 'kitchen', item, on, ...(on ? { at: iso(new Date()), ...more } : {}) }))); };
   const before = keep.get('have', []); // this list was kept in each browser until 26 December 2026
-  if (before.length) { put(before, true); keep.set('have', []); }
+  if (before.length) { put(before, true, { at: '' }); keep.set('have', []); }
 
   function read() { // once for each version of the recipes
     if (from === recipes()) return;
@@ -126,8 +132,8 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
 
   const MORE = { planned: 'For planned dinners', often: `In ${OFTEN} or more recipes`, lacking: 'Not in my fridge' };
   const on = () => Object.entries(only).filter(([k, v]) => v && (k !== 'lacking' || shown() === 'all')); // the filters that are on
-  const ORDERS = { items: { section: 'Shop section', most: 'Most recipes' }, makes: { best: 'Best match', most: 'Most in my fridge' } };
-  const order = (of) => orderButton(Object.entries(ORDERS[of]), by[of], by[of] === 'most', `data-have-order="${of}"`, `Order ${of === 'makes' ? 'recipes' : 'ingredients'} by`);
+  const ORDERS = { items: { section: 'Shop section', most: 'Most recipes', soon: 'Use first' }, makes: { best: 'Best match', most: 'Most in my fridge' } };
+  const order = (of) => orderButton(Object.entries(ORDERS[of]), by[of], !['section', 'best'].includes(by[of]), `data-have-order="${of}"`, `Order ${of === 'makes' ? 'recipes' : 'ingredients'} by`);
   const tools = () => order(shown() === 'makes' ? 'makes' : 'items') + filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
 
   function views() { // what to show, and the filters that are on, unless the text box is in use or the open filters show themselves
@@ -149,11 +155,11 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     const at = shown(), q = typed();
     if (at === 'makes') return makes();
     const pool = inView(), out = q ? matching(pool, q) : sift(pool, at === 'mine' ? { ...only, lacking: '' } : only, { needed: needed(), kept });
-    const row = (i) => `<li><label${i.stored ? ' class="in"' : ''}><input type="checkbox" data-act="have" data-key="${esc(i.key)}"${i.stored ? ' checked' : ''}><b>${esc(cap(i.name))}</b><span class="amount">${i.uses ? i.uses + (i.uses === 1 ? ' recipe' : ' recipes') : 'Added by you'}</span>${i.by ? `<span class="sub">covered by ${esc(i.by)}</span>` : ''}</label></li>`;
+    const row = (i) => `<li${i.stored ? ' class="dated"' : ''}><label${i.stored ? ' class="in"' : ''}><input type="checkbox" data-act="have" data-key="${esc(i.key)}"${i.stored ? ' checked' : ''}><b>${esc(cap(i.name))}</b><span class="amount">${i.uses ? i.uses + (i.uses === 1 ? ' recipe' : ' recipes') : 'Added by you'}</span>${i.by ? `<span class="sub">covered by ${esc(i.by)}</span>` : ''}</label>${i.stored ? fresh.button(i.stored) : ''}</li>`;
     const add = q && !out.some((i) => i.key === itemKey(q)) ? `<div class="row" style="margin-bottom:18px"><button type="button" class="btn" data-act="have-add">Add “${esc(q)}”</button></div>` : '';
     if (!out.length) return q ? `<p class="muted" style="margin-bottom:12px">${at === 'mine' ? 'Not in your fridge' : 'No recipe uses'}: “${esc(q)}”.</p>${add}` : pool.length ? '<p class="muted" style="margin-bottom:12px">Nothing fits these filters.</p><button type="button" class="btn" data-act="have-clear">Clear filters</button>' : '<p class="muted">Nothing is ticked yet. Choose All and tick what you have.</p>';
     const clear = at === 'mine' && !q && mine.length > 1 ? `<div class="row">${sure ? '<button type="button" class="btn main" data-act="have-none">Untick everything</button><button type="button" class="btn" data-act="have-keep">Keep them</button>' : '<button type="button" class="btn" data-act="have-ask">Empty the fridge</button>'}</div>` : '';
-    return `<div class="buys${by.items === 'most' ? ' one' : ''}">${(by.items === 'most' ? [['Most recipes first', mostUsed(out)]] : byAisle(out)).map(([title, part]) => `<section class="aisle"><h2>${title}</h2><ul class="buy">${part.map(row).join('')}</ul></section>`).join('')}</div>${add}${clear}`;
+    return `<div class="buys${by.items === 'section' ? '' : ' one'}">${(by.items === 'most' ? [['Most recipes first', mostUsed(out)]] : by.items === 'soon' ? [['Use first', useFirst(out, fresh.dates())]] : byAisle(out)).map(([title, part]) => `<section class="aisle"><h2>${title}</h2><ul class="buy">${part.map(row).join('')}</ul></section>`).join('')}</div>${add}${clear}`;
   }
 
   function makes() {
@@ -169,16 +175,16 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     const has = new Set(mine.map(itemKey)), found = new Map(text.split(/[,\n]/).flatMap(itemsIn).map((n) => [itemKey(n), n]));
     put([...found].filter(([k]) => k && !has.has(k)).map(([, n]) => n), true);
   };
-  const show = (v) => { view = v; sure = false; kept.clear(); };
+  const show = (v) => { view = v; sure = false; kept.clear(); dated.clear(); };
 
   pages.have = {
     title: 'In my fridge',
-    html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted hint" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
+    html: () => `<div class="fridge"><section class="stock"><div data-part="finished">${fresh.card()}</div><h1>Currently in my fridge</h1><p class="muted hint" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
       <form data-form="have" class="hunt find"><input type="search" data-have aria-label="Search ingredients" placeholder="Search ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"><div class="row" data-part="have-tools">${tools()}</div></form>
       <div class="drawer" data-part="have-filters">${filters()}</div><div class="tally" data-part="have-views">${views()}</div><div class="shelves"><div data-part="have-rows">${rows()}</div>
       <section class="panel" aria-label="What can I make"><div class="inner"><div class="makes-top"><h2>What can I make</h2><div data-part="makes-order">${order('makes')}</div></div><div data-part="makes">${makes()}</div></div></section></div></section></div>`,
     after: () => { show(view); refresh(); },
-    parts: { 'have-tools': tools, 'have-views': views, 'have-filters': filters, 'have-rows': rows, 'makes-order': () => order('makes'), makes },
+    parts: { finished: fresh.card, 'have-tools': tools, 'have-views': views, 'have-filters': filters, 'have-rows': rows, 'makes-order': () => order('makes'), makes },
   };
 
   // Enter ticks the ingredient that was typed, or the only one left; with several left it just keeps the filter
@@ -193,7 +199,9 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     const i = all().find((x) => x.key === b.dataset.key);
     if (!i) return;
     kept.set(i.key, i.name);
-    if (i.stored) put(mine.filter((m) => itemKey(m) === i.key), false); else put([i.name], true);
+    if (i.stored) { dated.set(i.key, readDates(store.view().kitchen).items.get(norm(i.stored))); put(mine.filter((m) => itemKey(m) === i.key), false); return; }
+    const x = dated.get(i.key); // ticked again right away, it keeps the date it had
+    put([i.name], true, dated.has(i.key) ? { at: x?.in, by: x?.by } : {}); dated.delete(i.key);
   };
   acts['have-add'] = () => { const q = typed(); $('[data-have]').value = ''; add(q); refresh(); };
   acts['have-view'] = (b) => { show(b.dataset.v); if (view === 'makes') $('[data-have]').value = ''; refresh(); };

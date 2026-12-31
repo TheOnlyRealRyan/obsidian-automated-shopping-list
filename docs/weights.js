@@ -4,6 +4,7 @@
 import { PARTS, norm } from './vault.js';
 import { dayName, gone } from './dates.js';
 import { covers, mainOf } from './have.js';
+import { daysTo } from './useby.js';
 
 const DAY = 86400000;
 export const isWeekday = (day) => /^(mon|tue|wed|thu|fri)/.test(dayName(day));
@@ -12,25 +13,31 @@ export const isDinner = (r) => !r.types.some((t) => PARTS.includes(t)) && !!r.in
 // Every option is on until someone leaves it out
 export const OPTIONS = [
   ['favourites', 'Favourites'], ['likes', 'Fewer dislikes'], ['protein', 'High protein'], ['tonight', 'Fits my macros today'], ['swipes', 'Swiped yes'], ['scores', 'Scored well'], ['season', 'In season'],
-  ['waited', 'Not had lately'], ['quick', 'Quick on weekdays'], ['variety', 'Variety'], ['kitchen', 'In my fridge'], ['shared', 'Shares ingredients'], ['cost', 'Lower cost'],
+  ['waited', 'Not had lately'], ['quick', 'Quick on weekdays'], ['variety', 'Variety'], ['kitchen', 'In my fridge'], ['soon', 'Expires first'], ['shared', 'Shares ingredients'], ['cost', 'Lower cost'],
 ];
 const LUCK = 18; // points at most, so that two rolls differ and still follow the options. A favourite gets 14
 const between = (n, low, high) => Math.min(high, Math.max(low, n));
 
 // What makes a dinner cheap to add to the week: ingredients in the kitchen that no other planned dinner uses yet, and
 // ingredients another planned dinner needs too. The rarer an ingredient is among the recipes, the more it counts, so
-// celery says something and onion hardly does. Returns (names, row) -> r -> { mine: [items], shared: [{ item, name }], home, both }
-function saver({ recipes, kitchen = [] }) {
+// celery says something and onion hardly does. With `dates` (name at home -> { date }), what is past its date on the day itself no
+// longer counts as at home, and what has to go within a week counts extra, more the sooner that is.
+// Returns (names, row) -> r -> { mine: [items], shared: [{ item, name }], soon: [{ item, date, own }], home, both, first }
+const WEEK = 7;
+function saver({ recipes, kitchen = [], dates = new Map(), days = [], today = '' }) {
   const uses = new Map(), byName = new Map(recipes.map((r) => [norm(r.name), r])), found = new Map();
   for (const r of recipes) for (const i of mainOf(r)) uses.set(i, (uses.get(i) ?? 0) + 1);
   const weight = (i) => (recipes.length > 1 ? 1 - Math.log(uses.get(i) ?? 1) / Math.log(recipes.length) : 0), sum = (items) => items.reduce((n, i) => n + weight(i), 0), rare = (a, b) => weight(b) - weight(a);
   const from = (item) => { if (!found.has(item)) found.set(item, kitchen.filter((h) => covers(h, item))); return found.get(item); }; // what at home stands for it
+  const until = (h) => (today ? dates.get(h) : undefined);
   return (names, row) => {
+    const on = days[row]?.date || today, good = (h) => !until(h) || until(h).date >= on;
     const needed = new Map(), spoken = new Set();
     names.forEach((n, i) => { const o = n && i !== row && byName.get(norm(n)); if (o) for (const item of mainOf(o)) { if (!needed.has(item)) needed.set(item, o.name); for (const h of from(item)) spoken.add(h); } });
     return (r) => {
-      const items = mainOf(r), mine = items.filter((i) => from(i).some((h) => !spoken.has(h))).sort(rare), both = items.filter((i) => needed.has(i) && needed.get(i) !== r.name).sort(rare);
-      return { mine, shared: both.map((item) => ({ item, name: needed.get(item) })), home: Math.min(sum(mine) * 6, 15), both: Math.min(sum(both) * 4, 10) };
+      const items = mainOf(r), free = (i) => from(i).filter((h) => !spoken.has(h) && good(h)), mine = items.filter((i) => free(i).length).sort(rare), both = items.filter((i) => needed.has(i) && needed.get(i) !== r.name).sort(rare);
+      const by = new Map(items.flatMap((item) => free(item).filter(until).map((h) => [h, { item, ...until(h), left: daysTo(until(h).date, today) }]))), soon = [...by.values()].filter((x) => x.left < WEEK).sort((a, b) => a.left - b.left);
+      return { mine, soon, first: Math.min(soon.reduce((n, x) => n + 10 * (1 - x.left / WEEK), 0), 18), shared: both.map((item) => ({ item, name: needed.get(item) })), home: Math.min(sum(mine) * 6, 15), both: Math.min(sum(both) * 4, 10) };
     };
   };
 }
@@ -61,6 +68,7 @@ const kindOf = (r) => norm(r.name).split(/[^\p{L}]+/u).filter(Boolean).at(-1)?.r
 
 // o: { recipes, days: [{ day, date, name }], season, now, kitchen, off: [options left out], luck,
 //   fits: r -> false for a dinner that someone cannot have, about: r -> { dislikes: [ingredients], maybe: [what it may contain] },
+//   today and dates: what at home is good until when, name -> { date, own },
 //   edges: names of the dinners right before and after the week, goal: protein a dinner on average, in grams,
 //   macros: r -> { kcal, protein, ... } or null, tonight: { date, left } or null, cost: r -> rand a serving or null,
 //   score: r -> { n, of } or null, swiped: r -> { yes: [who], no: [who], match } or null }
@@ -112,7 +120,7 @@ export function scorer(o) {
     if (on('quick') && isWeekday(d.day)) p.quick = r.minutes === null ? -4 : r.minutes <= 35 ? 4 : r.minutes <= 60 ? -3 : -25;
     if (on('tonight') && o.tonight && d.date === o.tonight.date) { const f = fit(macros(r), o.tonight.left); if (f !== null) p.tonight = (f - .5) * 40; }
     if (on('variety')) p.variety = -clashes(r, row, names).reduce((n, x) => n + x.n, 0);
-    if (on('kitchen') || on('shared')) { const s = saves(names, row)(r); if (on('kitchen')) p.kitchen = s.home; if (on('shared')) p.shared = s.both / 2; } // half, as the other day counts it too
+    if (on('kitchen') || on('shared') || on('soon')) { const s = saves(names, row)(r); if (on('kitchen')) p.kitchen = s.home; if (on('soon') && s.first) p.soon = s.first; if (on('shared')) p.shared = s.both / 2; } // half, as the other day counts it too
     return p;
   }
   const add = (p) => Object.values(p).reduce((a, b) => a + b, 0);

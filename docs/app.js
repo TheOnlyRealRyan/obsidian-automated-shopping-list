@@ -15,6 +15,7 @@ import { peek } from './peek.js';
 import { check } from './check.js';
 import { switcher } from './switcher.js';
 import { week, sendWord } from './week.js';
+import { freshness } from './freshness.js';
 import { byHome, counter, have, mainOf, sharing } from './have.js';
 import { DISH, match } from './match.js';
 import { GUEST, users, profile } from './profile.js';
@@ -333,7 +334,7 @@ const pages = {};
 pages.plan = {
   title: 'Meal plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts"></div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="The chosen day"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><div data-part="finished">${fresh.card()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts"></div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="The chosen day"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Meal plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     // Calculate weekly totals on demand. Refresh keeps them current while open.
@@ -347,7 +348,7 @@ pages.plan = {
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name && (when.at < 0 || !gone(d))));
     drawPanel(); refresh();
   },
-  parts: { copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: () => slots.html(), facts: () => $('.plan details.facts[open]') ? factsHtml() : undefined, now: nowHtml, tools: () => toolsHtml('plan'), choices: choicesHtml },
+  parts: { finished: () => fresh.card(), copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: () => slots.html(), facts: () => $('.plan details.facts[open]') ? factsHtml() : undefined, now: nowHtml, tools: () => toolsHtml('plan'), choices: choicesHtml },
 };
 
 // ---------- recipes ----------
@@ -1013,6 +1014,7 @@ const slots = mealplan({ ...app, atHand, keep, ask, when, missed, plan0, meal, r
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
+const fresh = freshness({ ...app, plannedMeals });
 const better = betterPrices({ ...app, price, toBuyLines: () => list.toBuy() }), list = shopping({ ...app, tool, plannedMeals, thumb, better });
 const make = makeit({ ...app, food, list, show: shownLine, redraw: redrawCook });
 cheaper({ ...app, price, tips: better, show: shownLine, size: serve.say, redraw: redrawCook });
@@ -1029,7 +1031,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, meal, redrawPlan: () => redrawPlan() });
-suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
+suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool, fresh });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: (r) => (person.macros() ? food.brief(r) : '') }) });
 setupCook({ esc, inline: stepHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || diary.done(r.name)) });
 const joining = join({ $, acts, forms, ask: (body) => post(store.s.url, body), enter, blocked: () => blocked(''), back: () => door() });

@@ -1,11 +1,13 @@
 // The Shopping list page. The list is empty until planned meals are put on it, a week or a recipe at a time, or items are typed in.
 // What is ticked goes grey and moves to a section of its own at the bottom. docs/shop.js reads and writes the note.
-import { norm } from './vault.js';
+import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle, listText } from './aisles.js';
 import { ANY, cleanExtra, mealLine, matchMeals, readExtra, readMeals, shopItems } from './shop.js';
 import { SLIDERS, svg, offChip } from './lean.js';
 import { iso } from './dates.js';
+import { itemKey } from './have.js';
+import { readDates } from './useby.js';
 
 const LEAVE = 750; // how long a ticked item takes to go, as in style.css
 const ORDERS = [['aisle', 'By section'], ['recipe', 'By recipe'], ['name', 'A to Z']];
@@ -70,6 +72,7 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
   }
   const folded = (key, title, list, button = '') => (list.length ? `<section class="done"><div class="head"><button type="button" class="fold-up" data-act="shop-fold" data-v="${key}" aria-expanded="${shown[key]}">${svg(DOWN)}<h2>${title}</h2><span>${list.length}</span></button>${button}</div>${shown[key] ? `<ul class="buy">${list.map(row).join('')}</ul>` : ''}</section>` : '');
 
+  const food = (i) => i.aisle !== 'Household'; // soap is bought, but does not go in the fridge
   const upcoming = (k) => { const today = iso(new Date()); return plannedMeals(k).filter((m) => m.date >= today); };
   // Beside the title. A week goes once all of it is on the list, and is grey while it has no recipes. Add recipe always stays
   function addsHtml() {
@@ -82,7 +85,7 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
     const now = ORDERS.find(([v]) => v === order());
     return `${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}<button type="button" class="empty-list" data-act="shop-empty">Clear list</button></div>` : '<p class="muted none">The list is empty.</p>'}
       ${open.length ? `<div class="buys">${grouped(open).map(([title, l]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${esc(title)}</h2>` : ''}<ul class="buy">${l.map(row).join('')}</ul></section>`).join('')}</div>` : ''}
-      ${folded('ticked', 'Ticked', ticked, '<button type="button" class="btn" data-act="shop-clear">Remove ticked</button>')}${folded('home', 'Already in my fridge', home)}
+      ${folded('ticked', 'Ticked', ticked, `<div class="row">${ticked.some(food) ? '<button type="button" class="btn main" data-act="shop-home">Move to fridge</button>' : ''}<button type="button" class="btn" data-act="shop-clear" aria-label="Remove ticked">Remove</button></div>`)}${folded('home', 'Already in my fridge', home)}
       ${list.length && better.saving() >= 1 ? `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Save about ${esc(better.say())} on this list</small></span></button>` : `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Compare shops and add prices</small></span></button>`}
       <button type="button" class="btn order" disabled>${svg(CART)}<span>Order groceries<small>Woolworths or Checkers Sixty60</small></span><em>In development</em></button>`;
   }
@@ -170,6 +173,17 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
     leaving.clear();
     const undo = takeOff(list);
     toast(`${list.length === 1 ? list[0].name : list.length + ' ticked items'} removed.`, ['Undo', undo], 10000);
+  };
+  // What was bought goes to In my fridge and off the list in one go. Household items only go off the list
+  acts['shop-home'] = () => {
+    const list = items().filter((i) => i.have && !i.kitchen), bought = list.filter(food), note = store.view().kitchen, { items: dates } = readDates(note);
+    if (!bought.length) return;
+    leaving.clear();
+    const mine = new Map(readKitchen(note).map((n) => [itemKey(n), n])), at = iso(new Date()), put = (item, on, more) => ({ doc: 'kitchen', do: 'kitchen', item, on, ...more });
+    const moved = [...new Map(bought.map((i) => [itemKey(i.name), { name: mine.get(itemKey(i.name)) ?? (i.extra ? i.name : i.name.toLowerCase()), was: mine.has(itemKey(i.name)) }])).values()]; // one that was there already starts again from today
+    const undo = takeOff(list);
+    store.add(...moved.map((m) => put(m.name, true, { at })));
+    toast(`${bought.length === 1 ? bought[0].name : bought.length + ' items'} moved to your fridge.`, ['Undo', () => { undo(); store.add(...moved.map((m) => { const d = dates.get(norm(m.name)); return m.was ? { doc: 'kitchen', do: 'use-by', item: m.name, at: d?.in ?? '', by: d?.by ?? '' } : put(m.name, false); })); }], 10000);
   };
   acts['shop-empty'] = () => { // the whole list, also what was typed in
     const { meals } = all(), list = items(), extras = list.map((i) => i.extra).filter(Boolean), ticks = list.filter((i) => i.have && !i.kitchen).map((i) => i.key);

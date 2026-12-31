@@ -8,6 +8,7 @@ import * as V from './vault.js';
 import { history } from './vault-scripts.js';
 import * as P from './people.js';
 import { shopOps } from './shop.js';
+import { kitchenOps } from './useby.js';
 import { setCook } from './cooks.js';
 import { WEEKS, applyWeeks, isDate } from './dates.js';
 import { MEAL_NOTE, setLine, setMeal, swapMeals } from './mealnote.js';
@@ -56,7 +57,7 @@ const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foo
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
-function apply(op, text) {
+export function apply(op, text) {
   if (op.do === 'restore') return text === op.was || text === op.text ? { text: op.text } : { refused: 'The note changed. Review the backup again.' };
   if (base(op.doc) !== op.doc) op = { ...op, doc: base(op.doc) };
   if (op.doc === 'weeks') return applyWeeks(op, text);
@@ -92,7 +93,7 @@ function apply(op, text) {
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
   if (op.do === 'photo') return { text: V.setImage(text, op.file) };
   if (op.do === 'idea') return { text: V.setIdea(text, op) };
-  if (op.do === 'kitchen') return { text: V.setKitchen(text, op) };
+  if (op.doc === 'kitchen' && kitchenOps[op.do]) return { text: kitchenOps[op.do](text, op) };
   if (op.do === 'cook') return { text: op.on ? history.add(text, op) : history.remove(text, op) };
   if (op.do === 'rate') return { text: setCook(text, op) }; // the score, minutes and note of one cook
   if (op.do === 'prop') return { text: V.setProp(text, op.key, op.value ?? undefined) };
