@@ -114,24 +114,27 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
   const shown = () => (view === 'makes' && wide.matches ? 'all' : view); // a wide screen has the recipes beside the list
 
   const MORE = { planned: 'For planned dinners', often: `In ${OFTEN} or more recipes`, lacking: 'Not in my fridge' };
-  const MOST = 'Most recipes first';
   const on = () => Object.entries(only).filter(([k, v]) => v && (k !== 'lacking' || shown() === 'all')); // the filters that are on
-  const tools = () => filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length + most, shown() === 'makes' ? ' disabled' : '');
+  const tools = () => filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
 
   function views() { // what to show, and the filters that are on, unless the text box is in use or the open filters show themselves
     load(); read();
     const seg = (v, label) => `<button type="button" data-act="have-view" data-v="${v}" aria-pressed="${shown() === v}">${label}</button>`;
-    const chips = typed() || tool.fridge || shown() === 'makes' ? '' : on().map(([k, v]) => offChip(k === 'section' ? v : MORE[k], `data-act="have-only" data-k="${k}" data-v="${v}"`)).join('') + (most ? offChip(MOST, 'data-act="have-most"') : '');
-    return `<div class="seg" role="group" aria-label="Show">${seg('all', 'All')}${seg('mine', `In my fridge (${mine.length})`)}${wide.matches ? '' : seg('makes', `Recipes (${rankByHave(list, mine).length})`)}</div>${chips}`;
+    const chips = typed() || tool.fridge || shown() === 'makes' ? '' : on().map(([k, v]) => offChip(k === 'section' ? v : MORE[k], `data-act="have-only" data-k="${k}" data-v="${v}"`)).join('');
+    return `<div class="seg" role="group" aria-label="Show">${seg('all', 'All')}${seg('mine', `In my fridge (${mine.length})`)}${wide.matches ? '' : seg('makes', `Recipes (${rankByHave(list, mine).length})`)}</div>${chips}${order()}`;
+  }
+
+  function order() { // apart from the filters, as it hides nothing
+    const by = (v, label) => `<button type="button" data-act="have-order" data-v="${v}" aria-pressed="${most === (v === 'most')}">${label}</button>`;
+    return shown() === 'makes' ? '' : `<div class="order-by"><span aria-hidden="true">Order by</span><div class="seg" role="group" aria-label="Order by">${by('section', 'Shop section')}${by('most', 'Most recipes')}</div></div>`;
   }
 
   function filters() { // typing looks through everything, so no filter shows as on meanwhile
     if (!tool.fridge || shown() === 'makes') return '';
     const q = typed(), there = new Set(inView().map((i) => i.aisle));
     const chip = (k, v, label) => `<button type="button" class="chip" data-act="have-only" data-k="${k}" data-v="${v}" aria-pressed="${!q && only[k] === v}">${label}</button>`;
-    return `<div class="line" role="group" aria-label="Shop section">${AISLES.filter((a) => there.has(a) || only.section === a).map((a) => chip('section', a, a)).join('')}</div>
-      <div class="line" role="group" aria-label="More filters">${Object.entries(MORE).filter(([k]) => k !== 'lacking' || shown() === 'all').map(([k, label]) => chip(k, 'yes', label)).join('')}</div>
-      <div class="line" role="group" aria-label="Order"><button type="button" class="chip" data-act="have-most" aria-pressed="${most}">${MOST}</button></div>`;
+    return `<h3>Shop section</h3><div class="line" role="group" aria-label="Shop section">${AISLES.filter((a) => there.has(a) || only.section === a).map((a) => chip('section', a, a)).join('')}</div>
+      <h3>Show only</h3><div class="line" role="group" aria-label="Show only">${Object.entries(MORE).filter(([k]) => k !== 'lacking' || shown() === 'all').map(([k, label]) => chip(k, 'yes', label)).join('')}</div>`;
   }
 
   function rows() {
@@ -142,7 +145,7 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     const add = q && !out.some((i) => i.key === itemKey(q)) ? `<div class="row" style="margin-bottom:18px"><button type="button" class="btn" data-act="have-add">Add “${esc(q)}”</button></div>` : '';
     if (!out.length) return q ? `<p class="muted" style="margin-bottom:12px">${at === 'mine' ? 'Not in your fridge' : 'No recipe uses'}: “${esc(q)}”.</p>${add}` : pool.length ? '<p class="muted" style="margin-bottom:12px">Nothing fits these filters.</p><button type="button" class="btn" data-act="have-clear">Clear filters</button>' : '<p class="muted">Nothing is ticked yet. Choose All and tick what you have.</p>';
     const clear = at === 'mine' && !q && mine.length > 1 ? `<div class="row">${sure ? '<button type="button" class="btn main" data-act="have-none">Untick everything</button><button type="button" class="btn" data-act="have-keep">Keep them</button>' : '<button type="button" class="btn" data-act="have-ask">Empty the fridge</button>'}</div>` : '';
-    return `<div class="buys${most ? ' one' : ''}">${(most ? [[MOST, mostUsed(out)]] : byAisle(out)).map(([title, part]) => `<section class="aisle"><h2>${title}</h2><ul class="buy">${part.map(row).join('')}</ul></section>`).join('')}</div>${add}${clear}`;
+    return `<div class="buys${most ? ' one' : ''}">${(most ? [['Most recipes first', mostUsed(out)]] : byAisle(out)).map(([title, part]) => `<section class="aisle"><h2>${title}</h2><ul class="buy">${part.map(row).join('')}</ul></section>`).join('')}</div>${add}${clear}`;
   }
 
   function makes() {
@@ -192,7 +195,7 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     $('[data-have]').value = '';
     show(view); refresh();
   };
-  acts['have-most'] = () => { most = !most; refresh(); }; // an order hides nothing, so what is typed stays
+  acts['have-order'] = (b) => { most = b.dataset.v === 'most'; refresh(); }; // an order hides nothing, so what is typed stays
   acts['have-clear'] = () => { only = {}; show(view); refresh(); };
   acts['have-ask'] = () => { sure = true; refresh(); };
   acts['have-keep'] = () => { sure = false; refresh(); };
