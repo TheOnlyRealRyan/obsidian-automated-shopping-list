@@ -104,7 +104,7 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   function mealCard(s) {
     const date = shown(), meal = mealOf(s), list = linesOf(date, meal), had = list.filter((l) => !isSkipped(l)), v = sumOf(had), own = rows(date, meal), open = had.filter((l) => l.kcal === null).length;
     const changed = meal === MY_DINNER ? own.length && eat.planned(date).length : own.some((l) => l.from?.startsWith('Meal plan: ')), plan = had.length && had.every((l) => l.slot || (meal === MY_DINNER && !own.length));
-    const facts = had.length ? [count(had.length), v && say(v), v && v.protein !== null && `${Math.round(v.protein)} g prot<span class="long">ein</span>`].filter(Boolean).join(', ') : ''; // one line, also on a phone
+    const facts = had.length ? [count(had.length), v && say(v).replace('kcal', 'cal'), v && v.protein !== null && `${Math.round(v.protein)} g protein`].filter(Boolean).join(', ') : ''; // one line, also on a phone
     const gap = open ? (open === had.length ? 'Macros not known' : `${open} without macros`) : '', from = plan ? (had.some((l) => l.planned) ? 'planned' : 'meal plan') : '';
     const items = [[I.from, 'Copy from', `data-act="copy-from" data-meal="${meal}"`], had.length && [I.to, 'Copy to', `data-act="copy-to" data-meal="${meal}"`], had.length && [I.save, 'Save meal', `data-act="keep" data-meal="${meal}"`],
       !list.length && date <= today() && meal !== DRINKS && [I.skip, 'I skipped it', `data-act="skipped" data-date="${date}" data-meal="${meal}"`], changed && [I.undo, 'Back to the meal plan', `data-act="eat-plan" data-meal="${meal}"`]];
