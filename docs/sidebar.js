@@ -1,4 +1,5 @@
-// The sidebar: favourites, the recipes in groups, and the ideas. Docked on a wide screen, a drawer on a narrow one.
+// The sidebar: the menu between the pages, docked on a wide screen and a drawer on a narrow one. Also the window to browse
+// the recipes, with the favourites, the recipes in groups, and the ideas.
 import { SEASONS, TYPES, norm, ownTags } from './vault.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -41,7 +42,7 @@ export const groupLink = (id) => '#/recipes/' + encodeURIComponent(id);
 
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
-export function sidebar({ $, esc, keep, person, recipes, recipe, node, link, acts, shared, ideas, refresh }) {
+export function sidebar({ $, esc, keep, person, recipes, recipe, node, link, acts, shared, ideas, refresh, sheet, pages }) { // pages: () => [{ href, label, icon, on }]
   const dock = matchMedia('(min-width: 1150px)');
   const side = $('#side'), drawer = $('#drawer');
   let opened = new Set(keep.get('folds', ['favourites', 'ideas'])), by = keep.get('by', 'type');
@@ -65,23 +66,26 @@ export function sidebar({ $, esc, keep, person, recipes, recipe, node, link, act
       <section>${fold('ideas', 'Ideas to try', list.length, () => `${list.length ? `<ul>${list.map((i, n) => `<li><button data-act="idea" data-n="${n}">${node(null, 'empty')}<span>${esc(i.name)}</span></button></li>`).join('')}</ul>` : ''}<button class="link" data-act="idea-new">Add idea</button>`)}</section>` };
     return drawn.html;
   }
-  shared.side = html;
+  shared.browse = html;
+  shared.side = () => `<nav class="menu" aria-label="Pages">${pages().map((p) => `<a href="${p.href}"${p.on ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p.icon}</svg>${esc(p.label)}</a>`).join('')}</nav>`;
+  acts.browse = () => sheet(`<div class="shut"><h2>Browse recipes</h2><button class="btn" data-act="close">Close</button></div><div class="in"><div class="files" data-part="browse">${html()}</div></div>`);
+  $('#sheet').addEventListener('click', (e) => { if (e.target.closest('.files a')) $('#sheet').close(); });
 
   function show() { // after a page change or when the window changes size
     const docked = dock.matches && keep.get('side', true);
     document.body.classList.toggle('docked', docked);
     if (dock.matches && drawer.open) drawer.close();
     side.hidden = !docked;
-    if (docked && !side.firstChild) side.innerHTML = '<div class="head">Dinners</div><div class="files" data-part="side"></div>';
+    if (docked && !side.firstChild) side.innerHTML = '<div class="head">Dinners</div><div data-part="side"></div>';
     if (!docked) side.innerHTML = '';
-    const b = $('[data-act=side]'), text = docked ? 'Hide sidebar' : 'Show sidebar';
+    const b = $('[data-act=side]'), text = docked ? 'Hide menu' : 'Show menu';
     if (b) { b.setAttribute('aria-expanded', docked); b.ariaLabel = b.title = text; }
   }
   dock.addEventListener('change', () => { if (!document.body.classList.contains('out')) { show(); refresh(); } });
 
   acts.side = () => {
     if (dock.matches) { keep.set('side', !keep.get('side', true)); show(); } else {
-      drawer.innerHTML = '<div class="head">Dinners<button class="btn" data-act="side-shut">Close</button></div><div class="files" data-part="side"></div>';
+      drawer.innerHTML = '<div class="head">Dinners<button class="btn" data-act="side-shut">Close</button></div><div data-part="side"></div>';
       drawer.showModal();
     }
     refresh();
@@ -90,7 +94,7 @@ export function sidebar({ $, esc, keep, person, recipes, recipe, node, link, act
   acts.fold = (b) => { opened = new Set(opened); if (!opened.delete(b.dataset.id)) opened.add(b.dataset.id); keep.set('folds', [...opened]); refresh(); };
   drawer.addEventListener('click', (e) => { if (e.target === drawer || e.target.closest('a')) drawer.close(); });
   drawer.addEventListener('close', () => { drawer.innerHTML = ''; });
-  document.addEventListener('change', (e) => { if (e.target.dataset.by === undefined) return; by = e.target.value; keep.set('by', by); refresh(); $('dialog[open] [data-by], #side [data-by]')?.focus(); });
+  document.addEventListener('change', (e) => { if (e.target.dataset.by === undefined) return; by = e.target.value; keep.set('by', by); refresh(); $('dialog[open] [data-by]')?.focus(); });
 
   return { show, close: () => { if (drawer.open) drawer.close(); } };
 }

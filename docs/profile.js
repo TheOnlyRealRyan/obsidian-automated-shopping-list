@@ -47,9 +47,7 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
     try { const { key } = await store.ask('guest'); store.change((s) => { s.key = key; }); become(GUEST); } catch (e) { toast(e.message, null, 7000); }
   }
 
-  const pick = () => sheet(`<div class="shut"><h2>Switch profile</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><div class="row who-are">${users().map((u) => `<button class="btn" data-act="profile" data-who="${esc(u)}" aria-pressed="${u === user()}">${esc(u)}</button>`).join('')}</div>
-    <p class="muted">${guest() ? 'Leaving Guest asks for the password.' : 'A guest can look at everything and change nothing. Going back from Guest asks for the password.'}</p>
-    ${!swipes() ? '' : '<div><p class="muted">Clearing all swipes also clears the matches, and starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>'}</div>`);
+  const pick = () => sheet(`<div class="shut"><h2>Switch profile</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><div class="row who-are">${users().map((u) => `<button class="btn" data-act="profile" data-who="${esc(u)}" aria-pressed="${u === user()}">${esc(u)}</button>`).join('')}</div>${!swipes() ? '' : '<div><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>'}</div>`);
   acts['new-password'] = () => sheet(`<div class="shut"><h2>Change password</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted" style="margin-bottom:16px">${hasOwnPassword(user()) ? 'This is your own password. Your other devices have to sign in again.' : 'Ryan, Micaela, Abby and Leandre share it. Every other browser of theirs has to sign in again.'}</p><form data-form="password"><input type="text" name="user" value="${hasOwnPassword(user()) ? esc(user()) : 'dinners'}" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form></div>`);
 
   { const run = acts.prefs; acts.prefs = (b) => { shut(); run?.(b); }; }
@@ -65,12 +63,12 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   let shutAt = -1000;
   const dark = () => (keep.get('theme', '') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
   menu.addEventListener('toggle', (e) => { const open = e.newState === 'open'; if (!open) shutAt = performance.now(); $('[data-act=me]')?.setAttribute('aria-expanded', open); });
-  menu.addEventListener('click', (e) => { if (e.target.closest('a')) shut(); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('a, .out')) shut(); });
   acts.me = (b) => {
     if (performance.now() - shutAt < 300) return; // the press on the icon has just closed it
     const at = b.getBoundingClientRect();
     menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a><button data-act="prefs">Preferences</button>${store.connected && !testing() ? '<button data-act="new-password">Change password</button>' : ''}`}
-      <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>${guest() ? '' : `<button class="switch" role="switch" data-act="use-macros" aria-checked="${macros()}"><span>Enable macros</span><i aria-hidden="true"></i></button>`}`;
+      <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>${guest() ? '' : `<button class="switch" role="switch" data-act="use-macros" aria-checked="${macros()}"><span>Enable macros</span><i aria-hidden="true"></i></button>`}<button class="out" data-act="signout">Sign out</button>`;
     menu.style.top = at.bottom + 4 + 'px'; menu.style.right = Math.max(8, document.documentElement.clientWidth - at.right) + 'px';
     menu.showPopover(); $('button', menu).focus({ preventScroll: true });
   };

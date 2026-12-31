@@ -357,7 +357,7 @@ const bookCount = () => {
   return !n ? '' : list === n ? n + (n === 1 ? ' recipe' : ' recipes') : plain && dinners('book') ? `${list} ${list === 1 ? 'dinner' : 'dinners'}, ${n} recipes in all` : `${list} of ${n} recipes`;
 };
 let bookMenu = false; // what is needed less often: the size of the photos and the check of all recipes
-const bookMenuHtml = () => `<button type="button" class="icon" data-act="book-menu" aria-expanded="${bookMenu}" title="More" aria-label="More">${svg('<path class="dots" d="M6 12h.01M12 12h.01M18 12h.01"/>')}</button>${bookMenu ? `<div class="pop"><div class="photo-size"><span>Photos</span>${sizes.html('book')}</div><a href="#/analytics/check">${CHECK}Check recipes</a></div>` : ''}`;
+const bookMenuHtml = () => `<button type="button" class="icon" data-act="book-menu" aria-expanded="${bookMenu}" title="More" aria-label="More">${svg('<path class="dots" d="M6 12h.01M12 12h.01M18 12h.01"/>')}</button>${bookMenu ? `<div class="pop"><div class="photo-size"><span>Photos</span>${sizes.html('book')}</div><button type="button" data-act="browse">${svg('<path d="M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01"/>')}Browse groups and ideas</button><a href="#/analytics/check">${CHECK}Check recipes</a></div>` : ''}`;
 const shutBookMenu = () => { if (bookMenu) { bookMenu = false; refresh(); } };
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-act=book-menu], [data-act=size]')) shutBookMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bookMenu) { shutBookMenu(); $('[data-act=book-menu]')?.focus(); } });
@@ -504,6 +504,7 @@ const TABS = [
   ['analytics', 'Analytics', 'Analytics', '<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>'],
   ['new', '', 'Add', '<path d="M12 5v14M5 12h14"/>'],
 ];
+const onTab = (id, page) => page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit'].includes(page));
 const tabs = () => TABS.filter(([id]) => id !== 'meals' || person.macros()); // for who has the macros on
 let open = keep.get('open', []);
 
@@ -522,10 +523,10 @@ function frame(page, arg) {
   const tab = (href, label, on, close) => `<div class="tab ${close ? 'page' : ''} ${on ? 'on' : ''}"><a href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}</a>${close ? `<button data-act="shut" data-name="${esc(close)}" aria-label="Close ${esc(close)}">×</button>` : ''}</div>`;
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
-  $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + tabs().slice(0, -1).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
+  $('#tabs').innerHTML = icon('side', 'Show menu', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + tabs().slice(0, -1).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
     `<div class="open">${open.filter((n) => recipe(n)).map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
     `<div class="crumb">${['recipe', 'edit', 'new', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Search (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}${person.button()}`;
-  $('#nav').innerHTML = tabs().map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+  $('#nav').innerHTML = tabs().map(([id, , label, path]) => `<a href="#/${id}"${onTab(id, page) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }
@@ -624,8 +625,7 @@ function settings() {
     <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
     : connectHtml}</section>
     ${person.guest() ? '' : syncDetails()}
-    ${person.guest() || store.own ? '' : when.settings()}
-    <section><button class="btn" data-act="signout">Sign out of this browser</button>${store.waiting ? `<p class="muted">${changes(store.waiting)} not saved to Google Drive yet.</p>` : ''}</section></div>`);
+    ${person.guest() || store.own ? '' : when.settings()}</div>`);
 }
 
 // ---------- signing in ----------
@@ -1000,7 +1000,7 @@ app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
 const slots = mealplan({ ...app, keep, ask, when, missed, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const better = betterPrices({ ...app, price, toBuyLines: () => list.toBuy() }), list = shopping({ ...app, tool, plannedMeals, thumb, better });
