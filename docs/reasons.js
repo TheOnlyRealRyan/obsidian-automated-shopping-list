@@ -1,7 +1,7 @@
 // Why Auto suggest picked a dinner: the points of weights.js in words, one line and one icon for each weight that counted.
 import { norm } from './vault.js';
 import { MATCHERS } from './people.js';
-import { isWeekday } from './weights.js';
+import { isWeekday, minutesOf } from './weights.js';
 import { sayDate } from './useby.js';
 import { short } from './gaps.js';
 
@@ -46,7 +46,8 @@ export function reasons(r, { row, names, day, O, S, dayOf, made, rand, me }) {
   if (score) add('scores', `Scored ${Math.round(score.n * 10) / 10} of 5`);
   if (r.season.length && !O.off.includes('season')) add('season', p.season ? 'Not in season' : 'In season', true);
   add('waited', made(r));
-  if (isWeekday(day)) add('quick', r.minutes === null ? 'No cooking time given' : `${r.minutes} min${r.minutes <= 35 ? ', quick for' : ' on'} a weekday`);
+  const { n: min, own } = minutesOf(r, O);
+  if (isWeekday(day)) add('quick', min === null ? 'No cooking time given' : own ? `Takes you ${min} min${min <= 35 ? ', quick for a weekday' : ', on a weekday'}` : `${min} min${min <= 35 ? ', quick for' : ' on'} a weekday`);
   if (!O.off.includes('variety')) { const c = S.clashes(r, row, names); add('variety', c.length ? and([...new Set(c.map((x) => x.text))].slice(0, 3)).replace(/^./, (x) => x.toUpperCase()) : 'Different from the rest of the week', true); }
   if (mine.length) add('kitchen', `Uses your ${and(mine.slice(0, 3))}`);
   if (soon.length) add('soon', `Uses up ${and(soon.slice(0, 2).map((x) => `${x.item} (${sayDate(x, O.today)})`))}`);

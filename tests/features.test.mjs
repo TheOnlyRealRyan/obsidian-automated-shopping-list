@@ -7,7 +7,7 @@ import { course, deal, pegs, turnTo } from '../docs/roulette.js';
 import { fanfare, thump } from '../docs/sounds.js';
 import { gapsOf, unhealthy } from '../docs/check.js';
 import { readRecipe } from '../docs/vault.js';
-import { factsOf } from '../docs/facts.js';
+import { factsOf, withSides } from '../docs/facts.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { lookup, score, uses } from '../docs/switcher.js';
 import { allItems, byHome, counter, covers, fridgeItems, mainItems, matching, mostHad, mostUsed, rankByHave, sharing, sift } from '../docs/have.js';
@@ -206,4 +206,11 @@ test('the week in numbers', () => {
     { label: 'Time to cook', value: '2 h', text: 'Pho takes the longest, 1 h 30 min.' },
     { label: 'Protein a serving', value: '40 g', text: '' },
   ]);
+});
+
+test('a dinner counts what its sides cost and hold', () => {
+  const d = withSides({ date: 'a', name: 'Lasagna', r: {}, cost: { n: 100, own: true }, food: { kcal: 600, protein: 40, own: true } }, [{ n: 20, own: false }, null], [{ kcal: 200, protein: 5, own: false }]);
+  assert.deepEqual([d.cost, d.food.protein, d.food.own, d.bare], [{ n: 120, own: false }, 45, false, false]);
+  const bare = withSides({ date: 'a', name: 'Out', r: null, cost: null, food: null }, [{ n: 20, own: false }], []);
+  assert.deepEqual([bare.cost.n, bare.bare, bare.food], [20, true, null]);
 });

@@ -16,7 +16,7 @@ export function swapsOf(names, order) { // order[i] is the place that the dinner
 
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.500h14M5 12h14M5 16.500h14"/></svg>';
 
-export function reorder({ $, esc, store, plan, recipe, node, fullDay, acts, sheet, toast, redrawPlan, meal }) {
+export function reorder({ sides, $, esc, store, plan, recipe, node, fullDay, acts, sheet, toast, redrawPlan, meal }) {
   const open = () => plan().map((d, row) => ({ ...d, row })).filter((d) => !gone(d)); // a day that is over keeps its dinner
   const can = () => open().length > 1 && open().some((d) => d.name);
   let days = [];
@@ -41,7 +41,7 @@ export function reorder({ $, esc, store, plan, recipe, node, fullDay, acts, shee
   }
 
   acts['reorder-save'] = () => {
-    const list = days, swaps = swapsOf(list.map((d) => d.name), items().map((li) => Number(li.dataset.from))), now = list.map((d) => d.name);
+    const list = days, order = items().map((li) => Number(li.dataset.from)), swaps = swapsOf(list.map((d) => d.name), order), now = list.map((d) => d.name);
     $('#sheet').close();
     if (!swaps.length) return;
     const op = ([i, j]) => {
@@ -51,7 +51,8 @@ export function reorder({ $, esc, store, plan, recipe, node, fullDay, acts, shee
     };
     // what is known about a dinner without a recipe moves along with it
     const along = list.some((d) => meal.entry(d.date, d.name)) ? ([i, j]) => [{ doc: 'meals', do: 'meal-swap', date: list[i].date, date2: list[j].date }] : () => [], both = (s) => [op(s), ...along(s)];
-    store.add(...swaps.flatMap(both)); redrawPlan();
+    const moved = order.flatMap((from, i) => (from === i ? [] : sides(list[from].date).map((s) => ({ s, to: { ...s, date: list[i].date } })))), slot = (was, to) => ({ doc: 'mealplan', do: 'slot', was, to }); // first all off and then all on, as two days can have the same side
+    store.add(...swaps.flatMap(both), ...moved.map((m) => slot(m.s, null)), ...moved.map((m) => slot(null, m.to))); redrawPlan();
   };
 
   // ---------- dragging: by the stripes with a finger, so that the rest still scrolls, and by the whole row with a mouse ----------

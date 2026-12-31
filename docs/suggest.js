@@ -1,7 +1,7 @@
 // Suggests dinners for the empty days.
 import { norm, readKitchen } from './vault.js';
 import { DISH } from './match.js';
-import { readCooks } from './cooks.js';
+import { ownTimes, readCooks } from './cooks.js';
 import { readPeople, recent } from './people.js';
 import { iso } from './dates.js';
 import { datesOf, stateOf } from './useby.js';
@@ -23,13 +23,15 @@ export function suggest({ prefs, $, esc, keep, person, store, plan, planDay, rec
   // What the options have to go by. One without anything to go by is not shown
   function options() {
     const all = recipes(), view = store.view(), kitchen = readKitchen(view.kitchen), dates = datesOf(view.kitchen), scores = new Map(), now = today(), seen = person.macros(), open = seen ? left(now) : null;
-    for (const c of readCooks(view.history)) if (c.score !== null) { const s = scores.get(norm(c.name)) ?? { sum: 0, of: 0 }; scores.set(norm(c.name), { sum: s.sum + c.score, of: s.of + 1 }); }
+    const cooks = readCooks(view.history), times = ownTimes(cooks);
+    for (const c of cooks) if (c.score !== null) { const s = scores.get(norm(c.name)) ?? { sum: 0, of: 0 }; scores.set(norm(c.name), { sum: s.sum + c.score, of: s.of + 1 }); }
     const people = person.swipes() ? readPeople(view.people) : null, votes = people ? recent(people.votes, now) : [], matches = new Set(people ? recent(people.matches, now).map((m) => norm(m.name)) : []);
     const swiped = new Map(), low = seen ? gaps() : [], filled = new Map();
     const fill = (r) => { if (!filled.has(r)) { const m = food.micros(r); filled.set(r, m ? fills(sumMicros(m.parts), low) : null); } return filled.get(r); };
     for (const v of votes) { const s = swiped.get(norm(v.name)) ?? { yes: [], no: [] }; s[v.yes ? 'yes' : 'no'].push(v.who); swiped.set(norm(v.name), s); }
     return { recipes: all, fits: prefs.fits, about: prefs.about, days: days(), also: nearby(), edges: edges(), season: DEFAULTS.season, luck: (r) => { if (!dice.has(r.name)) dice.set(r.name, Math.random()); return dice.get(r.name); }, kitchen, dates, today: now, off: [...off], goal: goal(),
       gaps: low.length ? fill : () => null, macros: seen ? food.serving : () => null, cost: (r) => price.each(r)?.n ?? null, tonight: open && days().some((d) => d.date === now) ? { date: now, left: open } : null,
+      took: (r) => times.get(norm(r.name)) ?? null,
       score: (r) => { const s = scores.get(norm(r.name)); return s ? { n: s.sum / s.of, of: s.of } : null; },
       swiped: (r) => { const s = swiped.get(norm(r.name)), match = matches.has(norm(r.name)); return s || match ? { yes: [], no: [], ...s, match } : null; },
       known: { likes: prefs.dislikes(), protein: seen, gaps: low.length, tonight: !!open && days().some((d) => d.date === now && !d.name), scores: scores.size, swipes: swiped.size + matches.size, kitchen: kitchen.length, soon: [...dates.values()].some((d) => stateOf(d.date, now) !== 'past'), favourites: all.some((r) => r.liked) } };

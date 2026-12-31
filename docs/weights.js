@@ -2,6 +2,7 @@
 // filter: an option makes some dinners more likely and leaves the rest in play. Only what someone is allergic to, or their diet rules out, is never picked. The week is then judged as a whole, so that
 // one good pick does not spoil the days around it. No page, no notes.
 import { PARTS, norm } from './vault.js';
+import { filters } from './vault-scripts.js';
 import { dayName, gone } from './dates.js';
 import { covers, mainOf } from './have.js';
 import { daysTo } from './useby.js';
@@ -15,6 +16,14 @@ export const OPTIONS = [
   ['favourites', 'Favourites'], ['likes', 'Fewer dislikes'], ['protein', 'High protein'], ['tonight', 'Fits my macros today'], ['gaps', 'Fills my gaps'], ['swipes', 'Swiped yes'], ['scores', 'Scored well'], ['season', 'In season'],
   ['waited', 'Not had lately'], ['quick', 'Quick on weekdays'], ['variety', 'Variety'], ['kitchen', 'In my fridge'], ['soon', 'Expires first'], ['shared', 'Shares ingredients'], ['cost', 'Lower cost'],
 ];
+// How long a dinner takes: your own time when there is one, with any marinating the recipe adds, as the clock leaves that out
+export function minutesOf(r, { took } = {}) {
+  const mine = took?.(r) ?? null;
+  if (mine === null) return { n: r.minutes, own: false };
+  const cooking = filters.minutes(String(r.time ?? '').replace(WAIT, ''));
+  return { n: mine + (r.minutes !== null && cooking !== null ? Math.max(0, r.minutes - cooking) : 0), own: true };
+}
+const WAIT = /\s*\bplus\b.*$/i;
 const LUCK = 18; // points at most, so that two rolls differ and still follow the options. A favourite gets 14
 const between = (n, low, high) => Math.min(high, Math.max(low, n));
 
@@ -72,7 +81,7 @@ const kindOf = (r) => norm(r.name).split(/[^\p{L}]+/u).filter(Boolean).at(-1)?.r
 //   edges: names of the dinners right before and after the week, goal: protein a dinner on average, in grams,
 //   gaps: r -> { n: 0 to 1, how well a serving fills what this week was short of } or null (gaps.js),
 //   macros: r -> { kcal, protein, ... } or null, tonight: { date, left } or null, cost: r -> rand a serving or null,
-//   score: r -> { n, of } or null, swiped: r -> { yes: [who], no: [who], match } or null }
+//   took: r -> the minutes it takes here, by the clock, or null, score: r -> { n, of } or null, swiped: r -> { yes: [who], no: [who], match } or null }
 export function scorer(o) {
   const { recipes, days, season, now = Date.now(), luck = () => 0, off = [], edges = [], goal = 0 } = o, on = (k) => !off.includes(k);
   const saves = saver(o), byName = new Map(recipes.map((r) => [norm(r.name), r])), of = (name) => byName.get(norm(name)), chance = new Map(recipes.map((r) => [r, luck(r) * LUCK]));
@@ -119,7 +128,7 @@ export function scorer(o) {
 
   function parts(r, row, names) { // the points of a dinner on one day, by option
     const p = { ...fixed(r), luck: chance.get(r) ?? 0 }, d = days[row];
-    if (on('quick') && isWeekday(d.day)) p.quick = r.minutes === null ? -4 : r.minutes <= 35 ? 4 : r.minutes <= 60 ? -3 : -25;
+    if (on('quick') && isWeekday(d.day)) { const min = minutesOf(r, o).n; p.quick = min === null ? -4 : min <= 35 ? 4 : min <= 60 ? -3 : -25; }
     if (on('tonight') && o.tonight && d.date === o.tonight.date) { const f = fit(macros(r), o.tonight.left); if (f !== null) p.tonight = (f - .5) * 40; }
     if (on('variety')) p.variety = -clashes(r, row, names).reduce((n, x) => n + x.n, 0);
     if (on('kitchen') || on('shared') || on('soon')) { const s = saves(names, row)(r); if (on('kitchen')) p.kitchen = s.home; if (on('soon') && s.first) p.soon = s.first; if (on('shared')) p.shared = s.both / 2; } // half, as the other day counts it too

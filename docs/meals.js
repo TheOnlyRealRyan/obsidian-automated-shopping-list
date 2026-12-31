@@ -79,9 +79,19 @@ export function meals({ prefs, $, esc, cap, store, person, wide, when, recipes, 
   // Someone's own dinner of a day: a separate one from the meal plan, or the one that Abby joins, if there is one, in place of the usual dinner
   function mineOn(date) {
     const s = mine() ? separate(date) ?? separate.joined(date) : null;
-    if (!s) return dinners(date);
+    return withSides(date, s ? [separateOn(date, s)] : dinners(date));
+  }
+  function separateOn(date, s) {
     const r = recipe(s.name) ?? null, now = today(), made = s.made || when.cooked().some((c) => c.day === date && norm(c.name) === norm(s.name));
-    return [{ name: s.name, date, meal: 'dinner', planned: date > now && !made, r, e: null, v: r ? food.serving(r) : null, cost: r ? price.of(r) : null }];
+    return { name: s.name, date, meal: 'dinner', planned: date > now && !made, r, e: null, v: r ? food.serving(r) : null, cost: r ? price.of(r) : null };
+  }
+  // The sides and desserts of the plan count with the dinner, one portion of each. One that is in the history as well counts once
+  function withSides(date, list) {
+    const more = mine() ? separate.sides(date).filter((n) => !list.some((d) => norm(d.name) === norm(n))) : [];
+    return [...list, ...more.map((name) => {
+      const r = recipe(name) ?? null, items = r ? [] : eat.intake(name), known = items.length && items.every((x) => x.v);
+      return { name, date, meal: 'dinner', planned: date > today(), r, e: null, v: r ? food.portion(r) : known ? { ...total(items.map((x) => x.v)), own: false } : null, cost: r ? price.of(r) : null };
+    })];
   }
 
   // The dinners of the plan as lines of a meal, before anything is changed there

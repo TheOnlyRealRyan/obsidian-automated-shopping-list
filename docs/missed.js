@@ -30,10 +30,11 @@ export function unsettled({ plan, weeks, cooked, isRecipe, today = iso(new Date(
   return [...old, ...plan].map((d) => ({ date: d.date, ...outcome(d, { weeks, cooked, isRecipe, today }) })).filter((d) => d.is === 'ask').map(({ date, name }) => ({ date, name })).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
-export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, ask, chosen, plan, acts, toast, redrawPlan, markCooked, meal }) {
-  const known = () => ({ weeks: when.weeks(), cooked: when.cooked(), isRecipe: (name) => !!dish(name) });
+export function missed({ isSide, $, esc, store, when, plan0, recipe, dish, recipeDoc, ask, chosen, plan, acts, toast, redrawPlan, markCooked, meal }) {
+  const dinners = () => when.cooked().filter((c) => !isSide(c.day, c.name)); // a side that was cooked is not the dinner of its day
+  const known = () => ({ weeks: when.weeks(), cooked: dinners(), isRecipe: (name) => !!dish(name) });
   // A dinner that was cooked today is off the plan, and its day still says so
-  const tonight = (d) => { const c = !d.name && d.date === iso(new Date()) && when.cooked().filter((c) => c.day === d.date).at(-1); return c ? { name: c.name, is: 'cooked' } : null; };
+  const tonight = (d) => { const c = !d.name && d.date === iso(new Date()) && dinners().filter((c) => c.day === d.date).at(-1); return c ? { name: c.name, is: 'cooked' } : null; };
   const of = (d) => outcome(d, known()) ?? tonight(d);
 
   // Where the dinner still stands: a row of this week's plan, or a date in Dinner Weeks
@@ -72,14 +73,14 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
   }
 
   const cooks = (date, name) => when.cooked().filter((c) => c.day === date && norm(c.name) === norm(name));
-  function past(d, off) { // what the day panel offers for such a day, or '' when it is empty
+  function past(d, off, sides = '') { // what the day panel offers for such a day, or '' when it is empty
     const end = of(d), r = end.name && recipe(end.name), made = end.name ? cooks(d.date, end.name)[0] : null;
     if (!end.name) return '';
     const done = end.is === 'cooked' && dish(end.name) ? (end.on ? 'Cooked ' + spoken(end.on) : 'Cooked') : '';
-    return chosen({ name: end.name, r, done, meta: (!r && meal.about(meal.entry(d.date, end.name))) || (end.is === 'skipped' ? 'Skipped' : r || done ? '' : 'No recipe'), off,
+    return chosen({ name: end.name, r, done, sides, meta: (!r && meal.about(meal.entry(d.date, end.name))) || (end.is === 'skipped' ? 'Skipped' : r || done ? '' : 'No recipe'), off,
       buttons: `${r ? '' : meal.button(d.date, end.name)}${made ? `<button class="btn" data-act="score" data-name="${esc(made.name)}" data-at="${esc((made.day + ' ' + made.time).trim())}">Score</button>` : ''}` });
   }
-  async function remove(date, name, title, yes) { // takes a dinner off a day that is over, and out of the history if it is there
+  async function remove(date, name, title, yes, also = []) { // takes a dinner off a day that is over, and out of the history if it is there
     const made = cooks(date, name), r = recipe(name), { row, day } = find(date, name), note = when.weeks().days.get(date);
     if (!await ask(title, `It is taken off ${spoken(date)}${made.length ? ', and that cook goes out of the cooking history with its score, notes and photo' : ''}.`, yes, 'Keep it', true)) return false;
     const stamp = (c) => (c.time ? `${c.day}T${c.time}` : c.day), ops = made.map((c) => ({ doc: 'history', do: 'cook', on: false, name: c.name, at: stamp(c) }));
@@ -89,10 +90,10 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
     }
     if (row >= 0) ops.push({ doc: 'plan', do: 'plan', row, day: day.day, from: day.name, to: '', link: false });
     if (note && norm(note.name) === norm(name)) ops.push({ doc: 'weeks', do: 'plan', day: date, to: '', link: false });
-    store.add(...ops, ...meal.drop(date, name)); redrawPlan();
+    store.add(...ops, ...meal.drop(date, name), ...also); redrawPlan();
     return true;
   }
-  acts['was-not'] = async (b) => { const { date, name } = b.dataset; if (await remove(date, name, `Remove ${name}?`, 'Remove')) toast(`${name} removed.`); };
+  acts['was-not'] = async (b) => { const { date, name } = b.dataset; if (await remove(date, name, `Remove ${name}?`, 'Remove', b.also)) toast(`${name} removed.`); };
 
   return { of, past, record, settle };
 }

@@ -138,12 +138,12 @@ export function leftovers({ plan, weeks, today = iso(new Date()) }) {
 
 // ---------- on the page ----------
 
-export function dated({ $, esc, store, plan0, veil, recipe, acts, forms, redrawPlan, toast }) { // plan0 is the note as it is, and `veil` is what this person sees of it, from surprise.js
+export function dated({ isSide, $, esc, store, plan0, veil, recipe, acts, forms, redrawPlan, toast }) { // plan0 is the note as it is, and `veil` is what this person sees of it, from surprise.js
   let at = 0, read = {};
   const noted = () => { const text = store.view().weeks; if (read.text !== text) read = { text, ...readWeeks(text) }; return read; };
   const weeks = () => { const w = noted(); return veil ? { ...w, days: new Map([...w.days].map(([date, d]) => [date, { ...d, name: veil.name(date, d.name) }])) } : w; };
   const cooked = () => history.read(store.view().history);
-  const days = (k = at) => { const list = daysOf(k, { plan: plan0(), weeks: weeks(), cooked: k < 0 ? cooked() : [] }); return veil ? list.map((d) => veil.show(d, k ? noted().days.get(d.date)?.name : d.name)) : list; };
+  const days = (k = at) => { const list = daysOf(k, { plan: plan0(), weeks: weeks(), cooked: k < 0 ? cooked().filter((c) => !isSide(c.day, c.name)) : [] }); return veil ? list.map((d) => veil.show(d, k ? noted().days.get(d.date)?.name : d.name)) : list; };
   const known = () => !!days(0)[0]?.date;
   const range = (k) => { const d = days(k); return d.length ? `${dayMonth(d[0].date)} to ${dayMonth(d.at(-1).date)}` : ''; };
   const title = (k) => (k === 0 ? 'This week' : k === 1 ? 'Next week' : k === -1 ? 'Last week' : k > 0 ? `In ${k} weeks` : `${-k} weeks ago`);

@@ -89,6 +89,13 @@ export const dinnersOf = (rows, book, parts) => rows.filter((x) => !book(x.name)
 const beat = (x, book) => x.minutes && book(x.name).goal && x.minutes < book(x.name).goal;
 export const best = (rows, name) => rows.filter((x) => norm(x.name) === norm(name) && x.minutes).reduce((a, x) => (!a || x.minutes < a.minutes ? x : a), null);
 
+// How long each dinner takes here: the average of its last three times on the clock, in whole minutes, by its name in lower case
+export function ownTimes(rows) {
+  const by = new Map();
+  for (const x of rows) if (x.minutes) by.set(norm(x.name), [...(by.get(norm(x.name)) ?? []), x.minutes].slice(-3));
+  return new Map([...by].map(([k, list]) => [k, Math.round(list.reduce((a, b) => a + b, 0) / list.length)]));
+}
+
 function runs(list) { // numbers in order -> the longest row without a gap, and the one that is at its end
   let top = 0, now = 0, last = null;
   for (const n of [...new Set(list)].sort((a, b) => a - b)) { now = n - 1 === last ? now + 1 : 1; last = n; top = Math.max(top, now); }

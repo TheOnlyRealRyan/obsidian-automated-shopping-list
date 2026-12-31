@@ -1,7 +1,8 @@
 // The points Auto suggest goes by, What fits tonight, the wheels of the roulette and the protein leaderboard
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OPTIONS, fillDays, fit, rank, scorer } from '../docs/weights.js';
+import { OPTIONS, fillDays, fit, minutesOf, rank, scorer } from '../docs/weights.js';
+import { ownTimes } from '../docs/cooks.js';
 import { icon, reasons, signed } from '../docs/reasons.js';
 import { fitting, verdict } from '../docs/fits.js';
 import { leaders } from '../docs/value.js';
@@ -93,4 +94,14 @@ test('the reasons add up to the points, with what counted against it last', () =
   assert.equal(reasons(book[2], { row: 4, day: 'Fri', names: ['', '', '', '', 'Fish', '', ''], O, S, made: () => '', rand: String }).find((x) => x.key === 'variety').text, 'Different from the rest of the week');
   assert.deepEqual([3, 0, -4].map(signed), ['+3', '0', '−4']);
   for (const [k] of OPTIONS) assert.match(icon(k), /<svg/);
+});
+
+test('quick on weekdays goes by the times on your own clock', () => {
+  const rows = [[90, 'Curry'], [40, 'Curry'], [30, 'curry'], [35, 'Curry'], [null, 'Soup']].map(([minutes, name]) => ({ name, minutes })), times = ownTimes(rows), took = (r) => times.get(r.name.toLowerCase()) ?? null;
+  assert.deepEqual([...times], [['curry', 35]]); // the last three
+  const slow = R('Curry', { minutes: 70, time: '1 h 10 min' }), soak = R('Curry', { minutes: 215, time: '35 min plus 3 h marinating' }), soup = R('Soup', { minutes: 20 });
+  assert.deepEqual([slow, soak, soup].map((r) => minutesOf(r, { took })), [{ n: 35, own: true }, { n: 215, own: true }, { n: 20, own: false }]);
+  const O = { recipes: [slow, soup], days: days(), season: 'summer', took, off: [], macros: () => null, luck: () => 0 }, quick = (o) => scorer(o).parts(slow, 0, ['', '', '', '', '', '', '']).quick;
+  assert.deepEqual([quick(O), quick({ ...O, took: undefined })], [4, -25]);
+  assert.equal(reasons(slow, { row: 0, day: 'Mon', names: ['Curry', '', '', '', '', '', ''], O, S: scorer(O), made: () => '', rand: String }).find((x) => x.key === 'quick').text, 'Takes you 35 min, quick for a weekday');
 });

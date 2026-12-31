@@ -25,7 +25,7 @@ export function times(text) {
   return out;
 }
 
-let kit = null; // what app.js lends: { esc, inline, size, ingredients, recipe, keep, toast, closed, finish }
+let kit = null; // what app.js lends: { esc, steps: (r, steps) -> [{ html, under }], size, ingredients, recipe, keep, toast, closed, finish }
 let view = null, pill = null, now = null, timers = [], tick = 0, sound = null, lock = null;
 const reached = new Map(); // recipe -> the step it was left at
 
@@ -74,9 +74,9 @@ export function openCook(r) {
 }
 
 function draw() {
-  const { r, steps, at, list } = now, step = view.querySelector('.cook-step'), last = at === steps.length - 1;
+  const { r, steps, at, list } = now, said = kit.steps(r, steps)[at], step = view.querySelector('.cook-step'), last = at === steps.length - 1;
   reached.set(r.name, at);
-  step.innerHTML = `<h2>Step ${at + 1} of ${steps.length}</h2><p>${kit.inline(steps[at], r)}</p>${times(steps[at]).length ? `<div class="row">${times(steps[at]).map((s) => `<button class="btn" data-cook="start" data-sec="${s}">Start ${spoken(s)} timer</button>`).join('')}</div>` : ''}`;
+  step.innerHTML = `<h2>Step ${at + 1} of ${steps.length}</h2><p>${said.html}</p>${said.under}${times(steps[at]).length ? `<div class="row">${times(steps[at]).map((s) => `<button class="btn" data-cook="start" data-sec="${s}">Start ${spoken(s)} timer</button>`).join('')}</div>` : ''}`;
   step.scrollTop = 0;
   view.style.setProperty('--done', (at + 1) / steps.length);
   view.classList.toggle('listing', list);
@@ -85,6 +85,8 @@ function draw() {
   view.querySelector('[data-cook=back]').disabled = at === 0;
   view.querySelector('[data-cook=next]').textContent = last ? 'Finish' : 'Next';
 }
+
+export const redrawStep = () => { if (view?.open) draw(); }; // after a swap
 
 function move(by) {
   const to = now.at + by;

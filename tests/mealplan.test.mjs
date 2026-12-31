@@ -95,3 +95,17 @@ test('each person logs in a note of their own, and gets only their own goals', a
   assert.deepEqual([s.view().log, s.view().goals], ['', '']);
   assert.ok(!Object.values(s.s.files).some((f) => f.kind === 'goals-micaela'));
 });
+
+test('sides and desserts go with the dinner of whoever has them', () => {
+  const BREAD = slot('side', ['Ryan', 'Micaela'], 'Garlic Bread', true), CAKE = slot('dessert', ['Ryan'], 'Cake', true), dinners = [{ name: 'Lasagna' }], join = slot('dinner', ['Abby'], SAME);
+  const t = put(slot('snack', ['Ryan'], 'Apple'), CAKE, BREAD, SOLO);
+  assert.deepEqual(readSlots(t).map((s) => s.meal), ['dinner', 'side', 'dessert', 'snack']);
+  const see = (me, slots, more = {}) => mealsOn('2026-12-28', { slots, me, ...more }).map((m) => [m.name, ...(m.sides ?? []).map((s) => `${s.name}|${s.with}|${!!s.other}`)]);
+  assert.deepEqual(see('Ryan', [CAKE, BREAD], { dinners }), [['Lasagna', 'Cake|Just me|false', 'Garlic Bread||false']]);
+  assert.deepEqual(see('Micaela', [CAKE, BREAD], { dinners }), [['Lasagna', 'Cake|Ryan only|true', 'Garlic Bread||false']]);
+  assert.deepEqual(see('Ryan', [SOLO, CAKE, BREAD, slot('side', ['Micaela'], 'Salad')], { dinners }), [['Lasagna', 'Cake||false', 'Garlic Bread||false'], ['Pho', 'Salad||true']]); // a separate dinner has its own
+  assert.deepEqual(see('Abby', [join, BREAD, slot('side', ['Abby'], 'Rice')], { theirs: 'Lasagna' }), [['Lasagna', 'Garlic Bread||true', 'Rice|Just me|false']]);
+  assert.deepEqual(see('Abby', [BREAD], { dinners: [{ name: 'Soup' }] }), [['Soup']]);
+  assert.deepEqual(see('Ryan', [BREAD]), [['Garlic Bread']]); // never lost when there is no dinner
+  assert.equal(planText([{ day: 'Sat', meals: mealsOn('2026-12-28', { slots: [BREAD, slot('dessert', ['Ryan', 'Micaela'], 'Cake')], me: 'Ryan', dinners }) }]), 'Sat: Lasagna with Garlic Bread and Cake');
+});
