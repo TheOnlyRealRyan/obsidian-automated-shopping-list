@@ -9,6 +9,7 @@ import { intake, tidy, weighOne } from './intake.js';
 import { readSaved } from './savednote.js';
 import { norm } from './vault.js';
 import { total } from './tally.js';
+import { LABEL_ICON } from './labelscan.js';
 
 const QUICK = 'Quick add'; // the name of figures that were typed without a food
 
@@ -48,6 +49,7 @@ const I = {
   from: svg('<path d="M9 3H5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h3M12 8h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM18 14.500h-4M15.500 12.500l-2 2 2 2"/>'),
   to: svg('<path d="M15 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-3M12 8H5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1zM6.500 14.500h4M9 12.500l2 2-2 2"/>'),
   save: svg('<path d="M6 3.500h12v17l-6-4.500-6 4.500z"/>'), skip: svg('<circle cx="12" cy="12" r="8.500"/><path d="M6 18 18 6"/>'), undo: svg('<path d="M9 5 4 10l5 5M4 10h10a5.500 5.500 0 0 1 0 11h-3"/>'), edit: svg('<path d="M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19zM14.500 6.500l3 3"/>'),
+  label: svg(LABEL_ICON),
   scan: svg('<path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7.500 8.500v7M11 8.500v7M13.500 8.500v7M16.500 8.500v7"/>'),
   quick: svg('<path d="M13 2.500 5 13.500h6l-1 8 8-11h-6z"/>'), meal: svg('<path d="M7 3v7a2.500 2.500 0 0 1-5 0V3M4.500 3v18M20 21V3c-3 1-4.500 4-4.500 8.500H20" transform="translate(1)"/>'), book: svg('<path d="M5 4.500A1.500 1.500 0 0 1 6.500 3H19v18H6.500A1.500 1.500 0 0 1 5 19.500zM5 17.500h14M12 7v6M9 10h6"/>'),
   link: svg('<path d="M12 3v11M7.500 10l4.500 4.500 4.500-4.500M4 17v3h16v-3"/>'), food: svg('<path d="M12 8c-1.500-1.300-3-1.500-4.500-1.100C5 7.500 4 9.500 4 12.200c0 4 2.500 8.300 5 8.300 1.200 0 1.800-.6 3-.6M12 8c0-2 .8-3.700 2.800-4.500M12 8c1.500-1.300 3-1.500 4.500-1.100 1.600.4 2.600 1.400 3.100 2.900M18 13v7M14.500 16.500h7"/>'),
@@ -109,7 +111,7 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
       ${s === DRINKS ? `<div class="mcard-more">${['coffee', 'tea'].map((k) => `<button type="button" class="pill-btn small" data-act="day-cup" data-kind="${k}">${I.plus}${cap(k)}</button>`).join('')}</div>` : ''}</article>`;
   }
   const mealsHtml = () => names.map(mealCard).join('');
-  const plusHtml = () => `<button type="button" class="fab" data-act="pop" data-menu="plus" aria-expanded="${menu === 'plus'}" aria-label="Add" title="Add">${I.plus}</button>${menu === 'plus' ? popHtml([[I.meal, `Log ${labelOf(kind())}`, `href="#/meals/${labelOf(kind())}"`], [I.scan, 'Scan barcode', 'data-act="scan"'], [I.quick, 'Quick add', 'data-act="quick"'], [I.scale, 'Log weight', 'data-act="weight"'], [I.food, 'My foods', 'href="#/meals/foods"']]) : ''}`;
+  const plusHtml = () => `<button type="button" class="fab" data-act="pop" data-menu="plus" aria-expanded="${menu === 'plus'}" aria-label="Add" title="Add">${I.plus}</button>${menu === 'plus' ? popHtml([[I.meal, `Log ${labelOf(kind())}`, `href="#/meals/${labelOf(kind())}"`], [I.scan, 'Scan barcode', 'data-act="scan"'], [I.label, 'Scan label', 'data-act="label"'], [I.quick, 'Quick add', 'data-act="quick"'], [I.scale, 'Log weight', 'data-act="weight"'], [I.food, 'My foods', 'href="#/meals/foods"']]) : ''}`;
   acts['day-meal'] = (b) => { if (rows(shown(), b.dataset.meal).length || linesOf(shown(), b.dataset.meal).length) eat.open(b.dataset.meal); else location.hash = `#/meals/${labelOf(b.dataset.meal)}`; };
   acts['day-cup'] = eat.cup;
   acts['by-meal'] = () => sheet(`${head('Macros by meal')}<div class="in by-meal"><p class="muted">${esc(cap(spoken(shown())))}</p>${eat.byMealHtml()}</div>`);
@@ -122,10 +124,10 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   const sort = { all: 'recent', recipes: 'name', foods: 'name' };
   const tile = (icon, label, attrs) => (attrs.startsWith('href') ? `<a class="tool" ${attrs}>${icon}<b>${label}</b></a>` : `<button type="button" class="tool" ${attrs}>${icon}<b>${label}</b></button>`);
   const TILES = {
-    all: () => (at().meal === DRINKS ? eat.cups : [tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.quick, 'Quick add', 'data-act="quick"')]),
+    all: () => (at().meal === DRINKS ? eat.cups : [tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.quick, 'Quick add', 'data-act="quick"')]),
     meals: () => [tile(I.meal, 'Create meal', 'data-act="keep-new"'), tile(I.from, 'Copy previous meal', `data-act="copy-from" data-meal="${at().meal}"`)],
     recipes: () => [tile(I.book, 'Create recipe', 'href="#/new"'), tile(I.link, 'Import', 'data-act="recipe-import"')],
-    foods: () => [tile(I.food, 'Create a food', 'data-act="food-create"'), tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.edit, 'Edit my foods', 'href="#/meals/foods"')],
+    foods: () => [tile(I.food, 'Create a food', 'data-act="food-create"'), tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.edit, 'Edit my foods', 'href="#/meals/foods"')],
   };
   acts['food-create'] = () => { const { date, meal } = at(); eat.editFood({}, { date, meal }); };
   acts['recipe-import'] = () => { location.hash = '#/new'; setTimeout(() => $('#from')?.focus(), 80); };

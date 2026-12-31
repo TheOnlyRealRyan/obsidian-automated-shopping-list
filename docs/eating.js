@@ -12,6 +12,7 @@ import { total } from './tally.js';
 import { macrosOf, say, settle } from './meals.js';
 import { SCAN, SCAN_ICON, barcodes, codeOf } from './barcode.js';
 import { alike } from './alike.js';
+import { SCAN_LABEL, labels } from './labelscan.js';
 import { lineMicros } from './micros.js';
 import { DRINKS, LABEL, drinks, groupCups } from './drinks.js';
 import { dayPage } from './daypage.js';
@@ -319,14 +320,14 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
   }
 
   // Opens the form of one food. prefill: any of its fields, also only a barcode. With a date and meal it can be logged there as well,
-  // in the place of the line `was` if there is one. edit: the saved food that this changes
+  // in the place of the line `was` if there is one. edit: the saved food that this changes. note, photo: what a scanned label says
   let foodAt = null;
-  function editFood(prefill = {}, { date = null, meal = null, grams = null, was = null, then = null, edit = null } = {}) {
+  function editFood(prefill = {}, { date = null, meal = null, grams = null, was = null, then = null, edit = null, note = '', photo = '' } = {}) {
     const p = { name: '', kcal: null, protein: null, carbs: null, fat: null, portion: null, liquid: false, each: false, barcode: '', source: '', ...prefill }, drink = p.source === LABEL || (meal === DRINKS && !!p.barcode);
     if (drink && !p.source) { p.source = LABEL; p.liquid = true; }
-    foodAt = { p, was, date, meal, then, old: edit?.name ?? null, fresh: false, only: false };
+    foodAt = { p, was, date, meal, then, edit, old: edit?.name ?? null, fresh: false, only: false };
     const opts = [['g', '100 g'], ['ml', '100 ml'], ['1', 'One piece']], on = p.each ? '1' : p.liquid ? 'ml' : 'g';
-    sheet(`${head(edit ? 'Change a food' : drink ? 'New drink' : 'New food')}<div class="in"><form data-form="food" novalidate>${drink && !edit && !p.barcode ? SCAN : ''}
+    sheet(`${head(edit ? 'Change a food' : drink ? 'New drink' : 'New food')}<div class="in"><form data-form="food" novalidate>${photo ? `<img class="label-photo" src="${photo}" alt="The label on your photo">` : ''}${note ? `<p class="label-note" role="status">${esc(note)}</p>` : ''}<div class="row">${SCAN_LABEL}${drink && !edit && !p.barcode ? SCAN : ''}</div>
       <label><span>Name</span><input class="field" name="name" maxlength="80" autocomplete="off" value="${esc(p.name)}" placeholder="${drink ? 'Castle Double Malt' : 'Cadbury Whole Nut'}"></label><div class="alike" data-alike role="status"></div>
       <label><span>Figures on the label are for</span><select class="field" name="per">${opts.map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       ${energy.field(p.kcal)}${three(p)}
@@ -403,8 +404,13 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
     if (!all.length) return '<p class="muted">Nothing saved yet. Add a food from its label, or scan its barcode.</p>';
     return `<p class="muted small">${q ? `${list.length} of ` : ''}${all.length} food${all.length === 1 ? '' : 's'}. Choose one to change or remove it.</p><ul class="list foods">${list.map((f) => `<li><button class="line" data-act="food-edit" data-name="${esc(f.name)}"><span><b>${esc(f.name)}</b><small>${esc(amounts(f))}</small><small>${esc(figures(f))}</small>${prefs.food(f.name).chips}</span><span class="go">Edit</span></button></li>`).join('')}</ul>`;
   }
-  const foodsPage = () => `<div class="pad my-foods"><div class="top"><h1>My foods</h1><a class="btn" href="#/meals">Back to meals</a></div><div class="row"><button class="btn main" data-act="food-new">Add a food</button>${SCAN}</div><input class="field" type="search" name="food-search" aria-label="Search my foods" placeholder="Search" autocomplete="off" value="${esc(look)}"><div data-part="food-list">${foodListHtml()}</div></div>`;
+  const foodsPage = () => `<div class="pad my-foods"><div class="top"><h1>My foods</h1><a class="btn" href="#/meals">Back to meals</a></div><div class="row"><button class="btn main" data-act="food-new">Add a food</button>${SCAN}<button type="button" class="btn" data-act="label">Scan label</button></div><input class="field" type="search" name="food-search" aria-label="Search my foods" placeholder="Search" autocomplete="off" value="${esc(look)}"><div data-part="food-list">${foodListHtml()}</div></div>`;
   barcodes({ $, acts, forms, sheet, toast, page: (url) => store.ask('page', { url, nutrition: true }) }, { foods: saved, ingredients: () => [...ctx().lists.raw.values()], editFood, knownFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });
+  const label = labels({ $, acts, sheet }, { editFood, at: () => (inList() ? { date: null, meal: null } : at()), shut });
+  acts['food-label'] = (b) => { // the form keeps what was typed, only its figures make place
+    const f = b.form, { p, date, meal, was, then, edit } = foodAt;
+    label.open({ ...p, name: f.elements.name.value.trim(), portion: amountOf(f.elements.portion) ?? p.portion }, { date, meal, was, then, edit, grams: f.elements.had ? amountOf(f.elements.had) : null });
+  };
   acts['food-new'] = () => editFood();
   acts['food-edit'] = (b) => { const f = saved().find((x) => x.name === b.dataset.name); if (f) editFood(f, { edit: f }); };
 

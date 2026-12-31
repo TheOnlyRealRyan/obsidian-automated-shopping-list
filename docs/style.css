@@ -772,6 +772,10 @@ button.col { cursor: pointer; }
 /* Scan a barcode */
 .scan { display: grid; gap: 14px; } .scan video { width: 100%; max-height: 50vh; border-radius: 12px; background: #000; object-fit: cover; } .scan video[hidden] { display: none; }
 
+/* Scan a label: the table on the photo, above the figures that were read from it */
+.label-photo { display: block; width: 100%; max-height: 38vh; object-fit: contain; border-radius: 12px; background: var(--rail); }
+.label-note { padding: 12px 14px; border-radius: 12px; background: var(--tint); }
+
 /* My foods: the list, and the question whether a new food is one of them */
 .my-foods { display: grid; gap: 16px; max-width: 760px; } .my-foods .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .my-foods .list { margin-top: 6px; } .my-foods .foods li { display: block; }
 .go { color: var(--accent); font-weight: 550; } .btn.grey { background: var(--rail); color: var(--muted); }

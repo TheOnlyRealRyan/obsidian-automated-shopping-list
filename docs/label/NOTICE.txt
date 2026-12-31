@@ -1,0 +1,8 @@
+Label reader, loaded only when a label is scanned. Everything runs on the device.
+
+ort.js, ort.wasm: ONNX Runtime Web 1.31.1 (MIT, Microsoft), the CPU build, without its source map line.
+https://github.com/microsoft/onnxruntime
+det.onnx, rec.onnx: PP-OCRv6 small, text detection and recognition (Apache-2.0, PaddlePaddle Authors), as converted in RapidOCR 3.10.1.
+https://github.com/PaddlePaddle/PaddleOCR  https://github.com/RapidAI/RapidOCR
+Changed by tools/label_models.py: weights stored in 16 bits, and only the letters, digits and signs of Latin script kept.
+The licence texts are in ort-LICENSE.txt and paddleocr-LICENSE.txt.
