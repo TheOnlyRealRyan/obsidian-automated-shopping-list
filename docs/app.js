@@ -34,6 +34,7 @@ import { exporting } from './export.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
 import { macros } from './macros.js';
+import { makeit } from './makeit.js';
 import { servings, usual } from './servings.js';
 import { convertLine, convertStep, neat } from './units.js';
 import { journal } from './journal.js';
@@ -376,13 +377,14 @@ function inline(s) { // the Markdown that turns up inside a line
 const stepHtml = (line, r) => { const l = convertStep(line, serve.units(r)); return inline(l.includes('://') ? l : l.replace(/(\d)-(?=\d)/g, '$1-\u2060')); }; // keeps "25-35" on one line
 const paras = (t) => t.split('\n').filter((l) => l.trim()).map((l) => `<p>${inline(l)}</p>`).join('');
 
+const shownLine = (l, r) => inline(convertLine(r.scale === 1 ? l : neat(lib.scaleLine(l, r.scale)), serve.units(r))); // for the servings and in the units of the page
 function ingredientsHtml(r) {
   let out = '', open = false;
   for (const [i, l] of r.ingredients.split('\n').entries()) {
     if (!l.trim()) continue;
     if (/^#/.test(l)) { out += (open ? '</ul>' : '') + `<h3>${inline(l.replace(/^#+\s*/, ''))}</h3>`; open = false; continue; }
     if (!open) { out += '<ul class="list">'; open = true; }
-    const { cls, buttons, under, text: has } = prefs.line(r, i), text = inline(convertLine(r.scale === 1 ? has : neat(lib.scaleLine(has, r.scale)), serve.units(r)));
+    const { cls, buttons, under, text: has } = prefs.line(r, i), text = shownLine(has, r);
     out += `<li${cls}>${buttons || under ? `<span>${text}${under}</span>${buttons && `<span class="does">${buttons}</span>`}` : text}</li>`;
   }
   return (out + (open ? '</ul>' : '')) || '<p class="muted">No ingredients yet.</p>';
@@ -410,7 +412,7 @@ function recipeHtml(name) {
   ].filter(([k, v]) => k && v);
   const steps = r.directions.split('\n').filter((l) => l.trim()), go = begun(r.name) ? 'Carry on cooking' : 'Start cooking', half = V.norm(side.name) === V.norm(r.name) ? side.v : 'ingredients';
   return `${prefs.banner(r)}<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${r.lent ? '' : photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${r.lent ? '' : photo.button(r)}${r.lent ? '' : share.button(r)}${exporter.button(r)}${r.lent ? '' : `<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}`}</div>
-    <div class="begin">${steps.length ? `<button class="go-cook" data-act="cook" data-name="${esc(r.name)}" title="${go}" aria-label="${go}">${PLAY}</button>` : ''}<div class="does">${serve.control(r)}<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan this</button>${r.lent ? share.keepButton(r) : ''}</div></div>
+    <div class="begin">${steps.length ? `<button class="go-cook" data-act="cook" data-name="${esc(r.name)}" title="${go}" aria-label="${go}">${PLAY}</button>` : ''}<div class="does">${serve.control(r)}${make.buttons(r)}${r.lent ? share.keepButton(r) : ''}</div></div>
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}${diary.notes(r)}
     <div class="halves seg" role="group" aria-label="Show">${[['ingredients', 'Ingredients'], ['directions', 'Directions']].map(([v, t]) => `<button type="button" data-act="half" data-v="${v}" data-name="${esc(r.name)}" aria-pressed="${half === v}">${t}</button>`).join('')}</div>
@@ -988,7 +990,8 @@ if (!person.guest() && person.user()) {
   store.onHistory = events => keep.set('sync:' + ownerKey, events);
 }
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay, cookedNow };
-const prefs = app.prefs = preferences({ ...app, redraw: (r) => { const list = $('#cook[open] #cook-list'); if (list) list.innerHTML = `${$('h2', list).outerHTML}${ingredientsHtml(r)}`; } });
+const redrawCook = (r) => { const list = $('#cook[open] #cook-list'); if (list) list.innerHTML = `${$('h2', list).outerHTML}${ingredientsHtml(r)}`; };
+const prefs = app.prefs = preferences({ ...app, redraw: redrawCook });
 const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });
@@ -998,6 +1001,7 @@ const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytic
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const list = shopping({ ...app, tool, plannedMeals, thumb });
+const make = makeit({ ...app, food, list, show: shownLine, redraw: redrawCook });
 const fromLink = importing(app), photo = photos({ ...app, pictures }), exporter = exporting({ ...app, pictures, copy: (...a) => copy(...a) });
 const share = shareable(app);
 const removing = remove({ ...app, ask, plannedOn: (r) => plannedOn(r, [0, 1]), cooks: (name) => past.read(store.view().history).filter((x) => V.norm(x.name) === V.norm(name)).length,

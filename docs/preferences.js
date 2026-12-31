@@ -6,6 +6,7 @@ import { MATCHERS, dayOf, eatersOf, readPrefs, readSwaps, sameLine } from './peo
 import { bodyQuestions } from './body.js';
 import { allItems, matching } from './have.js';
 import { svg } from './lean.js';
+import { lib } from './vault-scripts.js';
 
 const ALERT = svg('<path d="M12 3.500L22 20.500H2zM12 10v4.500M12 17.500v.01"/>'), SWAP = svg('<path d="M4 8.500h14M14.500 5L18 8.500 14.500 12M20 15.500H6M9.500 12L6 15.500 9.500 19"/>');
 const TICK = svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>').replace('<svg', '<svg class="tick"'); // a box in each answer, as several can be chosen
@@ -28,6 +29,7 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   const swapOf = (r, l, who) => eaters().swaps.find((s) => s.who === who && norm(s.name) === norm(r.name) && sameLine(s.line, l));
   const linesFor = (r, who) => linesOf(r).map((l) => { const s = l.trim() && swapOf(r, l, who); return s ? swapped(l, s.to) : l; });
   const mineOf = (r) => (person.me() ? linesOf(r).filter((l) => l.trim() && swapOf(r, l, person.me())) : []);
+  const changes = (r) => mineOf(r).map((line) => { const { to } = swapOf(r, line, person.me()); return { line, to, now: swapped(line, to) }; });
   // For the shopping list, which is the same for everyone who shares it: replaced once all of them swapped it for the same thing, otherwise a note beside it
   const toBuy = (r) => linesOf(r).map((l) => { const all = l.trim() && person.me() ? table().map((p) => swapOf(r, l, p)) : [null]; return all.every((s) => s && norm(s.to) === norm(all[0].to)) ? swapped(l, all[0].to) : l; });
   const partly = (r) => linesOf(r).flatMap((l, i) => (l.trim() && person.me() && toBuy(r)[i] === l ? table().map((p) => swapOf(r, l, p)).filter(Boolean).map((s) => ({ line: l, who: s.who, to: s.to })) : []));
@@ -45,7 +47,7 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   const mark = (r) => { const c = r && !r.bare && eaters().all.length ? check(r) : null, text = c && flagsOf(c).map(([, t]) => t).join('. '); return c && ['no', 'maybe'].includes(c.level) ? `<span class="flag only ${c.level}" role="img" title="${esc(text)}" aria-label="${esc(text)}">${ALERT}</span>` : ''; };
 
   function banner(r) { // on the recipe's page, above everything
-    const mine = mineOf(r).length, done = mine ? `<p class="small">You swapped ${mine} ${mine > 1 ? 'ingredients' : 'ingredient'} here, only for yourself.</p>` : '', alone = done && `<section class="diet done" role="note">${DONE}<div>${done}</div></section>`;
+    const mine = mineOf(r).length, done = mine ? `<p class="small">You changed ${mine} ${mine > 1 ? 'ingredients' : 'ingredient'} here. The recipe itself stays the same.</p>` : '', alone = done && `<section class="diet done" role="note">${DONE}<div>${done}</div></section>`;
     if (!eaters().all.length) return alone;
     const c = check(r), { hits, level, unknown } = c, flags = flagsOf(c, false);
     if (!flags.length) return alone;
@@ -54,11 +56,13 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
     return `<section class="diet ${unknown ? 'maybe' : level}" role="${warned ? 'alert' : 'note'}">${ALERT}<div><h2>${esc(title)}</h2>${unknown ? '' : `<p class="flags">${chips(flags)}</p><p>${esc(cap(and([...new Set(hits.filter((h) => h.i >= 0).flatMap((h) => h.reasons.map((x) => norm(x.food))))])))}${hits.some((h) => h.i >= 0) ? '. Press Swap beside an ingredient for a replacement.' : ''}</p>${aside ? `<p>Only the directions mention ${esc(aside.line)}. ${swapButton(r.name, -1, aside.line)}</p>` : ''}`}${warned ? '<p class="small">This goes by the names of the ingredients. Always read the labels.</p>' : ''}${done}</div></section>`;
   }
   const swapButton = (name, i, what) => `<button type="button" class="swap" data-act="swap" data-name="${esc(name)}" data-i="${i}" aria-label="Swap ${esc(what)}, and why">${SWAP}Swap</button>`;
+  const sized = (l, by) => (/^\d/.test(l) && by !== 1 ? lib.scaleLine(l, by) : l); // an amount follows the servings on the page
+  const was = (l, now, by) => { const less = norm(nameOf(l)) === norm(nameOf(now)); return less ? `Changed, was ${esc(sized(l, by).split(',')[0])}` : `Swapped, was ${esc(nameOf(l))}`; };
   // One ingredient of a recipe: the class for its line, and the button after it
   function line(r, i) { // { text: as this person has it, cls, extra: what goes behind it }
     const l = linesOf(r)[i], me = person.me(), own = me && swapOf(r, l, me), others = me ? table().filter((p) => p !== me).map((p) => swapOf(r, l, p)).filter(Boolean) : [];
     const h = eaters().all.length ? check(r).hits.find((x) => x.i === i) : null;
-    const under = [own && `<small class="was">Swapped, was ${esc(nameOf(l))}</small>`, ...others.map((s) => `<small class="was">${esc(s.who)} has ${esc(s.to)}</small>`)].filter(Boolean).join('');
+    const under = [own && `<small class="was">${was(l, swapped(l, own.to), r.scale)}</small>`, ...others.filter((s) => norm(s.to) !== norm(own?.to ?? '')).map((s) => `<small class="was">${esc(s.who)} has ${esc(sized(s.to, r.scale))}</small>`)].filter(Boolean).join('');
     const buttons = (h ? swapButton(r.name, i, h.reasons[0].food) : '') + (own ? `<button type="button" class="swap back" data-act="swap-back" data-name="${esc(r.name)}" data-i="${i}" aria-label="Undo the swap, back to ${esc(l)}">${BACK}Undo</button>` : '');
     return { text: own ? swapped(l, own.to) : l, cls: h ? ` class="hit ${h.level}"` : own ? ' class="hit swapped"' : others.length ? ' class="noted"' : '', under, buttons };
   }
@@ -205,5 +209,5 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   // For Auto suggest, the roulette and the swipe cards: never a dinner that someone cannot have
   const fits = (r) => !eaters().all.length || check(r).level !== 'no';
   const about = (r) => { const c = eaters().all.length ? check(r) : { hits: [] }; const l = labels(c.hits, false); return { dislikes: dislikesIn(c.hits), maybe: [...l.has, ...l.not] }; };
-  return { toBuy, partly, without: without_, doubt, allergens, allergen: (k) => ALLERGENS.find(([x]) => x === k)?.[1] ?? k, badge, mark, banner, line, food, openSwap, begin, fits, about, any: () => eaters().all.length > 0, dislikes: () => eaters().all.some((p) => p.dislikes.length) };
+  return { toBuy, partly, changes, table, swapsBy: (who) => eaters().swaps.filter((s) => s.who === who), suits: (text) => !eaters().all.length || !checkLine(text, eaters().all), without: without_, doubt, allergens, allergen: (k) => ALLERGENS.find(([x]) => x === k)?.[1] ?? k, badge, mark, banner, line, food, openSwap, begin, fits, about, any: () => eaters().all.length > 0, dislikes: () => eaters().all.some((p) => p.dislikes.length) };
 }

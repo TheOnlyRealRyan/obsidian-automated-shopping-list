@@ -112,10 +112,11 @@ export function setPrefs(text, { who, prefs, at }) {
 }
 const SWAP = /^([^,]+),\s*\[\[(.+?)\]\]:\s+(.*\S)\s+=>\s+(.+)$/;
 const plain = (s) => String(s).replace(/=>/g, ' ').replace(/\s+/g, ' ').trim();
+const kept = (s) => plain(String(s).replace(/[[\]]/g, ' ')); // with its commas: "500 g beef mince, 5% fat"
 export const readSwaps = (text) => bullets(text.split(/\r?\n/), 'Swaps').map((l) => l.match(SWAP)).filter(Boolean).map((m) => ({ who: m[1].trim(), name: baseName(m[2]), line: m[3], to: m[4].trim() }));
 export function setSwap(text, { who, name, line, to }) { // `line`: the ingredient as the recipe has it. Without `to` it is as in the recipe again
   const is = (b) => { const m = b.match(SWAP); return m && norm(m[1]) === norm(who) && norm(baseName(m[2])) === norm(name) && norm(m[3]) === norm(plain(line)); };
-  return edit(text, 'Swaps', is, to && word(to) ? `${who}, [[${name}]]: ${plain(line)} => ${word(to)}` : '');
+  return edit(text, 'Swaps', is, to && kept(to) ? `${who}, [[${name}]]: ${plain(line)} => ${kept(to)}` : '');
 }
 export const sameLine = (a, b) => norm(plain(a)) === norm(plain(b));
 

@@ -70,6 +70,7 @@ The notes in Drive are the only store, so there is no database. While the site i
 - `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
 - `docs/config.js` holds the address of the script, so every device uses the same one and only asks for a name and the password.
 - `docs/sw.js` keeps a copy of the site's files in the browser, so it opens without a signal. With a signal the newest version always comes first. It follows the stamps in `index.html`, so a release needs no change to it.
+- `docs/makeit.js` has the buttons "Make it..." and "Add to" on a recipe, and `docs/lighter.js` the swaps for a lighter or high-protein version, each weighed with the macros list before it is offered. What is saved are the reader's own swaps in `Dinner People`, so the recipe, its note and Obsidian keep the original; the site's macros follow the reader's swaps. The card Cheaper is locked until `acts.cheaper` exists.
 - `docs/testdb.js` stands in for Drive when `DRIVE_URL` is empty. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
 - `Food/` and `Media/` are an old copy of the vault. The site does not use them.
 

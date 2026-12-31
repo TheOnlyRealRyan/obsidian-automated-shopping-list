@@ -5,6 +5,7 @@ import { MACRO_LIST } from './macro-list.js';
 import { lib, macros as M } from './vault-scripts.js';
 import { getProp, norm } from './vault.js';
 import { recipeMicros } from './micros.js';
+import { difference } from './lighter.js';
 
 const one = (text) => (key) => [getProp(text, key)].flat()[0];
 const linesOf = (ingredients) => ingredients.split('\n').filter((l) => l.trim() && !/^#/.test(l));
@@ -21,7 +22,7 @@ export function macrosOf(r, text, list) { // { sum, now: the estimate, own: type
 const FIELDS = [...M.KEYS, 'macros'];
 export const noteOps = (doc, values) => FIELDS.map((key) => ({ doc, do: 'prop', key, value: values ? String(values[key] ?? '') : null }));
 
-export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, recipeDoc, acts, forms, sheet, shared }) {
+export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, recipeDoc, acts, forms, sheet, shared, prefs }) {
   let list = null, from = null, known = new Map();
   const of = (r) => {
     const note = store.view().macros ?? '';
@@ -33,21 +34,37 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
   };
   const mark = (m) => (m.own ? '' : '~');
 
+  // One serving with some lines changed: [{ line, now }]. Lines that cannot be weighed on both sides count as in the recipe
+  function withChanges(r, changes) {
+    const m = of(r), n = M.yieldOf(r.servings)?.n, by = m.v && n ? changes.map((c) => difference(c.line, c.now, list)).filter(Boolean) : [];
+    if (!by.length) return m;
+    const v = { ...m.v, ...M.round(Object.fromEntries(M.KEYS.map((k) => [k, Math.max(0, (m.v[k] ?? 0) + by.reduce((s, d) => s + d[k], 0) / n)]))) };
+    for (const k of M.KEYS) if (m.v[k] === null || m.v[k] === undefined) v[k] = m.v[k]; // never typed, so still not known
+    return { ...m, v, own: null, changed: true };
+  }
+  const swapped = new WeakMap();
+  function mine(r) { // as this person makes it: with what they swapped for themselves. The note and Obsidian keep the recipe's own figures
+    const m = of(r), changes = prefs.changes(r), key = changes.map((c) => c.line + c.now).join('\n');
+    if (!changes.length) return m;
+    if (swapped.get(m)?.key !== key) swapped.set(m, { key, m: withChanges(r, changes) });
+    return swapped.get(m).m;
+  }
+
   function line(r) { // on the recipe page
-    const m = of(r);
+    const m = mine(r);
     if (!m.v) return m.sum.items.length ? `<button class="link" data-act="macros" data-name="${esc(r.name)}">Add servings to see them</button>` : '';
     return `<button class="link" data-act="macros" data-name="${esc(r.name)}">${mark(m)}${esc(M.text(m.v))}${m.per === 'piece' ? ' each' : ' a serving'}</button>`;
   }
-  const short = (r) => { const m = r && of(r); return m?.v ? `${mark(m)}${Math.round(m.v.kcal)} kcal${m.per === 'piece' ? ' each' : ''}` : ''; };
+  const short = (r) => { const m = r && mine(r); return m?.v ? `${mark(m)}${Math.round(m.v.kcal)} kcal${m.per === 'piece' ? ' each' : ''}` : ''; };
 
-  const brief = (r) => { const m = of(r); return m.v ? `${mark(m)}${Math.round(m.v.kcal)} kcal, ${Math.round(m.v.protein ?? 0)} g protein${m.per === 'piece' ? ' each' : ''}` : ''; };
+  const brief = (r) => { const m = mine(r); return m.v ? `${mark(m)}${Math.round(m.v.kcal)} kcal, ${Math.round(m.v.protein ?? 0)} g protein${m.per === 'piece' ? ' each' : ''}` : ''; };
 
-  const serving = (r) => { const m = of(r); return m.v && m.per === 'serving' ? { ...m.v, own: !!m.own } : null; };
+  const serving = (r) => { const m = mine(r); return m.v && m.per === 'serving' ? { ...m.v, own: !!m.own } : null; };
 
-  const portion = (r) => { const m = of(r); return m.v ? { ...m.v, own: !!m.own } : null; }; // one serving or one piece
+  const portion = (r) => { const m = mine(r); return m.v ? { ...m.v, own: !!m.own } : null; }; // one serving or one piece
 
   // For the order of a list: a figure per piece says nothing about a plate of food, so those come last
-  const value = (r, key) => { const m = of(r); return m.v && m.per === 'serving' ? m.v[key] ?? null : null; };
+  const value = (r, key) => { const m = mine(r); return m.v && m.per === 'serving' ? m.v[key] ?? null : null; };
   const order = (key, down) => (a, b) => { const x = value(a, key), y = value(b, key); return x === null || y === null ? (x === null) - (y === null) : down ? y - x : x - y; };
   const sorts = { protein: order('protein', true), light: order('kcal', false) };
 
@@ -67,7 +84,7 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
     const what = y ? (y.per === 'piece' ? 'one piece' : 'one serving') : 'the whole recipe';
     const old = stale();
     sheet(`<div class="shut"><h2>Macros of ${esc(r.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in">
-      <p class="muted">${m.own ? `You set ${esc(M.text(m.own))}. The estimate for ${what} is below.` : `Estimated for ${what}${y ? ` of ${y.n}` : '. Fill in the servings to see them per serving'}.`} It counts every ingredient in full, also a marinade or fat that stays in the pan.</p>
+      <p class="muted">${m.own ? `You set ${esc(M.text(m.own))}. The estimate for ${what} is below.` : `Estimated for ${what}${y ? ` of ${y.n}` : '. Fill in the servings to see them per serving'}.`} It counts every ingredient in full, also a marinade or fat that stays in the pan.</p>${mine(r).changed ? `<p>With your own changes to the ingredients it is about ${esc(M.text(mine(r).v))}. The table below is the recipe as written.</p>` : ''}
       <div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Ingredient</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${big.map((i) => row(cap(i.name), M.divide(i, n))).join('')}${small.length ? row(`${small.length} small ${small.length === 1 ? 'item' : 'items'}`, add(small), true) : ''}</tbody><tfoot><tr><th scope="row">Total</th>${M.KEYS.map((k) => `<td>${M.round(per)[k]}</td>`).join('')}</tr></tfoot></table></div>
       ${shared.recipeMicros?.(micros(r)) ?? ''}
       ${m.sum.unknown.length ? `<p class="muted">Not counted: ${esc(m.sum.unknown.join(', '))}. Add a row for ${m.sum.unknown.length === 1 ? 'it' : 'each'} to the note Ingredient Macros in Obsidian.</p>` : ''}
@@ -90,5 +107,5 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
     $('#sheet').close();
   };
   const keepNote = (name) => { const r = recipe(name), m = r && of(r); if (m?.stale) store.add(...noteOps(recipeDoc(r.name), m.now)); }; // a recipe added or changed here
-  return { line, short, brief, serving, portion, micros, sorts, keepNote };
+  return { of, withChanges, list: () => (of({ name: '', ingredients: '', servings: '' }), list), line, short, brief, serving, portion, micros, sorts, keepNote };
 }

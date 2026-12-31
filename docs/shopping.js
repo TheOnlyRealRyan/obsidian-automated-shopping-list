@@ -38,7 +38,7 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
   let read = {};
   const notesOf = (meals) => { // item -> what one of the people who share the list has in its place
     const out = new Map();
-    for (const name of new Set(meals.map((m) => recipe(m.name)?.name).filter(Boolean))) for (const s of prefs.partly(recipe(name))) for (const i of lib.parseItems(s.line, {})) out.set(norm(i.name), [...new Set([...out.get(norm(i.name)) ?? [], `${s.who} has ${s.to}`])]);
+    for (const name of new Set(meals.map((m) => recipe(m.name)?.name).filter(Boolean))) for (const s of prefs.partly(recipe(name))) for (const i of lib.parseItems(s.line, {})) out.set(norm(i.name), [...new Set([...out.get(norm(i.name)) ?? [], `${s.who} has ${/^\d/.test(s.to) ? lib.scaleLine(s.to, recipe(name).scale) : s.to}`])]);
     return out;
   };
   function all() { // { meals, items }, kept until something changes
@@ -201,5 +201,5 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
     for (const i of added) { leaving.delete(i.key); if (i.have) change({ do: 'tick', item: i.key, on: false }); } // ticked last time, wanted again
   };
 
-  return { text };
+  return { text, has: wantedFor, can: (name) => linesOf(name).length > 0 };
 }
