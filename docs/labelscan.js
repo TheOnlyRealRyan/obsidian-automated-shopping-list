@@ -1,6 +1,7 @@
 // "Scan label": a photo of the nutrition table fills in the form of a food. The text is read on the device itself, by label/reader.js,
 // and label.js makes figures of it. Nothing is sent anywhere, and nothing is saved before it was checked in the form.
 import { nutrientOf, readLabel } from './label.js';
+import { ABOUT } from './barcode.js';
 
 // The start of the SHA-256 of each file, which sw.js checks. tests/label.test.mjs fails when one is out of date
 export const FILES = { 'reader.js': 'd1431ef650', 'ort.wasm': '4b884c203b', 'det.onnx': 'c4049445c7', 'rec.onnx': 'a5223d97b9' };
@@ -78,7 +79,7 @@ export function reader(say) { // the worker, and one question to it at a time
   };
 }
 
-export const LABEL_ICON = '<path d="M5 3h14v18H5zM8 7h8M8 11h4M15 11h1M8 14h4M15 14h1M8 17h4M15 17h1"/>';
+export const LABEL_ICON = '<path d="M4 7h3.500L9 4.500h6L16.500 7H20a1 1 0 0 1 1 1v10.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.700"/>';
 export const SCAN_LABEL = '<button type="button" class="btn" data-act="food-label">Scan label</button>';
 
 // eat, from eating.js: { editFood, at: the date and meal in view, shut: what a sheet does once it is closed }
@@ -90,10 +91,9 @@ export function labels({ $, acts, sheet }, eat) {
   function open(had, where) {
     stop(); food = had; to = where;
     const then = eat.shut(to.then ?? null), phone = matchMedia('(pointer: coarse)').matches;
-    sheet(`<div class="shut"><h2>Scan a label</h2><button class="btn" data-act="close">Close</button></div><div class="in scan label-scan"><p data-label role="status">Take a photo of the nutrition table. Fill the picture with it, hold the phone straight above it and keep it sharp.</p>
-      <div class="row" data-take>${phone ? '<button type="button" class="btn main" data-act="label-take" data-from="camera">Take a photo</button>' : ''}<button type="button" class="btn${phone ? '' : ' main'}" data-act="label-take" data-from="files">Choose a photo</button><button type="button" class="btn" data-act="label-type">Type it in</button></div>
-      <input type="file" hidden accept="image/*" capture="environment" data-from="camera"><input type="file" hidden accept="image/*" data-from="files">
-      <p class="muted small">The photo is read on this device and is not sent or kept. The first scan downloads the reader, about 16 MB.</p></div>`, '', () => { stop(); then(); });
+    sheet(`<div class="shut"><h2>Scan a label</h2>${ABOUT}<button class="btn" data-act="close">Close</button></div><div class="in scan label-scan"><p class="about muted small" hidden>Fill the photo with the nutrition table, hold the phone straight above it and keep it sharp. The photo is read on this device and is not sent or kept. The first scan downloads the reader, about 16 MB.</p><p data-label role="status">${phone ? 'Take a photo of the nutrition label or upload a photo.' : 'Upload a photo of the nutrition label.'}</p>
+      <div class="one-line" data-take>${phone ? '<button type="button" class="btn main" data-act="label-take" data-from="camera">Take photo</button>' : ''}<button type="button" class="btn${phone ? '' : ' main'}" data-act="label-take" data-from="files">Upload</button><button type="button" class="btn" data-act="label-type">Type it in</button></div>
+      <input type="file" hidden accept="image/*" capture="environment" data-from="camera"><input type="file" hidden accept="image/*" data-from="files"></div>`, '', () => { stop(); then(); });
     for (const i of document.querySelectorAll('#sheet .label-scan input')) i.addEventListener('change', () => { if (i.files[0]) take(i.files[0]); i.value = ''; });
   }
 

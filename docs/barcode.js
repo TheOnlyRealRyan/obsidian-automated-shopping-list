@@ -222,6 +222,9 @@ async function own() { // zxing, on a still of the picture
 }
 
 export const SCAN = '<button type="button" class="btn" data-act="scan">Scan barcode</button>';
+export const SCAN_PATH = '<path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7.5 8.5v7M11 8.5v7M13.5 8.5v7M16.5 8.5v7"/>';
+// The i in the title of a window, which shows and hides its small print
+export const ABOUT = '<button type="button" class="icon about-btn" data-act="about" aria-expanded="false" aria-label="Information" title="Information"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></svg></button>';
 export const SCAN_ICON = '<button type="button" class="icon scan-icon" data-act="scan" title="Scan barcode" aria-label="Scan barcode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7.5 8.5v7M11 8.5v7M13.5 8.5v7M16.5 8.5v7"/></svg></button>';
 
 // eat, from eating.js: { foods, editFood, knownFood, at: the date and meal in view, shut: what a sheet does once it is closed }
@@ -231,6 +234,8 @@ export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
   function stop() { run?.controller?.abort(); for (const t of run?.stream?.getTracks() ?? []) t.stop(); run = null; }
   const say = (text) => { const el = $('#sheet [data-scan]'); if (el) el.textContent = text; };
 
+  const finder = (on) => { const el = $('#sheet .viewfinder'); if (el) el.hidden = !on; }; // the picture of the camera, with the frame on it
+
   async function watch() {
     const mine = run = {}, on = () => run === mine;
     if (!navigator.mediaDevices?.getUserMedia) return say('This browser gives no access to a camera. Type the number instead.');
@@ -239,10 +244,10 @@ export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
       if (!on()) return stream.getTracks().forEach((t) => t.stop()); // closed before the camera was allowed
       mine.stream = stream;
       const video = $('#sheet video');
-      video.srcObject = stream; video.hidden = false; await video.play();
+      video.srcObject = stream; finder(true); await video.play();
       const read = await native() ?? await own();
       if (!on()) return;
-      say('Hold the barcode in front of the camera.');
+      say('');
       let last = '';
       while (on()) {
         const code = video.readyState > 1 && !document.hidden ? (await read(video).catch(() => [])).map(codeOf).find(Boolean) ?? '' : '';
@@ -252,7 +257,7 @@ export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
       }
     } catch (e) {
       if (!on()) return;
-      stop(); const video = $('#sheet video'); if (video) video.hidden = true;
+      stop(); finder(false);
       say(e.name === 'NotAllowedError' ? 'The camera is not allowed for this site. Allow it in the browser\'s settings, or type the number.' : e.name === 'NotFoundError' ? 'No camera was found. Type the number instead.' : 'The camera could not be used. Type the number instead.');
     }
   }
@@ -263,7 +268,7 @@ export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
     if (saved && complete(saved)) return eat.knownFood(saved, to);
     navigator.vibrate?.(60);
     const mine = run = { controller: new AbortController() }; // closing the sheet, or another number, calls the search off
-    const video = $('#sheet video'); if (video) video.hidden = true;
+    finder(false);
     say(`Looking up ${code}.`);
     let got = null, failed = false;
     try {
@@ -340,12 +345,13 @@ export function barcodes({ $, acts, forms, sheet, toast, page }, eat) {
     if (doubt) toast(doubt, null, 8000);
   }
 
+  acts.about = (b) => { const el = $('#sheet .about'); el.hidden = !el.hidden; b.setAttribute('aria-expanded', String(!el.hidden)); };
   acts.scan = () => {
     stop(); to = { ...eat.at() };
     const then = eat.shut(null);
-    sheet(`<div class="shut"><h2>Scan a barcode</h2><button class="btn" data-act="close">Close</button></div><div class="in scan"><video muted playsinline hidden aria-label="Camera"></video><p data-scan role="status">Starting the camera.</p>
-      <form data-form="barcode" novalidate><label><span>Or type the number under the barcode</span><input class="field" name="code" inputmode="numeric" maxlength="20" autocomplete="off"></label><p class="problem" role="alert"></p><button class="btn">Look it up</button></form>
-      <p class="muted">Product data comes from <a href="https://za.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License. If figures are missing or inconsistent, the barcode and public product name may also be searched in USDA FoodData Central, Open Food Facts and South African supermarket and manufacturer sites. Check the label.</p></div>`, '', () => { stop(); then(); });
+    sheet(`<div class="shut"><h2>Scan a barcode</h2>${ABOUT}<button class="btn" data-act="close">Close</button></div><div class="in scan"><p class="about muted small" hidden>Product data comes from <a href="https://za.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License. If figures are missing or inconsistent, the barcode and public product name may also be searched in USDA FoodData Central, Open Food Facts and South African supermarket and manufacturer sites. Check the label.</p>
+      <div class="viewfinder" hidden><video muted playsinline aria-label="Camera"></video><div class="aim" aria-hidden="true"><svg viewBox="0 0 220 100" preserveAspectRatio="none"><path d="M12 0v100M20 0v100M36 0v100M48 0v100M56 0v100M74 0v100M84 0v100M100 0v100M108 0v100M126 0v100M138 0v100M146 0v100M164 0v100M174 0v100M190 0v100M208 0v100"/></svg><i></i></div></div><p data-scan role="status">Starting the camera.</p>
+      <form data-form="barcode" novalidate><label><span>Or type the barcode number:</span><input class="field" name="code" inputmode="numeric" maxlength="20" autocomplete="off"></label><p class="problem" role="alert"></p><button class="btn">Look it up</button></form></div>`, '', () => { stop(); then(); });
     watch();
   };
   forms.barcode = (f, d, wrong) => {

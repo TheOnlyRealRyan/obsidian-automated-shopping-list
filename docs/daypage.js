@@ -21,15 +21,16 @@ export function logStreak(dates, today) { // days in a row with something logged
   while (dates.has(d)) { n++; d = plus(d, -1); }
   return n;
 }
-// Every food that was logged before, once, as it was the last time: [{ line, n, last }]. Cups of coffee and tea have buttons of their own
-export function hadBefore(log, drinks = false) {
+// Every food that was logged before, once, as it was the last time: [{ line, n, last, here }]. Cups of coffee and tea have buttons of their own.
+// With a meal, the foods that were had at it come first (here), as they were at that meal
+export function hadBefore(log, drinks = false, meal = '') {
   const by = new Map();
   log.forEach((m, i) => {
     if (m.meal === 'dinner' || isSkipped(m) || (m.meal === DRINKS) !== drinks || cupIn(m) || m.name === QUICK) return;
-    const k = norm(m.name), was = by.get(k), newer = !was || m.date >= was.last;
-    by.set(k, { line: newer ? { ...m, from: '' } : was.line, n: (was?.n ?? 0) + 1, last: newer ? m.date : was.last, i });
+    const k = norm(m.name), here = m.meal === meal, old = by.get(k), was = here && !old?.here ? null : old, newer = !was || (was.here === here && m.date >= was.last);
+    by.set(k, { line: newer ? { ...m, from: '' } : was.line, n: (old?.n ?? 0) + 1, last: newer ? m.date : was.last, i: newer ? i : was.i, here: here || !!old?.here });
   });
-  return [...by.values()].sort((a, b) => (a.last === b.last ? b.i - a.i : a.last < b.last ? 1 : -1));
+  return [...by.values()].sort((a, b) => b.here - a.here || (a.last === b.last ? b.i - a.i : a.last < b.last ? 1 : -1));
 }
 export const matches = (q, text) => { const has = norm(text); return norm(q).split(/\s+/).filter(Boolean).every((w) => has.includes(w)); };
 
@@ -133,11 +134,17 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   const sort = { all: 'recent', recipes: 'name', foods: 'name' };
   const tile = (icon, label, attrs) => (attrs.startsWith('href') ? `<a class="tool" ${attrs}>${icon}<b>${label}</b></a>` : `<button type="button" class="tool" ${attrs}>${icon}<b>${label}</b></button>`);
   const TILES = {
-    all: () => (at().meal === DRINKS ? eat.cups : [tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.quick, 'Quick add', 'data-act="quick"')]),
+    all: () => (at().meal === DRINKS ? eat.cups : [tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.quick, 'Quick add', 'data-act="quick"'), skipTile()].filter(Boolean)),
     meals: () => [tile(I.meal, 'Create meal', 'data-act="keep-new"'), tile(I.from, 'Copy previous meal', `data-act="copy-from" data-meal="${at().meal}"`)],
     recipes: () => [tile(I.book, 'Create recipe', 'href="#/new"'), tile(I.link, 'Import', 'data-act="recipe-import"')],
-    foods: () => [tile(I.food, 'Create a food', 'data-act="food-create"'), tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.edit, 'Edit my foods', 'href="#/meals/foods"')],
+    foods: () => [tile(I.food, 'Create', 'data-act="food-create" aria-label="Create a food"'), tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.edit, 'Edit', 'href="#/meals/foods" aria-label="Edit my foods"')],
   };
+  function skipTile() { // only for a meal without foods. Once more takes it back
+    const { date, meal } = at(), own = rows(date, meal), off = own.length === 1 && isSkipped(own[0]);
+    if (meal === DRINKS || date > today() || (off ? false : own.length || (meal === MY_DINNER && linesOf(date, meal).length))) return '';
+    return tile(I.skip, off ? 'Skipped' : 'I skipped it', `data-act="${off ? 'skip-off' : 'skipped'}" data-date="${date}" data-meal="${meal}" aria-pressed="${off}"`);
+  }
+  acts['skip-off'] = (b) => eat.restore(b.dataset.date, b.dataset.meal, []);
   acts['food-create'] = () => { const { date, meal } = at(); eat.editFood({}, { date, meal }); };
   acts['recipe-import'] = () => { location.hash = '#/new'; setTimeout(() => $('#from')?.focus(), 80); };
 
@@ -155,16 +162,17 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   acts['find-tab'] = (b) => { tab = b.dataset.tab; q = ''; draw(); $(`[data-act=find-tab][data-tab=${tab}]`)?.focus({ preventScroll: true }); };
 
   function finderHtml() { // the part around the list, which stays while someone types
-    const tiles = TILES[tab](), find = tab === 'all' ? eat.boxHtml('eat', at().meal === DRINKS ? 'Search drinks, or 500 ml coke' : 'Search food, or type 2 eggs') : `<div class="search"><div class="with">${I.find}<input class="field" type="search" name="find" autocomplete="off" aria-label="Search ${TABS[tab].toLowerCase()}" placeholder="Search ${TABS[tab].toLowerCase()}"></div></div>`;
+    const find = tab === 'all' ? eat.boxHtml('eat', at().meal === DRINKS ? 'Search drinks, or 500 ml coke' : 'Search food, or type 2 eggs') : `<div class="search"><div class="with">${I.find}<input class="field" type="search" name="find" autocomplete="off" aria-label="Search ${TABS[tab].toLowerCase()}" placeholder="Search ${TABS[tab].toLowerCase()}"></div></div>`;
     const order = SORTS[tab] ? `<select class="pill-btn" name="find-sort" aria-label="Order">${SORTS[tab].map(([k, l]) => `<option value="${k}"${k === sort[tab] ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
     return `<div class="finder-find">${find}</div><div class="line-tabs" role="group" aria-label="Where to look">${Object.entries(TABS).map(([k, l]) => `<button type="button" data-act="find-tab" data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>
-      ${Array.isArray(tiles) ? `<div class="tools-row">${tiles.join('')}</div>` : tiles}${tab === 'all' ? '<div class="again-day" data-part="eat-again"></div>' : ''}<header class="list-head"><h2>${tab === 'all' ? 'History' : TABS[tab]}</h2>${order}</header><div data-part="find-list"></div>${tab === 'all' && kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}`;
+      <div data-part="add-tools"></div><header class="list-head"><h2>${tab === 'all' ? 'History' : TABS[tab]}</h2>${order}</header><div data-part="find-list"></div>${tab === 'all' && kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}`;
   }
 
-  const ORDER = { name: (a, b) => a.name.localeCompare(b.name), protein: (a, b) => (b.line.protein ?? -1) - (a.line.protein ?? -1), kcal: (a, b) => (a.line.kcal ?? 1e9) - (b.line.kcal ?? 1e9), often: (a, b) => b.n - a.n };
+  const toolsHtml = () => { const tiles = TILES[tab](); return Array.isArray(tiles) ? `<div class="tools-row">${tiles.join('')}</div>` : tiles; };
+  const ORDER = { name: (a, b) => a.name.localeCompare(b.name), protein: (a, b) => (b.line.protein ?? -1) - (a.line.protein ?? -1), kcal: (a, b) => (a.line.kcal ?? 1e9) - (b.line.kcal ?? 1e9), often: (a, b) => b.here - a.here || b.n - a.n };
   function found() {
     const drinks = at().meal === DRINKS, c = ctx();
-    if (tab === 'all') { const list = hadBefore(eat.log(), drinks).map((x) => ({ ...x, name: x.line.name })); return (sort.all === 'often' ? list.sort(ORDER.often) : list).slice(0, 40); }
+    if (tab === 'all') { const list = hadBefore(eat.log(), drinks, at().meal).map((x) => ({ ...x, name: x.line.name })); return (sort.all === 'often' ? list.sort(ORDER.often) : list).slice(0, 40); }
     if (tab === 'recipes') return recipes().filter((r) => r.types.includes('drink') === drinks && matches(q, r.name)).map((r) => { const p = food.portion(r); return { name: r.name, line: clean({ name: r.name, ...tidy(p ?? {}), est: !!p && !p.own }), sub: '1 serving' }; }).sort(ORDER[sort.recipes]);
     return eat.saved().filter((f) => (!drinks || isDrink(f)) && matches(q, f.name)).map((f) => { // without a usual portion it is 100 g or ml
       const x = weighOne(f.each ? `1 ${f.name}` : f.portion ? `${f.portion} ${f.liquid ? 'ml' : 'g'} ${f.name}` : `100 ${f.liquid ? 'ml' : 'g'} ${f.name}`, { ...c, mine: [f] });
@@ -179,7 +187,8 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
     }
     now = found();
     if (!now.length) return `<p class="nothing">${q ? 'Nothing found.' : tab === 'all' ? 'What you log shows here, to add again with one tap.' : tab === 'recipes' ? 'No recipes yet.' : 'Nothing saved yet. Create a food from its label, or scan its barcode.'}</p>`;
-    return `<ul class="rows">${now.map((x, i) => row(i, x.name, [macrosOf(x.line) ? say(macrosOf(x.line)) : 'macros not known', x.sub ?? (norm(x.name).startsWith(norm(portion(x.line))) ? '' : portion(x.line))].filter(Boolean).join(', '), 'food-open', 'food-add', prefs.food(x.line.name, x.line.details).chips)).join('')}</ul>`;
+    const split = tab === 'all' && now[0].here ? now.findIndex((x) => !x.here) : -1; // where the foods of other meals start
+    return `<ul class="rows">${now.map((x, i) => (i === split && at().meal !== DRINKS ? '<li class="rows-head">Other meals</li>' : '') + row(i, x.name, [macrosOf(x.line) ? say(macrosOf(x.line)) : 'macros not known', x.sub ?? (norm(x.name).startsWith(norm(portion(x.line))) ? '' : portion(x.line))].filter(Boolean).join(', '), 'food-open', 'food-add', prefs.food(x.line.name, x.line.details).chips)).join('')}</ul>`;
   }
   const row = (i, name, sub, open, put, chips = '') => `<li><button type="button" class="row-in" data-act="${open}" data-i="${i}"><b>${esc(name)}</b><small>${esc(sub)}</small>${chips}</button><button type="button" class="add-one" data-act="${put}" data-i="${i}" aria-label="Add ${esc(name)}" title="Add">${I.plus}</button></li>`;
 
@@ -204,7 +213,7 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   acts['bar-foods'] = () => { barOpen = !barOpen; refresh(); };
   function barHtml() { // on a phone: what is in the meal so far, as its foods are not beside the list there
     const { date, meal } = at(), list = real(date, meal), v = sumOf(list);
-    return `<div class="find-bar">${barOpen && list.length ? `<div class="bar-foods">${eat.foodsHtml(meal)}</div>` : ''}${list.length ? `<button type="button" data-act="bar-foods" aria-expanded="${barOpen}"><b>${count(list.length)}${v ? `, ${say(v)}` : ''}</b><small>${barOpen ? 'Hide' : 'See and change'}</small></button>` : '<span class="muted">Nothing added yet</span>'}<a class="btn main" href="#/meals">Done</a></div>`;
+    return `<div class="find-bar">${barOpen && list.length ? `<div class="bar-foods">${eat.foodsHtml(meal)}</div>` : ''}${list.length ? `<button type="button" data-act="bar-foods" aria-expanded="${barOpen}"><b>${count(list.length)}${v ? `, ${say(v)}` : ''}</b><small>${barOpen ? 'Hide' : 'See and change'}</small></button>` : `<span class="muted">${linesOf(date, meal).length ? 'Skipped' : 'Nothing added yet'}</span>`}<a class="btn main" href="#/meals">Done</a></div>`;
   }
 
   // ---------- quick add ----------
@@ -284,5 +293,5 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
     $('#sheet').close();
   };
 
-  return { dayHtml, addHtml, parts: { 'day-top': topHtml, 'day-meals': mealsHtml, 'day-plus': plusHtml, 'add-day': () => esc(wordy(shown())), finder: finderHtml, 'find-list': listHtml, 'add-bar': barHtml } };
+  return { dayHtml, addHtml, parts: { 'day-top': topHtml, 'day-meals': mealsHtml, 'day-plus': plusHtml, 'add-day': () => esc(wordy(shown())), finder: finderHtml, 'add-tools': toolsHtml, 'find-list': listHtml, 'add-bar': barHtml } };
 }

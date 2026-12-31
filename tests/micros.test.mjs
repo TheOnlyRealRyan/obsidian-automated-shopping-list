@@ -62,5 +62,6 @@ test('history has every food once, the latest first, with its last figures', () 
   const log = [row('2026-12-28', 'lunch', 'Oats', { kcal: 1 }), row('2026-12-30', 'breakfast', 'oats', { kcal: 2 }), row('2026-12-29', 'lunch', 'Eggs'), row('2026-12-30', 'drinks', 'Coke'), row('2026-12-30', 'drinks', 'Coffee', { details: 'black' }), row('2026-12-30', 'dinner', 'Takeaways'), row('2026-12-30', 'lunch', 'Skipped'), row('2026-12-30', 'lunch', 'Quick add')];
   assert.deepEqual(hadBefore(log).map((x) => [x.line.name, x.line.kcal, x.n]), [['oats', 2, 2], ['Eggs', 100, 1]]);
   assert.deepEqual(hadBefore(log, true).map((x) => x.line.name), ['Coke']);
+  assert.deepEqual(hadBefore([...log, row('2026-12-31', 'lunch', 'oats', { kcal: 3 }), row('2026-12-20', 'breakfast', 'Toast')], false, 'breakfast').map((x) => [x.line.name, x.line.kcal, x.n, x.here]), [['oats', 2, 3, true], ['Toast', 100, 1, true], ['Eggs', 100, 1, false]]); // the chosen meal first, as it was there
   assert.ok(matches('chick cur', 'Chicken Curry') && !matches('beef', 'Chicken Curry'));
 });
