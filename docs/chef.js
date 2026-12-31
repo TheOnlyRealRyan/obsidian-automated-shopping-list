@@ -1,6 +1,6 @@
 // A little egg with a chef's hat, who tosses something in a pan while the site gets ready. `scarf` is the colour of the person who signs in.
-// The movements are in style.css, slow on purpose: `served` is the end, and `stuck` when Google Drive cannot be reached.
-const TOSSED = [ // one for each step
+// The movements are in style.css, slow on purpose, and `stuck` is for when Google Drive cannot be reached.
+const TOSSED = [ // welcome.js picks one
   '<path d="M-3-7C4-8 6-3 4 2L-1 11C-5 6-7-3-3-7z" fill="#f08a34"/><path d="M-1-7l-4-6M0-7l1-7M1-7l5-5" stroke="#4ea25a" stroke-width="2.5"/>', // carrot
   '<circle r="8.5" fill="#dd4b3e"/><path d="M0-8v-4M0-8l-5-2M0-8l5-2" stroke="#4ea25a" stroke-width="2.5"/>', // tomato
   '<circle cx="-5" cy="-3" r="5.5" fill="#4ea25a"/><circle cx="5" cy="-3" r="5.5" fill="#4ea25a"/><circle cy="-8" r="6" fill="#5fb56c"/><path d="M0 0v9" stroke="#8cc27a" stroke-width="5"/>', // broccoli
@@ -34,7 +34,7 @@ export const chef = (scarf, { hat = 'toque', tool = 'pan' } = {}, still = false)
     <path class="arm rest" d="M26 74c-6 2-8 7-6 12"/>${TOOL[tool] ?? ''}
     <path class="egg" d="M50 40c17 0 27 21 27 38 0 17-12 27-27 27S23 95 23 78c0-17 10-38 27-38z"/>
     <path class="scarf" d="M25 85c14 8 36 8 50 0l1 6c-15 8-37 8-52 0zM49 93l-7 11 8-3 6 4-1-12z"/>
-    <g class="eyes"><circle cx="41" cy="66" r="3.2"/><circle cx="59" cy="66" r="3.2"/></g><path class="glad" d="M37 67c2-4 6-4 8 0M55 67c2-4 6-4 8 0"/>
+    <g class="eyes"><circle cx="41" cy="66" r="3.2"/><circle cx="59" cy="66" r="3.2"/></g>
     <path class="smile" d="M44 74c3 4 9 4 12 0"/><path class="sad" d="M44 78c3-4 9-4 12 0"/><circle class="cheek" cx="34" cy="73" r="3.5"/><circle class="cheek" cx="66" cy="73" r="3.5"/>
     <g class="toque">${HAT[hat] ?? TOQUE}</g>
     <g class="toss"><path class="arm" d="M74 76c4 4 8 5 12 3"/>${still && TOOL[tool] ? '' : '<path class="pan" d="M84 79h8"/><path class="pan bowl" d="M91 76h24c0 6-4 9-12 9s-12-3-12-9z"/>'}</g>

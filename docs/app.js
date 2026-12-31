@@ -668,24 +668,20 @@ function door(message = '', who = person.user()) { // on a device that is signed
 }
 let nameList = null;
 
-// The first time on a device, and after each sign-in: a welcome while the recipes and a small copy of every photo arrive.
+// The first time on a device, and after each sign-in: a welcome while the recipes arrive.
 // `arriving` is remembered for the reload that sets the page up for another person
 const arriving = { get: () => { try { return !!sessionStorage.getItem('arriving'); } catch { return false; } }, set: (on) => { try { if (on) sessionStorage.setItem('arriving', '1'); else sessionStorage.removeItem('arriving'); } catch { /* private window */ } } };
 let greeting = false;
 const ahead = () => plan(0).filter((d) => d.name && d.date && !gone(d)); // the dinners of this week that are still to come
-function about() { // what the welcome says about the person's own things
-  const [d] = ahead(), tonight = d?.date === iso(new Date());
-  return { recipes: recipes().length, tonight: tonight ? d.name : '', next: d && !tonight ? { name: d.name, day: spoken(d.date).split(' ')[0] } : null, favourites: person.me() ? recipes().filter((r) => r.liked).length : 0, gear: collection.gear() };
-}
 async function arrive() {
   if (greeting) return;
   greeting = true;
   document.body.classList.add('out'); $('#side').hidden = true; $('#tabs').innerHTML = $('#nav').innerHTML = '';
   try {
-    await welcome({ box: $('#main'), esc, who: person.me(), about, photos: (tell) => warm(ahead().map((d) => recipe(d.name)?.image).filter(Boolean), tell),
-      read: async () => { if (!store.s.synced) await store.sync().catch((e) => { if (!store.s.synced) throw e; }); await collection.dress(); } });
+    await welcome({ box: $('#main'), esc, who: person.me(), gear: collection.gear(), read: async () => { if (!store.s.synced) await store.sync().catch((e) => { if (!store.s.synced) throw e; }); } });
     greeting = false; arriving.set(false);
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(start).ready.catch(() => {}); else start(); // turning the phone at that moment ends the fade, and nothing else
+    warm(ahead().map((d) => recipe(d.name)?.image).filter(Boolean)); collection.dress();
     pull();
   } catch (e) {
     greeting = false;
@@ -980,7 +976,7 @@ async function pull() {
   } catch { /* the status button reports sync failures */ }
   finally { schedule(); }
 }
-const warm = (first = [], tell) => pictures.warm(recipes().map((r) => r.image).filter(Boolean), [...first, ...swipes.soon().map((r) => r.image).filter(Boolean)], tell, diary.scrap.names());
+const warm = (first = []) => pictures.warm(recipes().map((r) => r.image).filter(Boolean), [...first, ...swipes.soon().map((r) => r.image).filter(Boolean)], null, diary.scrap.names());
 for (const event of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(event, () => {
   const idle = Date.now() - lastActivity;
   lastActivity = Date.now();

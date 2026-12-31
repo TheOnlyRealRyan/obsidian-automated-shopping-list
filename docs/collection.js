@@ -1,6 +1,5 @@
 // The Garden and Album sections of Analytics, the map of the passport, and what the chef of the loading screen wears. This is the small
 // part that is always there; garden.js, passport.js and what they need are fetched the first time one of them is shown.
-const WAIT = 1500; // ms that the loading screen gives the chef to dress
 
 export function collecting(app) {
   const { shared, acts, refresh } = app, got = {}, bad = {}, busy = {};
@@ -15,14 +14,13 @@ export function collecting(app) {
   acts['load-again'] = () => { for (const id in bad) delete bad[id]; refresh(); };
 
   shared.passportMap = (stamps, ink) => (got.map ? got.map.mapHtml(stamps, { esc: app.esc, ink, href: (x) => '#/recipes/' + encodeURIComponent('cuisine:' + x.key) }) : wait('map', 150));
-  const section = (id, label) => ({ id, label, quiet: true, html: (rows, made) => (got.garden ? got.garden[id](rows, made) : wait('garden', 320)) });
+  // The loading screen comes before the notes, so it asks this device what the chef wore last
+  const key = () => 'chef:' + app.person.me(), remember = (g) => app.keep.set(key(), g.outfit());
+  const section = (id, label) => ({ id, label, quiet: true, html: (rows, made) => { if (!got.garden) return wait('garden', 320); remember(got.garden); return got.garden[id](rows, made); } });
 
-  let gear = null;
   return {
     sections: [section('garden', 'Garden'), section('album', 'Album')],
-    gear: () => gear,
-    async dress() { // for the welcome. Without a signal, or when it takes long, the chef comes in the first hat
-      gear = await Promise.race([load('garden').then((g) => g.outfit()).catch(() => null), new Promise((done) => setTimeout(done, WAIT, null))]);
-    },
+    gear: () => app.keep.get(key(), null),
+    dress: () => load('garden').then(remember).catch(() => {}), // for the next time
   };
 }
