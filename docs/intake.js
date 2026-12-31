@@ -74,7 +74,7 @@ function gramsOf({ qty, unit }, row) { // null when one of it has no known weigh
   return each === undefined ? null : qty * each * (w.eaten ?? 1);
 }
 
-function rowOf(food, { eaten, raw }) {
+export function rowOf(food, { eaten, raw }) {
   const dry = /\b(raw|dry|dried|uncooked)\b/i.test(food), list = dry && !eaten.get(keyOf(food)) ? raw : eaten;
   const exact = (s) => list.get(keyOf(s)), bare = food.replace(/\b(?:cooked|boiled|steamed|baked|plain|fresh|raw|dry|uncooked|large|small|medium|big)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   if (/^(?:cooked|grilled|baked|roast(?:ed)?|braaied)\b.*\bchicken(?: (?:breasts?|fillets?|thighs?))*$/i.test(food)) return exact('grilled chicken');

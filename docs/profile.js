@@ -12,8 +12,8 @@ export const USERS = [...MEMBERS, GUEST];
 const EDITS = ['text', 'other', 'scale', 'planit', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
   'idea-new', 'idea-gone', 'idea-plan', 'idea-on', 'score', 'clock-start', 'clock-stop', 'macro-notes', 'swipe', 'swipe-undo', 'swipe-again', 'swipe-clear-all', 'match-plan',
   'was-not', 'photo', 'photo-from', 'recipe-del', 'reorder', 'reorder-save', 'roulette-take', 'tick', 'shop-item', 'shop-move', 'shop-off', 'shop-add', 'shop-own', 'shop-week-on', 'shop-recipe', 'shop-empty', 'shop-clear',
-  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'day-edit', 'slot-del', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'skipped', 'use-macros', 'prefs', 'swap-pick', 'swap-back', 'share', 'share-to', 'share-keep'];
-const FORMS = ['other', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'eat', 'line', 'food', 'goals', 'weight'];
+  'offer', 'offer-swap', 'offer-drop', 'offer-take', 'tags', 'tag', 'favourite', 'clear-plan', 'day-edit', 'slot-del', 'meal', 'meal-off', 'meal-again', 'goals', 'goals-off', 'weight', 'weight-off', 'micro-usual', 'skipped', 'use-macros', 'prefs', 'swap-pick', 'swap-back', 'share', 'share-to', 'share-keep', 'food-add', 'food-open', 'quick', 'keep', 'keep-new', 'keep-add', 'keep-off', 'copy-from', 'copy-this', 'copy-to', 'day-cup'];
+const FORMS = ['other', 'check', 'cost', 'calendar', 'have', 'idea', 'link', 'score', 'macros', 'extra', 'tag', 'recipe', 'password', 'meal', 'eat', 'line', 'food', 'goals', 'weight', 'micro-goal', 'quick', 'keep', 'keep-new', 'copy-to'];
 const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too, so they stay in view
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';

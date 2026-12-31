@@ -13,6 +13,7 @@ import { WEEKS, applyWeeks, isDate } from './dates.js';
 import { MEAL_NOTE, setLine, setMeal, swapMeals } from './mealnote.js';
 import { FOOD_NOTE, setFood } from './foodnote.js';
 import { GOALS, setGoal } from './goalnote.js';
+import { setSaved } from './savednote.js';
 import { MEAL_PLAN, setSlot } from './mealplan.js';
 
 const KEY = 'recipes', CHECKED = 'recipes:checked';
@@ -77,6 +78,7 @@ function apply(op, text) {
   if (op.do === 'line') return { text: setLine(text, op) };
   if (op.do === 'food') return { text: setFood(text, op) };
   if (op.do === 'meal-swap') return { text: swapMeals(text, op) };
+  if (op.do === 'saved') return { text: setSaved(text, op) };
   if (op.doc === 'goals') return { text: setGoal(text, op) };
   if (op.do === 'like') return { text: P.setFavourite(text, op) };
   if (op.do === 'vote') return { text: P.setVote(text, op) };

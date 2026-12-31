@@ -2,13 +2,13 @@
 // The note is read and written in goalnote.js and the sums are in goalsums.js. The script sends each person's note to their own profile only.
 import { MACROS, MY_DINNER, numberOf } from './mealnote.js';
 import { readGoals } from './goalnote.js';
-import { SKIPPED, byDay, favouritePlace, filled, kcalRing, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from './goalsums.js';
+import { SKIPPED, byDay, favouritePlace, filled, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from './goalsums.js';
 import { columns } from './charts.js';
 import { confetti } from './confetti.js';
 import { isSold } from './meals.js';
 import { iso, plus, spoken } from './dates.js';
+import { nutrients } from './nutrients.js';
 
-const COLOUR = { kcal: 'var(--seafood)', protein: 'var(--step1)', carbs: 'var(--step2)', fat: 'var(--step3)' };
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const kg = (n) => (Math.round(n * 10) / 10).toFixed(1) + ' kg';
 const num = (n) => Math.round(n).toLocaleString('en-ZA').replace(/[\s\u00a0,]/g, ' ');
@@ -31,10 +31,8 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
     return Object.fromEntries(MACROS.map((k) => [k, t[k] ? Math.round(t[k] - had.reduce((n, x) => n + (x.v[k] ?? 0), 0)) : null]));
   }
 
-  // ---------- the rings on the Macros tab ----------
+  // ---------- the cards on the Macros tab ----------
 
-  const R = [54, 42, 30, 18]; // the calories outside, then the macros
-  const drawn = (list) => `<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${list.map((r, i) => { const round = 2 * Math.PI * R[i], part = r.closed ? 1 : r.part, arc = (n, color) => (n ? `<circle cx="60" cy="60" r="${R[i]}" stroke="${color}" stroke-linecap="round" stroke-dasharray="${n * round} ${round}"/>` : ''); return `<circle cx="60" cy="60" r="${R[i]}" stroke="var(--raise)"/>${arc(part, COLOUR[r.k])}${arc(r.over, 'var(--over)')}`; }).join('')}</g></svg>`;
   const EDIT = '<button class="icon" data-act="goals" title="Change targets" aria-label="Change targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1zM14.5 6.5l3 3"/></svg></button>';
 
   function gapHtml() { // the latest half-logged day of the last three, once breakfast or lunch is being tracked
@@ -52,7 +50,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
   function ringsHtml() { // for the day that the Macros page is on
     if (!mine()) return '';
     const now = today(), date = meal.shown(), [first] = note().targets, early = !!first && date < first.date, t = early ? targetOn([first], first.date) : on(date), sum = date > now ? meal.sumOn(date) : days().get(date)?.sum;
-    if (!t) return `<div class="goals none"><div><h2>Daily targets</h2><p class="muted">Set your kcal and protein for the day to see what is left, fill the rings and start a protein streak.</p></div><div class="row"><button class="btn" data-act="goals">Set targets</button></div></div>`;
+    if (!t) return `<div class="goals">${nuts.cards(date, null, sum)}<p class="said muted">Set your kcal and protein for the day to see what is left, fill the rings and start a protein streak.</p><div class="row"><button class="btn" data-act="goals">Set targets</button></div></div>`;
     if (date !== now) return cardHtml(date, t, sum, [date > now && sum ? 'Counts what is planned for this day' : '', early ? `Your targets start on ${esc(spoken(first.date))}. This day is held against those` : '']);
     const s = proteinStreak(days(), note().targets, now), start = monday(now), was = title(plus(start, -7)), so = title(start);
     setTimeout(() => cheer(now, rings(t, sum), s.now));
@@ -60,11 +58,11 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
       so ? `On course for <b>${so.title}</b> this week` : was ? `Last week: <b>${was.title}</b>. ${esc(was.why)}` : ''], gapHtml());
   }
   function cardHtml(date, t, sum, lines, more = '') {
-    const list = [kcalRing(t, sum), ...rings(t, sum)].filter(Boolean), open = t.kcal ? t.kcal - Math.round(sum?.kcal ?? 0) : null;
-    return `<div class="goals">${EDIT}<div class="now-left"><div class="rings">${drawn(list)}</div><div><h2>${date === today() ? 'Today' : esc(spoken(date).replace(/^(\w{3})\w*/, '$1'))}</h2>${open === null ? '' : `<p class="big${open < 0 ? ' over' : ''}"><b>${num(Math.abs(open))}</b> kcal ${open < 0 ? 'over' : date < today() ? 'under' : 'left'}</p>`}
-      <ul>${list.map((r) => `<li><i class="key" style="background:${COLOUR[r.k]}"></i><span>${r.k === 'kcal' ? 'kcal' : cap(r.k)}</span><b>${num(r.n)} <small>of ${num(r.of)}${r.k === 'kcal' ? '' : ' g'}</small></b></li>`).join('')}</ul></div></div>
-      ${lines.filter(Boolean).map((l) => `<p class="said">${l}</p>`).join('')}${more}</div>`;
+    return `<div class="goals">${EDIT}${nuts.cards(date, filled(t), sum)}${lines.filter(Boolean).map((l) => `<p class="said">${l}</p>`).join('')}${more}</div>`;
   }
+  // The target that a day is held against: one before the first target has that one, as on the cards
+  const against = (date) => { const [first] = note().targets, t = mine() ? on(date) ?? (first && date < first.date ? targetOn([first], first.date) : null) : null; return t && filled(t); };
+  const nuts = nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared }, { targetOn: against, own: () => note().micros ?? {} });
   shared.rings = ringsHtml;
 
   function cheer(date, list, streak) { // once a day for each: the protein target, and all three rings

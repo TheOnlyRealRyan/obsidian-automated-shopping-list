@@ -27,8 +27,9 @@ export function cupIn(line) { // { kind, milk, ml, sugar } of a line that was lo
   const m = said.match(/^(\d+(?:\.\d+)?) ml (full cream milk|low fat milk|skim milk)/), s = said.match(/(?:^|, )(\d+(?:\.\d+)?) tsp sugar$/);
   return m || s || said === 'black' || volume ? { kind, ...(volume ? { volume: Number(volume[1]) } : {}), milk: m?.[2] ?? MILKS[0], ml: Number(m?.[1] ?? 0), sugar: Number(s?.[1] ?? 0) } : null;
 }
+export const cupParts = (kind, cup) => [[kind, cup.volume ?? WATER], [cup.milk, cup.ml * 1.03], ['sugar', cup.sugar * SPOON]].filter(([, g]) => g); // [food, grams]
 export function cupLine(kind, cup, { eaten }) {
-  const parts = [[kind, cup.volume ?? WATER], [cup.milk, cup.ml * 1.03], ['sugar', cup.sugar * SPOON]].filter(([, g]) => g).map(([name, g]) => times(eaten.get(name), g / 100));
+  const parts = cupParts(kind, cup).map(([name, g]) => times(eaten.get(name), g / 100));
   return { name: kind === 'tea' ? 'Tea' : 'Coffee', details: cupText(cup), ...tidy(total(parts)), est: true };
 }
 export function lastCup(kind, log, date) { // how the latest one up to that date was made, or null
