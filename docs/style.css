@@ -1081,10 +1081,18 @@ section > .costs:first-child { margin-top: 0; } section > .costs:first-child tbo
   :is(.recipes, .stock, .shopping) .find .row { flex: none; } :is(.recipes, .stock, .shopping) .find .btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; position: relative; } :is(.recipes, .stock, .shopping) .find .btn b { position: absolute; top: -4px; right: -4px; }
 }
 
-/* A search box (seek.js): the glass stands where the text starts. Once the box is chosen the ring closes and the handle stands up as the cursor, which then takes over */
-.seek { position: relative; display: flex; flex: 1 1 150px; min-width: 0; } .find .seek input, .seek input { flex: 1; width: 100%; min-width: 0; caret-color: transparent; } .seek input:focus { caret-color: var(--text); transition: caret-color 0s .24s; } .my-foods > .seek { flex: none; }
+/* A search box (seek.js): the glass stands where the text starts. Once the box is chosen it is squashed into a blob, which bounces up as the cursor; the real one then takes over */
+.seek { position: relative; display: flex; flex: 1 1 150px; min-width: 0; } .find .seek input, .seek input { flex: 1; width: 100%; min-width: 0; caret-color: var(--text); } .my-foods > .seek { flex: none; }
 .seek svg { position: absolute; left: 17px; top: calc(50% - 11px); width: 22px; height: 22px; overflow: visible; pointer-events: none; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; opacity: 0; } .seek svg * { vector-effect: non-scaling-stroke; } .hero .seek svg { left: 21px; }
-.seek circle { transform: translate(10.5px, 10.5px); } .seek path { transform: translate(18.2px, 18.2px) rotate(-45deg); } .seek input:placeholder-shown + svg { opacity: .8; }
-.seek input:placeholder-shown:focus + svg { opacity: 0; transition: opacity 0s .24s; } .seek input:focus + svg circle { transform: translate(0, 12px) scale(0); } .seek input:focus + svg path { transform: translate(0, 12px) scaleY(2.4); }
-@media (prefers-reduced-motion: no-preference) { .seek svg * { transition: transform .22s cubic-bezier(.4, 0, .2, 1); } }
-@media (prefers-reduced-motion: reduce) { .seek input:focus, .seek input:placeholder-shown:focus + svg { transition: none; } }
+.seek g { transform-origin: 12px 22px; } .seek rect { rx: 14px; fill: var(--text); stroke: none; opacity: 0; } .seek input:placeholder-shown + svg { opacity: .8; }
+.seek input:placeholder-shown:focus + svg { opacity: 0; } .seek input:focus + svg g { transform: scale(1.4, .15); }
+@media (prefers-reduced-motion: no-preference) {
+  .seek g { transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); } .seek input:focus + svg g { animation: seek-drop .56s; transition: none; } .seek input:focus + svg rect { animation: seek-line .56s; }
+  .seek input:placeholder-shown:focus { animation: seek-caret .56s step-end; } .seek input:placeholder-shown:focus + svg { animation: seek-out .56s step-end; } @keyframes seek-caret { from { caret-color: transparent; } } @keyframes seek-out { from { opacity: .8; } }
+  @keyframes seek-drop { 0% { transform: none; animation-timing-function: ease-out; } 12% { transform: translateY(-2px) scale(.92, 1.08); animation-timing-function: ease-in; } 32% { transform: scale(1.4, .15); opacity: 1; } 32.1%, 100% { transform: scale(1.4, .15); opacity: 0; } }
+  @keyframes seek-line {
+    0%, 31.9% { opacity: 0; x: 0px; y: 17px; width: 22px; height: 6px; } 32% { opacity: 1; x: 0px; y: 17px; width: 22px; height: 6px; animation-timing-function: ease-out; }
+    46% { x: -3px; y: 19px; width: 27px; height: 4px; animation-timing-function: ease-in; } 56% { x: 0px; y: 9px; width: 9px; height: 13px; rx: 14px; animation-timing-function: ease-out; } 66% { x: -1px; y: -4px; width: 2px; height: 27px; rx: 1px; animation-timing-function: ease-in-out; }
+    79% { x: -2px; y: 7px; width: 4px; height: 15px; rx: 2px; animation-timing-function: ease-in-out; } 90% { x: -.75px; y: 0px; width: 1.5px; height: 23px; rx: .75px; } 100% { opacity: 1; x: -.75px; y: 2px; width: 1.5px; height: 20px; rx: .5px; }
+  }
+}
