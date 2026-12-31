@@ -179,11 +179,12 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
     const d = linesOf(date, meal).length ? null : last(date, [meal]);
     return `<div class="row">${d ? `<button class="btn same" data-act="eat-copy" data-date="${d}" data-meals="${meal}"><span>Same as ${esc(dayName(d, date))}<small>${esc(linesOf(d, meal).map((l) => l.name).join(', '))}</small></span></button>` : ''}${date <= today() && meal !== DRINKS ? `<button class="btn" data-act="skipped" data-date="${date}" data-meal="${meal}">I skipped it</button>` : ''}</div>`;
   }
-  function wholeHtml() { // every meal and the total
+  function byMealHtml() { // the totals of every meal, without its foods
     const { date } = at(), list = SUB.map((s) => { const l = date ? linesOf(date, s === 'dinner' ? MY_DINNER : s) : [], v = l.map(macrosOf).filter(Boolean); return { label: cap(s), l, v: v.length ? total(v) : null, gap: l.length > v.length }; }), some = list.filter((x) => x.v);
     const cells = (v) => MACROS.map((k) => `<td>${v && v[k] !== null ? Math.round(v[k]) : ''}</td>`).join('');
-    return `<h3>The whole day</h3><div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${list.map((x) => `<tr><td>${x.label}<small>${esc(x.l.map((l) => l.name + (l.planned ? ', planned' : '')).join(', ') || 'Nothing yet')}</small></td>${cells(x.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((x) => x.v)))}</tr></tfoot>` : ''}</table></div>${list.some((x) => x.gap) ? '<p class="muted small">Foods without macros are not in the total yet.</p>' : ''}`;
+    return `<div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${list.map((x) => `<tr><td>${x.label}</td>${cells(x.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((x) => x.v)))}</tr></tfoot>` : ''}</table></div>${list.some((x) => x.gap) ? '<p class="muted small">Foods without macros are not in the total yet.</p>' : ''}`;
   }
+  const wholeHtml = () => `<h3>Macros by meal</h3>${byMealHtml()}`;
   Object.assign(shared, { 'eat-lines': () => linesHtml(), 'eat-day': dayHtml, 'eat-see': seeHtml, 'eat-drop': dropHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
   const boxHtml = (id, hint = '2 eggs, 75 g chocolate') => `<form data-form="eat" novalidate><div class="search"><label for="${id}-text">Add what you had</label><div class="with"><input class="field" id="${id}-text" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="${hint}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-drop">${SCAN_ICON}<button class="btn main">Add</button></div><div data-part="eat-see" role="status"></div><ul class="drop" id="${id}-drop" role="listbox" aria-label="Suggestions" data-part="eat-drop"></ul></div><p class="problem" role="alert"></p></form>`;
   const bodyHtml = (id) => (at().meal === DRINKS ? sips.body : '') + `<div data-part="eat-lines"></div>${at().meal === DRINKS ? '' : boxHtml(id)}<div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
@@ -460,7 +461,7 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
   const page = dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms, sheet, refresh, prefs }, {
     today, shown, at, kind, linesOf, rows, add, ask, ctx, lineOf, clean, lineSheet, saved, head, shut, three, typedIn, facts, boxHtml, macroText, planned, log: () => all().list, cups: sips.body,
     names: SUB, mealOf, labelOf, dates: (date, meal, n) => { const out = []; for (let d = last(date, [meal]); d && out.length < n; d = last(d, [meal])) out.push(d); return out; },
-    go: (date) => { day = date; draw(); }, open: (meal) => { over = { date: shown(), meal }; daySheet(); }, diary: (date) => openDay(date), toast, cup: (b) => { over = { date: shown(), meal: DRINKS }; acts.cup(b); over = null; },
+    go: (date) => { day = date; draw(); }, open: (meal) => { over = { date: shown(), meal }; daySheet(); }, byMealHtml, toast, cup: (b) => { over = { date: shown(), meal: DRINKS }; acts.cup(b); over = null; },
   });
   pages.meals = {
     title: 'Macros',

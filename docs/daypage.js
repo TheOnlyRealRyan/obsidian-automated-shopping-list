@@ -112,9 +112,9 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   const plusHtml = () => `<button type="button" class="fab" data-act="pop" data-menu="plus" aria-expanded="${menu === 'plus'}" aria-label="Add" title="Add">${I.plus}</button>${menu === 'plus' ? popHtml([[I.meal, `Log ${labelOf(kind())}`, `href="#/meals/${labelOf(kind())}"`], [I.scan, 'Scan barcode', 'data-act="scan"'], [I.quick, 'Quick add', 'data-act="quick"'], [I.scale, 'Log weight', 'data-act="weight"'], [I.food, 'My foods', 'href="#/meals/foods"']]) : ''}`;
   acts['day-meal'] = (b) => { if (rows(shown(), b.dataset.meal).length || linesOf(shown(), b.dataset.meal).length) eat.open(b.dataset.meal); else location.hash = `#/meals/${labelOf(b.dataset.meal)}`; };
   acts['day-cup'] = eat.cup;
-  acts['day-diary'] = () => eat.diary(shown());
+  acts['by-meal'] = () => sheet(`${head('Macros by meal')}<div class="in by-meal"><p class="muted">${esc(cap(spoken(shown())))}</p>${eat.byMealHtml()}</div>`);
 
-  const dayHtml = () => { menu = ''; return `<div class="hero day-view"><div data-part="day-top"></div><div class="day-cols"><div data-part="rings"></div><section class="day-meals"><header><h2>Meals</h2><button type="button" class="link" data-act="day-diary">View diary</button></header><div class="stack-cards" data-part="day-meals"></div><p class="muted only">Only on your profile.</p></section></div><div class="fab-at" data-part="day-plus"></div></div>`; };
+  const dayHtml = () => { menu = ''; return `<div class="hero day-view"><div data-part="day-top"></div><div class="day-cols"><div class="day-macros"><div data-part="rings"></div><button type="button" class="pill-btn" data-act="by-meal">Macros by meal</button></div><section class="day-meals"><h2>Meals</h2><div class="stack-cards" data-part="day-meals"></div></section></div><div class="fab-at" data-part="day-plus"></div></div>`; };
 
   // ---------- one meal to add to ----------
 
