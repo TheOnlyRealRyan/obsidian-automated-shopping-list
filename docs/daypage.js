@@ -4,7 +4,7 @@ import { isSkipped, monday } from './goalsums.js';
 import { macrosOf, say, settle } from './meals.js';
 import { MY_DINNER } from './mealnote.js';
 import { DRINKS, cupIn, groupCups, isDrink } from './drinks.js';
-import { plus, spoken } from './dates.js';
+import { iso, plus, spoken } from './dates.js';
 import { intake, tidy, weighOne } from './intake.js';
 import { readSaved } from './savednote.js';
 import { norm } from './vault.js';
@@ -71,22 +71,31 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
 
   let menu = ''; // the one that is open: a meal, or 'plus'
   const shutMenu = () => { if (menu) { menu = ''; refresh(); } };
-  document.addEventListener('click', (e) => { if (menu && !e.target.closest?.('[data-act=pop]')) shutMenu(); });
+  document.addEventListener('click', (e) => { if (menu && !e.target.closest?.('[data-act=pop], .calendar > :not(.month)')) shutMenu(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { const b = $('[data-act=pop][aria-expanded=true]'); shutMenu(); b?.focus(); } });
-  acts.pop = (b) => { menu = menu === b.dataset.menu ? '' : b.dataset.menu; refresh(); $('.pop')?.scrollIntoView({ block: 'nearest' }); };
+  acts.pop = (b) => { if (b.dataset.menu === 'calendar') month = shown().slice(0, 8) + '01'; menu = menu === b.dataset.menu ? '' : b.dataset.menu; refresh(); $('.pop')?.scrollIntoView({ block: 'nearest' }); };
   const popHtml = (items) => `<div class="pop">${items.filter(Boolean).map(([icon, label, attrs]) => (attrs.startsWith('href') ? `<a ${attrs}>${icon}${label}</a>` : `<button type="button" ${attrs}>${icon}${label}</button>`)).join('')}</div>`;
 
   // ---------- the day ----------
 
+  // The calendar under the title. It is drawn here and not the browser's own, which could open twice for one tap
+  let month = ''; // the first day of the month in view
+  const short = (date, options) => new Date(date).toLocaleDateString('en-ZA', { ...options, timeZone: 'UTC' });
+  const brief = (date) => (Math.abs(Date.parse(date) - Date.parse(today())) <= 864e5 ? wordy(date) : `${short(date, { weekday: 'short' })} ${Number(date.slice(8))} ${short(date, { month: 'short' })}`); // short enough for one line on a phone
+  const monthBy = (first, n) => { const d = new Date(first); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); };
+  function calendarHtml(date, dates) {
+    const now = today(), end = plus(now, 28), next = monthBy(month, 1), days = Array.from({ length: Math.round((Date.parse(next) - Date.parse(month)) / 864e5) }, (_, i) => plus(month, i)), blank = Math.round((Date.parse(month) - Date.parse(monday(month))) / 864e5);
+    const step = (n, icon, label, off) => `<button type="button" class="icon" data-act="day-month" data-n="${n}" aria-label="${label}"${off ? ' disabled' : ''}>${icon}</button>`;
+    return `<div class="pop calendar" role="group" aria-label="Choose a day"><header>${step(-1, I.left, 'Month before')}<b role="status">${short(month, { month: 'long', year: 'numeric' })}</b>${step(1, I.right, 'Month after', next > end)}</header><div class="month">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<span aria-hidden="true">${d}</span>`).join('')}${days.map((d, i) => `<button type="button" data-act="day-go" data-date="${d}"${i ? '' : ` style="grid-column:${blank + 1}"`} aria-pressed="${d === date}"${d === now ? ' aria-current="date"' : ''}${dates.has(d) ? ' class="logged"' : ''}${d > end ? ' disabled' : ''} aria-label="${esc(cap(spoken(d)))}${dates.has(d) ? ', logged' : ''}">${Number(d.slice(8))}</button>`).join('')}</div></div>`;
+  }
+  acts['day-month'] = (b) => { month = monthBy(month, Number(b.dataset.n)); refresh(); };
   function topHtml() { // the date, and the week around it with a tick for every day that has something logged
     const date = shown(), now = today(), start = monday(date), dates = loggedOn(eat.log()), n = logStreak(dates, now), step = (k, icon, label) => { const to = plus(date, k), off = to > plus(now, 28); return `<button type="button" class="icon" data-act="day-go" data-date="${to}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}>${icon}</button>`; };
     const day = (d) => { const done = dates.has(d); return `<button type="button" data-act="day-go" data-date="${d}" aria-pressed="${d === date}"${d === now ? ' aria-current="date"' : ''} class="${done ? 'logged' : ''}${d > now ? ' ahead' : ''}" aria-label="${esc(cap(spoken(d)))}${done ? ', logged' : ''}"><span>${new Date(d).toLocaleDateString('en-ZA', { weekday: 'narrow', timeZone: 'UTC' })}</span><i>${done ? I.tick : Number(d.slice(8))}</i></button>`; };
-    return `<div class="day-top"><label class="switcher"><h1>${esc(wordy(date))}</h1>${I.down}<input type="date" name="day-pick" value="${date}" max="${plus(now, 28)}" aria-label="Choose a day"></label><div class="row">${date === now ? '' : `<button type="button" class="pill-btn" data-act="day-go" data-date="${now}">Today</button>`}<a class="icon" href="#/analytics/macros" title="Progress" aria-label="Progress">${I.chart}</a></div></div>
+    return `<div class="day-top"><div class="day-title"><button type="button" class="switcher" data-act="pop" data-menu="calendar" aria-expanded="${menu === 'calendar'}" aria-label="${esc(cap(spoken(date)))}. Choose a day" title="Choose a day"><h1>${esc(brief(date))}</h1>${I.down}</button>${menu === 'calendar' ? calendarHtml(date, dates) : ''}</div><div class="row">${date === now ? '' : `<button type="button" class="pill-btn" data-act="day-go" data-date="${now}">Today</button>`}<a class="icon" href="#/analytics/macros" title="Progress" aria-label="Progress">${I.chart}</a></div></div>
       <div class="week-strip">${step(-7, I.left, 'Week before')}<div class="seven" role="group" aria-label="Days of the week">${[0, 1, 2, 3, 4, 5, 6].map((k) => day(plus(start, k))).join('')}</div>${step(7, I.right, 'Week after')}<a class="flame${n ? ' lit' : ''}" href="#/analytics/macros" aria-label="${n} ${n === 1 ? 'day' : 'days'} in a row with something logged" title="Days in a row with something logged">${FLAME}<b>${n}</b></a></div>`;
   }
   acts['day-go'] = (b) => eat.go(b.dataset.date);
-  document.addEventListener('change', (e) => { if (e.target.name === 'day-pick' && /^\d{4}-\d\d-\d\d$/.test(e.target.value)) eat.go(e.target.value); });
-  document.addEventListener('click', (e) => { if (e.target.name === 'day-pick') try { e.target.showPicker(); } catch { /* it opens by itself, or the date is typed */ } });
 
   function mealCard(s) {
     const date = shown(), meal = mealOf(s), list = linesOf(date, meal), had = list.filter((l) => !isSkipped(l)), v = sumOf(had), own = rows(date, meal), open = had.filter((l) => l.kcal === null).length;
