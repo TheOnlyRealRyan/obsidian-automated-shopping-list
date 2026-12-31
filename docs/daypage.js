@@ -73,7 +73,7 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   const shutMenu = () => { if (menu) { menu = ''; refresh(); } };
   document.addEventListener('click', (e) => { if (menu && !e.target.closest?.('[data-act=pop], .calendar > :not(.month)')) shutMenu(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { const b = $('[data-act=pop][aria-expanded=true]'); shutMenu(); b?.focus(); } });
-  acts.pop = (b) => { if (b.dataset.menu === 'calendar') month = shown().slice(0, 8) + '01'; menu = menu === b.dataset.menu ? '' : b.dataset.menu; refresh(); $('.pop')?.scrollIntoView({ block: 'nearest' }); };
+  acts.pop = (b) => { if (b.dataset.menu === 'calendar') month = shown().slice(0, 8) + '01'; menu = menu === b.dataset.menu ? '' : b.dataset.menu; refresh(); $('.mcard .pop')?.scrollIntoView({ block: 'nearest' }); };
   const popHtml = (items) => `<div class="pop">${items.filter(Boolean).map(([icon, label, attrs]) => (attrs.startsWith('href') ? `<a ${attrs}>${icon}${label}</a>` : `<button type="button" ${attrs}>${icon}${label}</button>`)).join('')}</div>`;
 
   // ---------- the day ----------
