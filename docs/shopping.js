@@ -4,7 +4,7 @@ import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle, listText } from './aisles.js';
 import { ANY, cleanExtra, mealLine, matchMeals, readExtra, readMeals, shopItems } from './shop.js';
-import { PENCIL, SLIDERS, svg, offChip } from './lean.js';
+import { PENCIL, svg, offChip, filtersButton } from './lean.js';
 import { priceOf } from './costs.js';
 import { iso, spoken } from './dates.js';
 import { GIFT } from './surprise.js';
@@ -100,7 +100,9 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
   // ---------- the page ----------
 
   const icon = (act, label, path, more = '') => `<button type="button" class="icon" data-act="${act}" title="${label}" aria-label="${label}"${more}>${svg(path)}</button>`;
-  const toolsHtml = () => `${icon('shop-own', 'Add your own item', PLUS)}<a class="icon" href="#/have" title="In my fridge" aria-label="In my fridge">${svg(FRIDGE)}</a>${icon('share-list', 'Share', SHARE)}<button type="button" class="icon${tool.shop ? ' on' : ''}" data-act="tool" data-where="shop" data-v="filters" title="Filters" aria-label="Filters" aria-expanded="${!!tool.shop}">${svg(SLIDERS)}${order() === 'aisle' ? '' : '<i></i>'}</button>`;
+  const toolsHtml = () => `${icon('shop-own', 'Add your own item', PLUS)}<a class="icon" href="#/have" title="In my fridge" aria-label="In my fridge">${svg(FRIDGE)}</a>${icon('share-list', 'Share', SHARE)}`;
+  const filterHtml = () => filtersButton('shop', !!tool.shop, order() === 'aisle' ? 0 : 1);
+  const sought = () => norm($('[data-shop-search]')?.value ?? '').split(/\s+/).filter(Boolean); // what is typed in the search box of the page
   const barHtml = () => (tool.shop ? `<div class="seg" role="group" aria-label="Show the list">${ORDERS.map(([v, t]) => `<button type="button" data-act="shop-order" data-v="${v}" aria-pressed="${order() === v}">${t}</button>`).join('')}</div>` : '');
 
   function row(i) {
@@ -120,7 +122,12 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
   function listHtml() {
     const list = items(), going = (i) => leaving.has(i.key), open = list.filter((i) => !i.have || going(i)), left = list.filter((i) => !i.have).length;
     const ticked = list.filter((i) => i.have && !i.kitchen && !going(i)), home = list.filter((i) => i.kitchen && !going(i));
-    const now = ORDERS.find(([v]) => v === order());
+    const now = ORDERS.find(([v]) => v === order()), words = sought();
+    if (words.length && list.length) { // every item that matches, wherever it is on the page. A recipe's name finds what it needs
+      const hits = list.filter((i) => { const t = norm([i.name, ...i.recipes].join(' ')); return words.every((w) => t.includes(w)); });
+      const part = (title, l) => (l.length ? `<section class="aisle"><h2>${title}</h2><ul class="buy">${l.map(row).join('')}</ul></section>` : '');
+      return `<div class="tally"><p class="count" role="status">${hits.length} of ${list.length} items</p></div>${hits.length ? `<div class="buys">${byAisle(hits.filter((i) => !i.have || going(i))).map(([title, l]) => part(esc(title), l)).join('')}${part('Ticked', hits.filter((i) => i.have && !i.kitchen && !going(i)))}${part('Already in my fridge', hits.filter((i) => i.kitchen && !going(i)))}</div>` : '<p class="muted none">Nothing on the list matches your search.</p>'}`;
+    }
     return `${secretHtml()}${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}<button type="button" class="empty-list" data-act="shop-empty">Clear list</button></div>${tillHtml()}` : '<p class="muted none">The list is empty.</p>'}
       ${open.length ? `<div class="buys">${grouped(open).map(([title, l]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${esc(title)}</h2>` : ''}<ul class="buy">${l.map(row).join('')}</ul></section>`).join('')}</div>` : ''}
       ${folded('ticked', 'Ticked', ticked, `<div class="row">${ticked.some(food) ? '<button type="button" class="btn main" data-act="shop-home">Move to fridge</button>' : ''}<button type="button" class="btn" data-act="shop-clear" aria-label="Remove ticked">Remove</button></div>`, better.scanButton('after'))}${folded('home', 'Already in my fridge', home)}
@@ -130,9 +137,9 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
 
   pages.shopping = {
     title: 'Shopping list',
-    html: () => `<div class="pad shopping"><div class="top"><h1>Shopping list</h1><div class="adds" data-part="shop-adds">${addsHtml()}</div><div class="tools" data-part="shop-tools">${toolsHtml()}</div></div><div class="drawer" data-part="shop-bar">${barHtml()}</div><div data-part="shop">${listHtml()}</div></div>`,
+    html: () => `<div class="pad shopping"><div class="top"><h1>Shopping list</h1><div class="adds" data-part="shop-adds">${addsHtml()}</div><div class="tools" data-part="shop-tools">${toolsHtml()}</div><div class="find"><input type="search" data-shop-search aria-label="Search the shopping list" placeholder="Search the shopping list" autocomplete="off" autocapitalize="none" enterkeyhint="search"><div class="row" data-part="shop-filter">${filterHtml()}</div></div><div class="drawer" data-part="shop-bar">${barHtml()}</div></div><div data-part="shop">${listHtml()}</div></div>`,
     after: () => { leaving.clear(); refresh(); },
-    parts: { shop: listHtml, 'shop-tools': toolsHtml, 'shop-bar': barHtml, 'shop-adds': addsHtml, 'shop-own': () => ownHtml(), 'shop-recipes': () => pickHtml() },
+    parts: { shop: listHtml, 'shop-tools': toolsHtml, 'shop-filter': filterHtml, 'shop-bar': barHtml, 'shop-adds': addsHtml, 'shop-own': () => ownHtml(), 'shop-recipes': () => pickHtml() },
   };
   acts['shop-order'] = (b) => { keep.set('shop order', b.dataset.v); refresh(); };
   acts['shop-fold'] = (b) => { shown[b.dataset.v] = !shown[b.dataset.v]; refresh(); };
@@ -172,7 +179,7 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
     sheet(`<div class="shut"><h2>Add recipe</h2><button class="btn" data-act="close">Done</button></div><div class="in shop-add"><input type="search" class="field" data-shop-find aria-label="Search recipes or ingredients" placeholder="Search recipes or ingredients" autocomplete="off" enterkeyhint="search"><div data-part="shop-recipes">${pickHtml()}</div></div>`, 'tall');
     refresh();
   };
-  document.addEventListener('input', (e) => { if (e.target.matches?.('[data-shop-find]')) { typed = e.target.value; refresh(); } });
+  document.addEventListener('input', (e) => { if (e.target.matches?.('[data-shop-search]')) refresh(); if (e.target.matches?.('[data-shop-find]')) { typed = e.target.value; refresh(); } });
   acts['shop-recipe'] = (b) => {
     const { name } = b.dataset, on = onList(name);
     if (wantedFor(name)) return drop(on);

@@ -8,7 +8,7 @@ export function join({ $, acts, forms, ask, enter, blocked, back }) {
   let access = '';
   function step(hail, fields, go) {
     $('.door .hail').textContent = hail;
-    $('.door form').outerHTML = `<form data-form="${access ? 'join' : 'access'}" novalidate>${fields}<p class="problem" id="problem" role="alert"></p><button class="btn main">${go}</button><button type="button" class="link" data-act="join-back">Back to sign in</button></form>`;
+    $('.door form').outerHTML = `<form data-form="${access ? 'join' : 'access'}" novalidate>${fields}<p class="problem" id="problem" role="alert"></p><button class="btn main">${go}</button><button type="button" class="link" data-act="join-back">Back</button></form>`;
     $('.door .field').focus();
   }
   acts.join = () => {

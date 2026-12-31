@@ -377,9 +377,10 @@ const bookMenuHtml = () => `<button type="button" class="icon" data-act="book-me
 const shutBookMenu = () => { if (bookMenu) { bookMenu = false; refresh(); } };
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-act=book-menu], [data-act=size]')) shutBookMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bookMenu) { shutBookMenu(); $('[data-act=book-menu]')?.focus(); } });
+const plusLink = '<a class="fab" href="#/new" aria-label="Add recipe" title="Add recipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>'; // at the bottom on a phone, beside the title on a computer
 pages.recipes = {
   title: 'Recipes',
-  html: (group = '') => (find.book.group = group, `<div class="pad recipes"><div class="top"><div><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><p class="count" data-part="book-count">${bookCount()}</p></div><div class="row">${group ? '<a class="btn" href="#/recipes">Show all</a>' : ''}<a class="btn main add-recipe" href="#/new">Add recipe</a><div class="book-more" data-part="book-menu">${bookMenuHtml()}</div></div></div>${finder('book')}<div data-part="book">${bookHtml()}</div></div>`),
+  html: (group = '') => (find.book.group = group, `<div class="pad recipes"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all</a>' : ''}<div class="book-more" data-part="book-menu">${bookMenuHtml()}</div>${plusLink}</div></div>${finder('book')}<p class="count" data-part="book-count">${bookCount()}</p><div data-part="book">${bookHtml()}</div><div class="fab-at">${plusLink}</div></div>`),
   after: showImages, parts: { tools: () => toolsHtml('book'), book: bookHtml, 'book-count': bookCount, 'book-menu': bookMenuHtml },
 };
 
@@ -530,7 +531,7 @@ const TABS = [
   ['analytics', 'Analytics', 'Analytics', '<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>'],
   ['new', '', 'Add', '<path d="M12 5v14M5 12h14"/>'],
 ];
-const onTab = (id, page) => page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit'].includes(page));
+const onTab = (id, page) => page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit', 'new'].includes(page));
 const tabs = () => TABS.filter(([id]) => id !== 'meals' || person.macros()); // for who has the macros on
 let open = keep.get('open', []);
 
@@ -552,7 +553,7 @@ function frame(page, arg) {
   $('#tabs').innerHTML = icon('side', 'Show menu', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + tabs().slice(0, -1).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
     `<div class="open">${open.filter((n) => recipe(n)).map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
     `<div class="crumb">${['recipe', 'edit', 'new', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Search (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}${person.button()}`;
-  $('#nav').innerHTML = tabs().map(([id, , label, path]) => `<a href="#/${id}"${onTab(id, page) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
+  $('#nav').innerHTML = tabs().slice(0, -1).map(([id, , label, path]) => `<a href="#/${id}"${onTab(id, page) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
   document.title = page === 'plan' ? 'Dinners' : title + ' - Dinners';
 }

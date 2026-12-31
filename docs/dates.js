@@ -152,7 +152,7 @@ export function dated({ isSide, $, esc, store, plan0, veil, recipe, acts, forms,
   function nav() {
     if (!known()) return '';
     const go = (k, sign, label, off) => `<button type="button" class="btn" data-act="week" data-to="${k}" aria-label="${label}"${off ? ' disabled' : ''}>${sign}</button>`;
-    return `${go(at - 1, '‹', 'Week before', -at >= Math.max(BACK, oldest()))}<div class="which" role="status"><b>${title(at)}</b><small>${range(at)}</small></div>${go(at + 1, '›', 'Week after', at >= 4)}<button type="button" class="btn back" data-act="week" data-to="0" title="Back to this week"${at ? '' : ' disabled'}>Today</button>`;
+    return `${go(at - 1, '‹', 'Week before', -at >= Math.max(BACK, oldest()))}<div class="which" role="status"><b>${title(at)}</b><small>${range(at)}</small></div>${go(at + 1, '›', 'Week after', at >= 4)}<button type="button" class="btn back" data-act="week" data-to="0" title="This week"${at ? '' : ' disabled'}>Today</button>`;
   }
   const pick = () => (known() ? `<div class="seg" role="group" aria-label="Week">${[0, 1].map((k) => `<button type="button" data-act="shop-week" data-to="${k}" aria-pressed="${Math.max(0, at) === k}">${title(k)}</button>`).join('')}</div>` : '');
 

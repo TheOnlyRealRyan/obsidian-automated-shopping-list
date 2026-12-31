@@ -72,7 +72,7 @@ main:focus { outline: none; }
 #nav { display: none; }
 
 #main { flex: 1; width: 100%; }
-.pad { width: 100%; max-width: 1080px; margin: 0 auto; padding: 32px 28px 72px; }
+.pad { width: 100%; max-width: 1336px; margin: 0 auto; padding: 32px 28px 72px; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 18px; }
 
 /* The week: days joined like notes in the graph, coloured by what is for dinner */
@@ -358,11 +358,10 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .order-by { position: relative; cursor: pointer; } .order-by select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .makes-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 8px; } .makes-top .btn { min-height: 34px; gap: 6px; padding: 0 11px; font-size: .875rem; } .makes-top svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .order-by:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; } .pickers .find .order-by { flex: none; width: 44px; padding: 0; } .pickers .find .order-by span { display: none; } .pick-from { display: flex; gap: 8px; } .pick-from input { flex: 1; min-width: 0; } #sheet .pick-from .btn { flex: none; width: 44px; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; } .pick-from .btn span { display: none; } .pick-from svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .order-by.set svg { color: var(--accent); }
 .stock .drawer:not(:empty) { gap: 8px; padding: 12px 14px; } .stock .drawer .line { gap: 6px; } .stock .drawer h3 { font-size: .875rem; } .stock .drawer .chip { min-height: 34px; padding: 0 11px; font-size: .875rem; }
 .stock .buy label { min-height: 40px; padding: 3px 4px; } .stock .buy .amount { font-size: .875rem; color: var(--muted); } .stock .buy .sub { line-height: 1.2; }
-@media (max-width: 860px) { .stock :is(h1, .hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .stock .hunt.find { flex-wrap: nowrap; margin-top: 0; } .stock .find .row { flex: none; gap: 6px; } .stock .find .btn { flex: none; width: 44px; padding: 0; gap: 0; font-size: 0; position: relative; } .stock .find .btn b { position: absolute; top: -4px; right: -4px; } .stock .tally { min-height: 0; margin-bottom: 4px; padding: 8px 0; } .stock .drawer .chip { min-height: 38px; } }
+@media (max-width: 860px) { .stock .hint { display: none; } .stock .tally { min-height: 0; margin-bottom: 4px; padding: 10px 0; } .stock .tally .seg { display: flex; width: 100%; } .stock .tally .seg button { flex: 1 1 auto; padding: 0 6px; } .stock .drawer .chip { min-height: 38px; } }
 .stock .buy li { grid-template-columns: minmax(0, 1fr); } .stock .buy label { align-content: center; min-height: 44px; padding: 6px 4px; } .stock .buy .in b { color: var(--accent); }
 .fridge .count + .list { margin-top: 8px; }
-.stock .drawer:not(:empty) { margin: 10px 0 6px; } .stock .hunt.find { margin-top: 12px; } .stock .tally { min-height: 56px; margin-bottom: 10px; gap: 8px; }
-.hunt { position: sticky; top: var(--bar); z-index: 2; padding: 8px 0; }
+.stock .drawer:not(:empty) { margin: 10px 0 6px; } .stock .tally { min-height: 56px; margin-bottom: 10px; gap: 8px; }
 .buy .have b, .buy .have .amount { text-decoration: line-through; color: var(--muted); font-weight: 400; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
 .check span { font-weight: 400; }
@@ -423,7 +422,6 @@ dialog form { gap: 14px; }
 .door h3 + p { margin: 4px 0 14px; } .door section form { margin-top: 0; }
 
 /* Analytics */
-.stats.pad { max-width: 1180px; }
 .stats { --card: var(--page); --edge2: var(--line); --step1: light-dark(#4a2fb0, #cdbfff); --step2: light-dark(#8468e4, #9379ea); --step3: light-dark(#bba9f5, #654dbb); }
 .stats-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 16px 0 20px; }
 .views { display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: var(--page); box-shadow: var(--lift); overflow-x: auto; scrollbar-width: none; }
@@ -552,7 +550,7 @@ body:has(.save) #toasts { bottom: 84px; }
   #nav a { display: grid; justify-items: center; align-content: center; gap: 2px; height: 60px; color: var(--muted); text-decoration: none; font-size: .8125rem; font-weight: 550; }
   #nav a[aria-current] { color: var(--accent); }
   #nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-  .pad, .stock { padding: 20px 16px 40px; } .fridge { display: block; } .hunt { top: 6px; } .recipe .halves { top: 6px; }
+  .pad, .stock { padding: 20px 16px 40px; } .fridge { display: block; } .recipe .halves { top: 6px; }
   .plan { display: block; }
   .week { padding: 20px 8px 32px; } .week > :not(ol) { margin-left: 8px; margin-right: 8px; }
   .panel { display: none; }
@@ -666,8 +664,7 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 @media (max-width: 860px) { .bed { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 2px; padding: 12px 6px; } .bed.shelf { grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); } .bed span { padding: 1px 3px; font-size: .6875rem; } .bed.shelf span { padding: 0; } .bed .bare { min-height: 44px; } .gear { grid-template-columns: repeat(3, minmax(0, 1fr)); } .stickers { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; } .keeper { width: 118px; height: 128px; } .sky { padding-right: 12px; } }
 
 @media (max-height: 500px) { .cook-clock { padding-top: 2px; padding-bottom: 2px; } }
-@media (max-width: 350px) { #nav a { font-size: .75rem; } #nav:has(a:nth-child(7)) a { font-size: .6875rem; } }
-#nav:has(a:nth-child(7)) { grid-auto-columns: auto; } /* seven do not fit in equal columns */
+@media (max-width: 350px) { #nav a { font-size: .6875rem; } }
 .cheer { overflow: visible; z-index: 9; } .cheer svg { position: absolute; left: calc(50% - 42px); top: 62px; width: 84px; fill: none; } .cheer circle { fill: var(--accent); } .cheer path { stroke: var(--on-accent); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
 .matched { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; } .matched .pic { width: 100%; aspect-ratio: 16 / 9; max-height: 30dvh; border-radius: 12px; overflow: hidden; } .matched h3 { font-size: 1.375rem; } .matched h3 + p { margin-top: -8px; } .matched .row { justify-content: center; } .matched label { display: grid; gap: 4px; width: min(320px, 100%); text-align: left; } .matched select.field { width: 100%; }
 @media (prefers-reduced-motion: no-preference) {
@@ -752,7 +749,7 @@ button.col { cursor: pointer; }
 @media (max-width: 860px) { .detail span, .sum small { display: block; margin: 0; } .detail span:not(:last-child)::after { content: none; } }
 /* The look of the day and add-food screens: a gradient behind the top, soft blocks, pills and round buttons. Meant for other pages too */
 :root { --glow: light-dark(#b299f6, #56359f); --glow2: light-dark(#d3c4fb, #2f2154); --block: light-dark(#ffffff, #29282d); --lift: light-dark(0 1px 4px rgb(60 40 120 / .13), 0 1px 3px rgb(0 0 0 / .3)); --ground: light-dark(#ebe3fe, #161518); }
-.hero { min-height: calc(100dvh - var(--bar)); padding: 24px 28px 96px; background: linear-gradient(var(--glow), var(--glow2) 190px, var(--ground) 440px) no-repeat var(--ground); } .hero > * { max-width: 1080px; margin-inline: auto; }
+.hero { min-height: calc(100dvh - var(--bar)); padding: 24px 28px 96px; background: linear-gradient(var(--glow), var(--glow2) 190px, var(--ground) 440px) no-repeat var(--ground); } .hero > * { max-width: 1280px; margin-inline: auto; }
 .pill-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: light-dark(#e2d8fc, #403d49); color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; } .pill-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; } .pill-btn.small { min-height: 36px; padding: 0 14px 0 10px; font-size: .9375rem; } @media (hover: hover) { .pill-btn:hover { background: var(--accent); color: var(--on-accent); } }
 .switcher { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; border-radius: 8px; } .switcher > svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; } .switcher :is(input, select) { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .switcher:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } .switcher option { color: #25252a; background: #fff; }
 .hero :is(.day-top, .add-top) .icon, .week-strip > .icon { width: 44px; height: 44px; color: var(--text); }
@@ -824,9 +821,8 @@ select.pill-btn { min-height: 38px; font-size: .9375rem; padding: 0 12px; }
 
 
 /* Shopping list */
-.shopping .top { flex-wrap: nowrap; margin-bottom: 4px; } .shopping .tools { flex: none; } .shopping .tools .icon { position: relative; width: 44px; height: 44px; color: var(--text); } .shopping .tools .on { background: var(--tint); color: var(--accent); }
-.shopping .tools i { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.shopping .drawer:not(:empty) { margin-top: 12px; padding: 10px; justify-items: start; } .shopping .none { padding: 12px 0 8px; }
+.shopping .top { display: grid; grid-template: 'title adds tools' 'find find find' 'bar bar bar' / auto 1fr auto; row-gap: 10px; margin-bottom: 4px; } .shopping .adds { grid-area: adds; } .shopping .tools { grid-area: tools; } .shopping .find { grid-area: find; } .shopping .drawer { grid-area: bar; } .shopping .tools .icon { position: relative; width: 44px; height: 44px; color: var(--text); }
+.shopping .drawer:not(:empty) { margin-top: 0; padding: 10px; justify-items: start; } .shopping .none { padding: 12px 0 8px; }
 .shopping .aisle { padding-bottom: 14px; } .shopping .buys { columns: 2 340px; } .shopping .buy label { align-content: center; min-height: 44px; padding: 4px; } .shopping .buy b { justify-self: start; } .buy label:not(:has(.sub)) :is(input, .amount) { grid-row: 1; }
 .done { margin-top: 10px; border-top: 1px solid var(--line); } .done .head, .shop-add .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
 .fold-up { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); } .fold-up h2 { font-size: 1rem; } .fold-up svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .fold-up[aria-expanded=false] svg { transform: rotate(-90deg); }
@@ -839,8 +835,8 @@ select.pill-btn { min-height: 38px; font-size: .9375rem; padding: 0 12px; }
 }
 #sheet .shop-add .buy label:not(:has(input)) { grid-template-columns: 1fr auto; } .shop-add .buy label:not(:has(input)) .amount { grid-column: 2; }
 .adds { display: flex; gap: 8px; margin-right: auto; } .adds .btn { min-height: 38px; padding: 0 12px; } .adds .btn:disabled { opacity: .5; cursor: default; }
-@media (max-width: 860px) { .shopping .top { flex-wrap: wrap; } .shopping .top h1 { flex: 1 1 0; min-width: 0; } .adds { order: 1; width: 100%; } .adds .btn { flex: 1; min-height: 44px; min-width: 0; padding: 0 4px; font-size: .875rem; } }
-@media (max-width: 360px) { .week .top h1 { font-size: 1.375rem; white-space: nowrap; } .shopping .top { gap: 4px; } .shopping h1 { font-size: 1.25rem; white-space: nowrap; } .shopping .tools .icon { width: 40px; } }
+@media (max-width: 860px) { .shopping .top { grid-template: 'title tools' 'find find' 'bar bar' 'adds adds' / 1fr auto; } .shopping .adds { display: flex; width: 100%; } .adds .btn { flex: 1; min-height: 44px; min-width: 0; padding: 0 4px; font-size: .875rem; } }
+@media (max-width: 360px) { .week .top h1 { font-size: 1.375rem; white-space: nowrap; } .shopping h1 { font-size: 1.25rem; white-space: nowrap; } .shopping .tools .icon { width: 40px; } }
 
 /* A recipe in a list: a small photo, the name and the time */
 .slim .pick { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 48px; padding: 4px 8px 4px 4px; } .slim .what { min-width: 0; line-height: 1.25; } .slim .what b { display: block; line-height: 1.25; } .slim .what small { display: block; font-size: .8125rem; color: var(--muted); }
@@ -910,7 +906,7 @@ select.pill-btn { min-height: 38px; font-size: .9375rem; padding: 0 12px; }
    on the page itself buttons and fields are white, in a card they are tinted. New blocks belong in the first list */
 :root { --btn: light-dark(#e6defc, #403d49); --btn-lift: none; --well: light-dark(#eee8fd, #1f1d24); --field: var(--rail); --field-line: var(--line); }
 #main, .shut, .ask, #cook { --btn: var(--page); --btn-lift: var(--lift); --well: var(--page); --field: var(--page); --field-line: transparent; --muted: light-dark(#463e60, #c3bdd4); }
-#main :is(.card, .tile, .banner, .item, .mday, .aisle, .done, .drawer, .callout, .props, .book li, .panel .list li, .week .facts, .cook > section, .halves, form:not(.add), .from, .swipe-card, .fits, .diet, .fridge .panel .inner, .views, .in-meal, .mcard, .nut, .rows li, .tool, .pop, .fun), .cook-list, .timer {
+#main :is(.card, .tile, .banner, .item, .mday, .aisle, .done, .drawer, .callout, .props, .book li, .panel .list li, .week .facts, .cook > section, .halves, form:not(.add, .find), .from, .swipe-card, .fits, .diet, .fridge .panel .inner, .views, .in-meal, .mcard, .nut, .rows li, .tool, .pop, .fun), .cook-list, .timer {
   --btn: light-dark(#e6defc, #403d49); --btn-lift: none; --well: light-dark(#eee8fd, #1f1d24); --field: var(--rail); --field-line: var(--line); --muted: light-dark(#625d73, #aba7b8); }
 #main { background: linear-gradient(var(--glow), var(--glow2) 190px, var(--ground) 440px) no-repeat var(--ground); }
 #main .field:not(form *), #main input[type=search] { box-shadow: var(--btn-lift); }
@@ -949,8 +945,7 @@ select.pill-btn { min-height: 38px; font-size: .9375rem; padding: 0 12px; }
 @media (max-width: 860px) { .week { padding: 20px 8px 32px; } .week .mday { padding-left: 14px; } .cook > section { padding: 12px 16px 16px; } }
 .fridge .panel .inner { padding: 16px 18px; border-radius: 18px; background: var(--page); box-shadow: var(--lift); } .fridge .panel .list { gap: 0; } .fridge .panel .list li { border-radius: 0; box-shadow: none; } .fridge .panel .list li + li { border-top: 1px solid var(--line); }
 #sheet > .in:first-child { background: linear-gradient(var(--glow2), var(--page) 120px); } .save .btn { padding: 0 15px; }
-.hunt.find { padding: 6px; border-radius: 28px; background: var(--page); box-shadow: var(--lift); } .hunt.find input[type=search] { box-shadow: none; }
-.hunt.find { box-shadow: 0 4px 16px rgb(40 20 100 / .2); } .empty-list { color: light-dark(#8f2a14, var(--warn)); }
+.empty-list { color: light-dark(#8f2a14, var(--warn)); }
 @media (max-width: 360px) { #sheet .in > .pickers { padding-inline: 12px; } .pickers .find .btn { padding: 0 8px; } .pickers .find .btn svg { display: none; } }
 
 /* The top of a recipe. Wide: the photo beside the facts, as tall as they are. Narrow: play, with the servings and two equal buttons beside it */
@@ -965,11 +960,11 @@ select.pill-btn { min-height: 38px; font-size: .9375rem; padding: 0 12px; }
 }
 
 /* The recipes page: the title with its count, one line to search, and the list. What is needed less often is in the menu */
-.recipes .top { flex-wrap: nowrap; align-items: center; margin-bottom: 14px; } .recipes .top .row { flex-wrap: nowrap; } .recipes .top .count { margin-top: 2px; } .book-more { position: relative; } .book-more > .icon { width: 44px; height: 44px; color: var(--text); } .book-more .dots { stroke-width: 3.5; } .book-more .pop { top: calc(100% + 4px); right: 0; min-width: 260px; }
+.recipes .top .row { flex-wrap: nowrap; } .recipes > .count { margin-top: 10px; } .book-more { position: relative; } .book-more > .icon { width: 44px; height: 44px; color: var(--text); } .book-more .dots { stroke-width: 3.5; } .book-more .pop { top: calc(100% + 4px); right: 0; min-width: 260px; }
 .pop .photo-size { justify-content: space-between; padding-right: 12px; } .photo-size .size button { min-height: 36px; } .photo-size .seg { box-shadow: none; }
-.recipes .find { flex-wrap: nowrap; } .recipes .drawer:not(:empty) { margin-bottom: 4px; } .recipes [data-part=book] { margin-top: 12px; } .recipes .tally { min-height: 0; padding: 0 0 10px; }
+.recipes .drawer:not(:empty) { margin-bottom: 4px; } .recipes [data-part=book] { margin-top: 8px; } .recipes .tally { min-height: 0; padding: 0 0 10px; }
 .book:is(.small, .medium) .pick { grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; } .book:is(.small, .medium) .thumb { grid-row: 1 / span 2; } .book:is(.small, .medium) .what { align-self: end; } .book:is(.small, .medium) .end { grid-column: 2; grid-row: 2; align-self: start; font-size: .8125rem; }
-@media (max-width: 860px) { .recipes .add-recipe { display: none; } .recipes .find .row { flex: none; } .recipes .find .btn { width: 44px; padding: 0; gap: 0; font-size: 0; position: relative; } .recipes .find .btn b { position: absolute; top: -4px; right: -4px; } .recipes .book { gap: 8px; } }
+@media (max-width: 860px) { .recipes .book { gap: 8px; } }
 
 /* A day of the week: the date, the meals and the buttons on one middle line. The plus is a round button */
 .mday { grid-template-columns: 3.9rem minmax(0, 1fr) 36px 48px; align-items: center; } .week .mday { min-height: 54px; padding-right: 8px; } .week .mday > .plus.plus { justify-self: end; width: 40px; height: 40px; border-radius: 50%; background: var(--btn); } .mday .plus svg { width: 22px; height: 22px; stroke-width: 2.25; }
@@ -980,13 +975,13 @@ select.pill-btn { min-height: 38px; font-size: .9375rem; padding: 0 12px; }
 /* In my fridge: the recipes start level with the ingredients, and a section never runs on into the next column */
 .fridge { display: block; } .stock .aisle { break-inside: avoid; }
 @media (min-width: 861px) {
-  .shelves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px); gap: 14px; align-items: start; } .shelves .panel { top: calc(var(--bar) + 72px); height: auto; max-height: calc(100dvh - var(--bar) - 88px); padding: 0; overflow: auto; border-radius: 18px; } .shelves .panel .inner { height: auto; }
+  .shelves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px); gap: 14px; align-items: start; } .shelves .panel { top: calc(var(--bar) + 16px); height: auto; max-height: calc(100dvh - var(--bar) - 32px); padding: 0; overflow: auto; border-radius: 18px; } .shelves .panel .inner { height: auto; }
   /* the plus of the Macros tab is at the top right */
-  .day-view { position: relative; } .day-view .day-top { padding-right: 58px; } .day-view .fab-at { position: absolute; top: 23px; right: max(28px, calc((100% - 1080px) / 2)); bottom: auto; margin: 0; z-index: 8; } .day-view .fab { width: 46px; height: 46px; box-shadow: var(--lift); } .day-view .fab svg { width: 24px; height: 24px; } .day-view .fab-at .pop { top: 54px; bottom: auto; }
+  .day-view { position: relative; } .day-view .day-top { padding-right: 58px; } .day-view .fab-at { position: absolute; top: 23px; right: max(28px, calc((100% - 1280px) / 2)); bottom: auto; margin: 0; z-index: 8; } .day-view .fab { width: 46px; height: 46px; box-shadow: var(--lift); } .day-view .fab svg { width: 24px; height: 24px; } .day-view .fab-at .pop { top: 54px; bottom: auto; }
 }
 
 /* The links of a recipe: what opens a window with the details is plain text with an arrow, and what goes somewhere or adds something is a small button */
-.props > div { align-items: baseline; } .props > div:has([data-act=macros], [data-act=cost]) { align-items: start; } .shelves { min-width: 0; } .stock .hunt.find { max-width: none; } .props :is(a, .link) { text-decoration: none; } .props .link { padding: 0; text-align: left; }
+.props > div { align-items: baseline; } .props > div:has([data-act=macros], [data-act=cost]) { align-items: start; } .shelves { min-width: 0; } .props :is(a, .link) { text-decoration: none; } .props .link { padding: 0; text-align: left; }
 .props .link:is([data-act=cost], [data-act=macros]) { color: var(--text); } .props .link:is([data-act=cost], [data-act=macros])::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 4px 2px 8px; border: solid var(--accent); border-width: 2px 2px 0 0; rotate: 45deg; }
 .props :is(a, .link:not([data-act=cost], [data-act=macros])), .recipe .callout a[target] { display: inline-block; max-width: 100%; margin: 1px 0; padding: 2px 12px; border-radius: 14px; background: var(--btn); color: var(--accent); font-size: .875rem; font-weight: 600; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; text-decoration: none; }
 .recipe :is(.callout, .cook) a:not([target]) { text-decoration: none; font-weight: 600; }
@@ -1068,3 +1063,20 @@ section > .costs:first-child { margin-top: 0; } section > .costs:first-child tbo
 .slip-scan section { display: grid; gap: 12px; } .slip-scan [hidden] { display: none; } .slip-scan .problem:empty { display: none; } .slip-scan .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .slip-scan .two .field { min-width: 0; } .slip-scan input[type=date] { padding-inline: 12px; } .slip-scan .list-head h3 { margin: 0; } .slip-scan summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; } .slip-scan summary::before { content: '+'; width: 20px; } .slip-scan [open] > summary::before { content: '\2212'; }
 .slip-rows .line { display: flex; align-items: center; gap: 10px; } .slip-rows .line label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; } .slip-rows input[type=checkbox] { flex: none; width: 20px; height: 20px; accent-color: var(--accent); } .slip-rows label > span { min-width: 0; overflow-wrap: anywhere; } .slip-rows small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; } .slip-rows .much { flex: none; text-align: right; } .slip-rows .much b { font-weight: 600; }
 .plain-list.slip-rows > li { padding: 6px 0; } .slip-rows .price-form { gap: 10px; padding: 8px 0 10px; } .slip-rows .price-form label { display: grid; } .slip-rows img { width: 100%; border-radius: 10px; }
+
+/* The same on every page: the title on one line of 44px at one height and with one left edge, then the search box with its buttons.
+   There is no bar around the search box; on a phone its buttons are round, with only the icon */
+.pad, .stock, .week { padding-top: 24px; } .stock { width: 100%; max-width: 1336px; margin-inline: auto; }
+.top { flex-wrap: nowrap; min-height: 44px; margin-bottom: 10px; } .top > *, .top .icon { margin-block: 0; }
+.top h1, .pad > h1:first-child { display: flex; align-items: center; min-height: 44px; } .day-title h1 { line-height: 44px; }
+.ask.find, :is(.recipes, .stock, .shopping) .find { flex-wrap: nowrap; } .find .row { gap: 8px; } .find input[type=search] { min-height: 44px; }
+.stock .find { max-width: none; } .shopping .drawer:empty { display: none; }
+.ask .btn { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: 50%; } .find .btn { min-height: 44px; }
+.recipes .top { height: 44px; } .recipes .filters { margin-top: 0; padding-top: 0; } .titled { align-items: center; min-height: 44px; } .titled .icon { margin-block: 0; }
+.recipes .fab-at { display: none; } .recipes .top .fab { width: 44px; height: 44px; margin-left: 4px; box-shadow: var(--lift); } .recipes .top .fab svg { width: 24px; height: 24px; }
+@media (min-width: 861px) { .my-foods.pad { max-width: 1336px; } .my-foods > * { width: 100%; max-width: 704px; } .plan { padding-inline: max(0px, calc((100% - 1336px) / 2)); } .stock .hint { font-size: .875rem; } }
+@media (max-width: 860px) {
+  .pad, .stock, .week, .hero { padding-top: 12px; }
+  .recipes .top .fab { display: none; } .recipes .fab-at { display: flex; }
+  :is(.recipes, .stock, .shopping) .find .row { flex: none; } :is(.recipes, .stock, .shopping) .find .btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; position: relative; } :is(.recipes, .stock, .shopping) .find .btn b { position: absolute; top: -4px; right: -4px; }
+}

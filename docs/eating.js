@@ -108,7 +108,7 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
   };
   function linesHtml(meal = at().meal, brief = false) { // brief: one of the meals of a whole day, which says once for all of them what a change does. 'foods': only the list
     const { date } = at(), list = date ? linesOf(date, meal) : [], own = rows(date, meal), v = list.map(macrosOf).filter(Boolean), sum = total(v);
-    const back = `<button class="link" data-act="eat-plan" data-meal="${meal}">Back to the meal plan</button>`, changed = meal !== MY_DINNER && own.some((l) => ofPlan(l));
+    const back = `<button class="link" data-act="eat-plan" data-meal="${meal}">Reset to the meal plan</button>`, changed = meal !== MY_DINNER && own.some((l) => ofPlan(l));
     if (!list.length) return `<p class="nothing">${meal === DRINKS ? 'No drinks yet.' : `Nothing yet for ${labelOf(meal)}.`}</p>${changed ? back : ''}`;
     const row = ({ line: l, i, count }) => {
       const m = macrosOf(l), name = esc(l.name), label = count > 1 ? `one of ${count} ${name}` : name;
@@ -220,7 +220,7 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
     if (own.length === 1 && isSkipped(l)) restore(date, meal, []); else change(date, meal, l, []);
     toast(`${l.name} removed.`, ['Undo', () => restore(date, meal, own)], 8000);
   };
-  acts['eat-plan'] = (b) => { const { date, meal } = of(b), own = [...rows(date, meal)]; restore(date, meal, meal === MY_DINNER ? [] : own.filter((l) => !ofPlan(l))); toast(`Back to the meal plan for ${labelOf(meal)}.`, ['Undo', () => restore(date, meal, own)], 8000); };
+  acts['eat-plan'] = (b) => { const { date, meal } = of(b), own = [...rows(date, meal)]; restore(date, meal, meal === MY_DINNER ? [] : own.filter((l) => !ofPlan(l))); toast(`Reset to the meal plan for ${labelOf(meal)}.`, ['Undo', () => restore(date, meal, own)], 8000); };
 
   // ---------- one line ----------
 

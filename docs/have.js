@@ -179,8 +179,8 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
 
   pages.have = {
     title: 'In my fridge',
-    html: () => `<div class="fridge"><section class="stock"><div data-part="finished">${fresh.card()}</div><h1>Currently in my fridge</h1><p class="muted hint" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
-      <form data-form="have" class="hunt find"><input type="search" data-have aria-label="Search ingredients" placeholder="Search ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"><div class="row" data-part="have-tools">${tools()}</div></form>
+    html: () => `<div class="fridge"><section class="stock"><div data-part="finished">${fresh.card()}</div><div class="top"><h1>In my fridge</h1><p class="muted hint">What you tick also comes off the shopping list.</p></div>
+      <form data-form="have" class="find"><input type="search" data-have aria-label="Search ingredients" placeholder="Search ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"><div class="row" data-part="have-tools">${tools()}</div></form>
       <div class="drawer" data-part="have-filters">${filters()}</div><div class="tally" data-part="have-views">${views()}</div><div class="shelves"><div data-part="have-rows">${rows()}</div>
       <section class="panel" aria-label="What can I make"><div class="inner"><div class="makes-top"><h2>What can I make</h2><div data-part="makes-order">${order('makes')}</div></div><div data-part="makes">${makes()}</div></div></section></div></section></div>`,
     after: () => { show(view); refresh(); },
