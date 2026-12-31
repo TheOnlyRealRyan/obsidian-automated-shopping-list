@@ -831,7 +831,6 @@ button.col { cursor: pointer; }
 @media (max-width: 560px) {
   .import-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .import-actions .btn { padding: 0 4px; gap: 4px; font-size: .85rem; white-space: normal; }
-  .import-actions [data-pick=saved] { grid-column: 1 / -1; grid-row: 2; }
 }
 
 /* Diet, allergies and dislikes: what is wrong with a dish, the ingredients that cause it, and Swap */
@@ -868,6 +867,10 @@ button.col { cursor: pointer; }
 .slim.large .pick { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; padding: 0 0 4px; border-radius: 14px; } .slim.large .thumb { grid-column: 1 / -1; width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 14px; } .slim.large .thumb svg { width: 120px; }
 .slim.large .what { padding-left: 4px; } .slim.large .what b { font-size: 1.0625rem; } .slim.large .end { grid-column: 2; padding-right: 4px; line-height: 1.5; } .slim.large .star { position: absolute; top: 8px; right: 8px; border-radius: 50%; background: var(--page); }
 @media (max-width: 860px) { .size button { min-height: 42px; } .size { margin: 1px 0; } .tally.sized { margin-top: 6px; } }
+
+/* Importing from other profiles */
+.take { display: grid; gap: 6px; list-style: none; } .take li { border-radius: 16px; background: var(--rail); } .slim.take .pick { grid-template-columns: auto 40px minmax(0, 1fr) auto; min-height: 56px; padding: 6px 12px; cursor: pointer; } .take input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); } .take .end { grid-column: 4; }
+.take li:has(:checked) { background: color-mix(in srgb, var(--accent) 14%, var(--page)); } .whose { gap: 8px; } [data-take-foot] .row { flex-wrap: nowrap; } [data-take-foot] .btn { flex: 1; }
 
 /* Sharing a recipe */
 .share li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }

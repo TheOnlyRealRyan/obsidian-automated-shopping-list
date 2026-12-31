@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as V from '../docs/vault.js';
 import * as S from '../docs/share.js';
-import { PLANNERS } from '../docs/people.js';
+import * as T from '../docs/take.js';
+import { PLANNERS, setPeople } from '../docs/people.js';
 import { bookOf } from '../docs/store.js';
 import { world } from './sync.test.mjs';
 
@@ -84,4 +85,28 @@ test('a guest can add nothing, and a folder that is gone is made again', async (
   drive.delete(folder.id); for (const f of [...drive.values()]) if (f.parents[0] === folder.id) drive.delete(f.id);
   await ryan.sync(); await abby.sync(); assert.deepEqual([names(ryan), names(abby)], [['Lasagna'], []]);
   abby.add(fresh('Soup')); await settle(abby); await abby.sync(); assert.deepEqual(names(abby), ['Soup']);
+});
+
+test('importing copies what is picked from other profiles, and offers nothing that is there already', async () => {
+  const w = world(), ryan = await as(w, 'Ryan'), abby = await as(w, 'Abby'), leandre = await as(w, 'Leandre');
+  abby.add(fresh('Lasagna', { ingredients: '9 eggs' }), fresh('Pap')); leandre.add(fresh('Pap', { ingredients: '1 pap' })); for (const s of [abby, leandre]) await settle(s);
+  for (const s of [ryan, abby, leandre]) await s.sync();
+  const all = () => T.offers(ryan.view().books, 'Ryan');
+  assert.deepEqual([all().list.map((o) => o.name + ' ' + o.label), all().labels.map((l) => l.label), all().had], [['Lasagna Abby', 'Pap Abby', 'Pap Leandre'], ['Abby', 'Leandre'], 0]);
+  ryan.add(...T.copies(all().list, ryan.view().books, 'Ryan')); await settle(ryan);
+  assert.deepEqual(names(ryan), ['Lasagna', 'Lasagna from Abby', 'Pap', 'Pap from Leandre']);
+  assert.deepEqual([read(ryan, 'Lasagna').ingredients, read(ryan, 'Lasagna from Abby').ingredients, read(ryan, 'Pap').from], ['1 egg', '9 eggs', 'Abby']);
+  assert.deepEqual([all().list.length, all().had], [0, 3]);
+  ryan.add({ doc: 'recipe/pap', do: 'edit', fields: { ingredients: '2 pap' } }); await settle(ryan); await abby.sync();
+  assert.equal(read(abby, 'Pap').ingredients, '1 onion');
+  leandre.add(...T.copies(T.offers(leandre.view().books, 'Leandre').list, leandre.view().books, 'Leandre')); await settle(leandre); await abby.sync();
+  assert.ok(names(leandre).includes('Lasagna')); assert.deepEqual(names(abby), ['Lasagna', 'Pap']);
+});
+
+test('who signed up can be imported from, and can import', async () => {
+  setPeople([{ name: 'Zed', slug: 'zed' }]);
+  const book = (...l) => new Map(l.map(([n, t]) => [V.norm(n), { name: n, text: V.newRecipe(n, { ingredients: t, directions: '' }) }]));
+  const books = { recipe: book(['Curry', '1 onion']), 'recipe-abby': book(), 'recipe-leandre': book(), 'recipe-zed': book(['Soup', '1 leek']) };
+  assert.deepEqual([T.offers(books, 'Micaela').list.map((o) => o.label), T.offers(books, 'Zed').list.map((o) => o.label)], [['Zed'], ['Ryan and Micaela']]);
+  setPeople([]);
 });

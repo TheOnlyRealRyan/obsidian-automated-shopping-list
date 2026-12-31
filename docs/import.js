@@ -1,5 +1,6 @@
 // A recipe from a link: the script in the vault owner's Google account reads the web page, and this file finds the recipe in it.
 // Nearly every recipe site describes its recipes for search engines, as JSON-LD or as itemprop attributes. That is what is read.
+import { takeButton } from './take.js';
 import { shrink } from './photo.js';
 import { svg } from './lean.js';
 import { TYPES, cleanName } from './vault.js';
@@ -299,6 +300,7 @@ export function importing({ $, esc, store, forms, acts }) {
           <button class="btn" type="button" data-act="pick-recipe" data-pick="scan">${svg('<path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M7 9h10M7 12h10M7 15h6"/>')}Scan recipe</button>
           <button class="btn" type="button" data-act="pick-recipe" data-pick="saved">${svg('<path d="M3 6h7l2 2h9v11H3zM3 11h18"/>')}Use a saved copy</button>
           <button class="btn" type="button" data-act="pick-recipe" data-pick="dish">${svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 4-5 5 6"/>')}Choose photo</button>
+          ${takeButton}
         </div>
         <input type="file" hidden name="dish" data-import-file accept="image/*">
         <input type="file" hidden name="saved" data-import-file accept=".html,.htm,.json,.jsonld">

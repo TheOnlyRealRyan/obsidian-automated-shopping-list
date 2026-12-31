@@ -30,6 +30,7 @@ import { importing } from './import.js';
 import { photos } from './photo.js';
 import { remove } from './remove.js';
 import { ownerOf, sharing as shareable } from './share.js';
+import { takeButton, taking } from './take.js';
 import { exporting } from './export.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
@@ -341,7 +342,7 @@ pages.plan = {
 
 // ---------- recipes ----------
 
-const NO_BOOK = () => `<div class="stack" style="margin-top:14px"><p>You have no recipes yet.</p><p class="muted">Add your first one, or ask someone to share one of theirs with you.</p>${route()[0] === 'plan' ? '<div><a class="btn" href="#/new">Add recipe</a></div>' : ''}</div>`;
+const NO_BOOK = () => `<div class="stack" style="margin-top:14px"><p>You have no recipes yet.</p><p class="muted">Add your first one, or import some from the other profiles.</p><div class="row import-actions">${route()[0] === 'plan' ? '<a class="btn" href="#/new">Add recipe</a>' : ''}${takeButton}</div></div>`;
 const bookHtml = () => {
   if (!recipes().length) return NO_BOOK();
   const list = search('book'), group = groupOf(recipes(), find.book.group);
@@ -1006,7 +1007,7 @@ const better = betterPrices({ ...app, price, toBuyLines: () => list.toBuy() }), 
 const make = makeit({ ...app, food, list, show: shownLine, redraw: redrawCook });
 cheaper({ ...app, price, tips: better, show: shownLine, size: serve.say, redraw: redrawCook });
 const fromLink = importing(app), photo = photos({ ...app, pictures }), exporter = exporting({ ...app, pictures, copy: (...a) => copy(...a) });
-const share = shareable(app);
+const share = shareable(app); taking({ ...app, slim, thumb });
 const removing = remove({ ...app, ask, plannedOn: (r) => plannedOn(r, [0, 1]), cooks: (name) => past.read(store.view().history).filter((x) => V.norm(x.name) === V.norm(name)).length,
   left: (name) => { dirty = false; open = open.filter((n) => V.norm(n) !== V.norm(name)); keep.set('open', open); location.replace(bookAt); } });
 
