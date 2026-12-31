@@ -6,6 +6,8 @@ export const SLIDERS = '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5
 // `n`: how many are on. `more`: further attributes, such as disabled
 export const toolButton = (where, key, label, icon, on, n = 0, more = '') => `<button type="button" class="btn${on ? ' on' : ''}" data-act="tool" data-where="${where}" data-v="${key}" aria-expanded="${on}"${more}>${svg(icon)}${label}${n ? `<b aria-label="${n} on">${n}</b>` : ''}</button>`;
 export const filtersButton = (where, on, n, more) => toolButton(where, 'filters', 'Filters', SLIDERS, on, n, more);
+// The order of a list, apart from the filters as it hides nothing: a button with the select over it. `list`: [value, label]
+export const orderButton = (list, now, set, data, label = 'Order by') => `<label class="btn order-by${set ? ' set' : ''}" title="Order by">${svg('<path d="M7 5v14M3.500 15.500L7 19l3.500-3.500M17 19V5M13.500 8.500L17 5l3.500 3.500"/>')}<span aria-hidden="true">${list.find(([v]) => v === now)?.[1] ?? ''}</span><select ${data} aria-label="${label}">${list.map(([v, l]) => `<option value="${v}"${v === now ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
 export const offChip = (label, data) => `<button type="button" class="chip" ${data} aria-label="Take off ${label}">${label}<span aria-hidden="true">×</span></button>`;
 
 export const CHECK = svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>');

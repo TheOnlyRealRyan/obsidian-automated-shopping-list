@@ -10,7 +10,7 @@ import { readRecipe } from '../docs/vault.js';
 import { factsOf } from '../docs/facts.js';
 import { clock, spoken as spell, times as timesIn } from '../docs/cook.js';
 import { lookup, score, uses } from '../docs/switcher.js';
-import { allItems, covers, fridgeItems, mainItems, matching, mostHad, mostUsed, rankByHave, sharing, sift } from '../docs/have.js';
+import { allItems, byHome, counter, covers, fridgeItems, mainItems, matching, mostHad, mostUsed, rankByHave, sharing, sift } from '../docs/have.js';
 
 const R = (name, o = {}) => ({ name, tags: ['recipe'], types: [], season: [], cuisine: '', minutes: null, madeAt: null, scale: 1, ingredients: '', ...o });
 const NOW = new Date(2026, 11, 26, 12).getTime(), ago = (days) => new Date(NOW - days * 86400000);
@@ -104,6 +104,9 @@ test('in my fridge: every ingredient once, ticked by what is at home, and filter
   assert.equal(matching(all, '').length, all.length);
   const ranked = rankByHave([{ r: R('Short'), items: ['egg', 'rice'] }, { r: R('Long'), items: ['egg', 'rice', 'peas', 'ham', 'leek', 'corn'] }], ['egg', 'rice', 'peas']);
   assert.deepEqual([ranked, mostHad(ranked)].map((l) => l.map((x) => x.r.name)), [['Short', 'Long'], ['Long', 'Short']]);
+  const book = [R('None', { ingredients: 'tofu\nkale\nleek' }), R('Zero', { ingredients: 'tofu' }), R('Long', { ingredients: 'egg\npeas\nham' }), R('Short', { ingredients: 'egg\npeas' })], count = counter(['egg', 'peas']);
+  assert.deepEqual([...book].sort(byHome(count)).map((r) => r.name), ['Short', 'Long', 'None', 'Zero']);
+  assert.deepEqual(count(book[2]), { got: 2, total: 3 });
   assert.deepEqual(mostUsed(items).map((i) => [i.key, i.uses]), [['lime', 2], ['chicken thigh', 1], ['red onion', 1], ['salt', 1]]);
 });
 

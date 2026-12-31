@@ -5,7 +5,7 @@ import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle } from './aisles.js';
 import { atHome, readSections } from './shop.js';
-import { filtersButton, offChip, svg } from './lean.js';
+import { filtersButton, offChip, orderButton } from './lean.js';
 
 // Assumed to be in every kitchen, so they neither count nor show as missing
 const STAPLE = /^(?:salt|(?:fine |coarse |sea |kosher )?salt|(?:ground |black |white )*pepper|water|ice|sugar|flour|cornflour|(?:olive|sunflower|vegetable|canola|avocado|cooking|coconut) oil|oil|(?:cooking )?spray|bay leaf|bay leaves|baking powder|bicarbonate of soda)$/;
@@ -89,6 +89,13 @@ export const sift = (items, { section, planned, often, lacking }, { needed, kept
 // The other order of the list: what the most recipes use first, equal ones from A to Z
 export const mostUsed = (items) => [...items].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
 
+// The same count for any recipe: { got, total }, the main ingredients at home and all of them
+export function counter(mine) {
+  const known = new WeakMap();
+  return (r) => { if (!known.has(r)) { const items = mainOf(r); known.set(r, { got: items.filter((i) => mine.some((h) => covers(h, i))).length, total: items.length }); } return known.get(r); };
+}
+export const byHome = (count) => (a, b) => { const x = count(a), y = count(b); return y.got - x.got || (x.got && x.total - y.total); }; // without any at home the order stays as it was
+
 // The other order of those recipes: the most ingredients at home first, however long the recipe is
 export const mostHad = (ranked) => [...ranked].sort((a, b) => b.got - a.got || a.total - b.total || a.r.name.localeCompare(b.r.name));
 
@@ -120,7 +127,7 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
   const MORE = { planned: 'For planned dinners', often: `In ${OFTEN} or more recipes`, lacking: 'Not in my fridge' };
   const on = () => Object.entries(only).filter(([k, v]) => v && (k !== 'lacking' || shown() === 'all')); // the filters that are on
   const ORDERS = { items: { section: 'Shop section', most: 'Most recipes' }, makes: { best: 'Best match', most: 'Most in my fridge' } };
-  const order = (of) => `<label class="btn order-by${by[of] === 'most' ? ' set' : ''}" title="Order by">${svg('<path d="M7 5v14M3.500 15.500L7 19l3.500-3.500M17 19V5M13.500 8.500L17 5l3.500 3.500"/>')}<span aria-hidden="true">${ORDERS[of][by[of]]}</span><select data-have-order="${of}" aria-label="Order ${of === 'makes' ? 'recipes' : 'ingredients'} by">${Object.entries(ORDERS[of]).map(([v, l]) => `<option value="${v}"${v === by[of] ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`; // apart from the filters, as it hides nothing; the select lies over the button
+  const order = (of) => orderButton(Object.entries(ORDERS[of]), by[of], by[of] === 'most', `data-have-order="${of}"`, `Order ${of === 'makes' ? 'recipes' : 'ingredients'} by`);
   const tools = () => order(shown() === 'makes' ? 'makes' : 'items') + filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
 
   function views() { // what to show, and the filters that are on, unless the text box is in use or the open filters show themselves

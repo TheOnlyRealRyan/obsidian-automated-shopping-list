@@ -7,11 +7,12 @@
 //   | 2026-12-28 | Lunch     | Ryan, Micaela | [[Fish Tacos]] |
 //   | 2026-12-28 | Dinner    | Micaela       | [[Lasagna]]   |  a separate dinner, in place of the shared one
 //   | 2026-12-28 | Dinner    | Abby          | Same as Ryan and Micaela |  whatever the shared dinner is, also when it changes
+import { byHome } from './have.js';
 import { cellName, cleanName, eolOf, lines, norm, readPlan, rebuild, tableWith } from './vault.js';
 import { history } from './vault-scripts.js';
 import { MATCHERS, MEMBERS, PLANNERS } from './people.js';
 import { BACK, daysOf, gone, iso, readWeeks, shortDay, spoken } from './dates.js';
-import { BIN, CHECK, PENCIL } from './lean.js';
+import { BIN, CHECK, PENCIL, orderButton } from './lean.js';
 
 export const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'];
 export const SAME = 'Same as Ryan and Micaela';
@@ -103,7 +104,7 @@ const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
 
 // ---------- on the page ----------
 
-export function mealplan({ prefs, $, esc, keep, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
+export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
   const me = () => person.me(), pair = () => !PLANNERS[me()], partner = () => MATCHERS.find((p) => p !== me());
   let read = {}, their = {};
   const slots = () => { const text = store.view().mealplan; if (read.text !== text) read = { text, list: readSlots(text) }; return read.list; };
@@ -241,6 +242,7 @@ export function mealplan({ prefs, $, esc, keep, store, person, wide, when, misse
 
   // ---------- Add to meal plan: the day, the meal, who it is for, and what it is ----------
 
+  let byFridge = false; // the order of the recipes to choose from
   let form = null; // { dates, date, meal, together, name, given: it was opened for that name, was, q }
   const PART = { breakfast: ['Breakfast', 'Oats, eggs...'], lunch: ['Lunch', 'Sandwich, leftovers...'], dinner: ['Dinner', 'Search recipes or type a dinner'], snack: ['Snack', 'Fruit, biltong...'] };
   const both = () => (pair() ? `${partner()} and me` : 'With Ryan and Micaela');
@@ -253,13 +255,16 @@ export function mealplan({ prefs, $, esc, keep, store, person, wide, when, misse
     const list = recipes().filter((r) => (words.length ? words.every((w) => norm([r.name, r.cuisine, r.tags.join(' '), r.ingredients].join(' ')).includes(w)) : fits(r)));
     if (words.length) list.sort((a, b) => norm(b.name).includes(q) - norm(a.name).includes(q));
     else if (dinner) list.sort((a, b) => (a.madeAt ?? 0) - (b.madeAt ?? 0));
+    const hand = byFridge && !words.length && atHand();
+    if (hand) list.sort(byHome(hand.of));
+    const at = (r) => { const x = hand && hand.any && hand.of(r); return x && x.total ? `${x.got} of ${x.total} in my fridge` : ''; };
     const old = before.filter((n) => words.every((w) => norm(n).includes(w))).slice(0, 6), seen = new Set(old.map(norm));
-    return [...old.map((n) => ({ name: n, r: recipe(n), sub: 'Planned before' })), ...list.filter((r) => !seen.has(norm(r.name))).map((r) => ({ name: r.name, r, sub: r.time }))];
+    return [...old.map((n) => ({ name: n, r: recipe(n), sub: 'Planned before' })), ...list.filter((r) => !seen.has(norm(r.name))).map((r) => ({ name: r.name, r, sub: [at(r), r.time].filter(Boolean).join(', ') }))];
   }
   function listHtml() {
     const typed = cleanName(form.q), list = found(), extra = form.meal === 'dinner' && !typed ? ['Leftovers', 'Takeaways', 'Eating out'] : [];
     const own = typed && !recipe(typed) && !list.some((x) => norm(x.name) === norm(typed));
-    return `${own ? `<button type="button" class="btn main own" data-act="slot-pick" data-name="${esc(typed)}">Add “${esc(typed)}”</button>` : ''}${extra.length ? `<div class="row">${extra.map((n) => `<button type="button" class="chip" data-act="slot-pick" data-name="${n}">${n}</button>`).join('')}</div>` : ''}
+    return `${byFridge && !typed && !atHand().any ? '<p class="muted">Nothing is ticked in your fridge yet.</p>' : ''}${own ? `<button type="button" class="btn main own" data-act="slot-pick" data-name="${esc(typed)}">Add “${esc(typed)}”</button>` : ''}${extra.length ? `<div class="row">${extra.map((n) => `<button type="button" class="chip" data-act="slot-pick" data-name="${n}">${n}</button>`).join('')}</div>` : ''}
       <ul class="list">${list.map((x) => `<li><button type="button" class="pick" data-act="slot-pick" data-name="${esc(x.name)}">${node(x.r, x.r ? '' : 'empty')}<b>${esc(x.name)}</b><span class="sub">${esc(x.sub)}${x.r ? prefs.badge(x.r) : ''}</span></button></li>`).join('')}</ul>${!list.length && !typed ? '<p class="muted">Type what it is, or part of a recipe’s name.</p>' : ''}`;
   }
   function there() { // the dinner that this one takes the place of
@@ -273,7 +278,7 @@ export function mealplan({ prefs, $, esc, keep, store, person, wide, when, misse
     if (joining() && form.was && !form.name) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>.` : 'They have no dinner planned yet.'} Your plan follows it if they change it.</p><div class="row"><button type="button" class="btn main" data-act="slot-save">Save</button><button type="button" class="btn" data-act="slot-off">Remove</button></div>`;
     if (joining() && (now || form.name)) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>. Your plan follows it if they change it.` : `<b>${esc(form.name)}</b> becomes the dinner for all three of you.`}</p><button type="button" class="btn main" data-act="slot-save">${now ? 'Join them' : 'Add for everyone'}</button>`;
     if (form.name) return `${who}${form.given ? '' : `<div class="field-of"><h3>What</h3><div class="chosen">${node(recipe(form.name), recipe(form.name) ? '' : 'empty')}<b>${esc(form.name)}</b><button type="button" class="link" data-act="slot-other">Change</button></div></div>`}${note}<div class="row"><button type="button" class="btn main" data-act="slot-save">${form.was ? 'Save' : 'Add'}</button>${form.was ? `${recipe(form.name) ? `<a class="btn" href="${link(form.name)}">Open recipe</a>` : ''}<button type="button" class="btn" data-act="slot-off">${form.was.who.length > 1 && pair() ? 'Remove for everyone' : 'Remove'}</button>` : ''}</div>`;
-    return `${who}${joining() ? '<p class="muted">They have no dinner planned yet. Choose one for all three, or join whatever it will be.</p><button type="button" class="btn" data-act="slot-save">Join them anyway</button>' : ''}${note}<div class="field-of"><h3>What</h3><input type="search" class="field" data-slot-q value="${esc(form.q)}" placeholder="${esc(PART[form.meal][1])}" aria-label="What to eat" autocomplete="off" enterkeyhint="search"><div data-slot-list>${listHtml()}</div></div>`;
+    return `${who}${joining() ? '<p class="muted">They have no dinner planned yet. Choose one for all three, or join whatever it will be.</p><button type="button" class="btn" data-act="slot-save">Join them anyway</button>' : ''}${note}<div class="field-of"><h3>What</h3><div class="pick-from"><input type="search" class="field" data-slot-q value="${esc(form.q)}" placeholder="${esc(PART[form.meal][1])}" aria-label="What to eat" autocomplete="off" enterkeyhint="search">${orderButton([['usual', form.meal === 'dinner' ? 'Not had lately' : 'A to Z'], ['kitchen', 'Most in my fridge']], byFridge ? 'kitchen' : 'usual', byFridge, 'data-slot-order', 'Order recipes by')}</div><div data-slot-list>${listHtml()}</div></div>`;
   }
   const usual = () => pair() && form.meal === 'dinner'; // dinner is together unless said otherwise, and the rest is not
   function draw() {
@@ -323,6 +328,7 @@ export function mealplan({ prefs, $, esc, keep, store, person, wide, when, misse
   acts['slot-save'] = () => save();
   acts['slot-off'] = () => { const { was } = form; run([slotOp(was, without(was))], `${norm(was.name) === norm(SAME) ? 'Dinner with Ryan and Micaela' : was.name} removed.`); };
   document.addEventListener('input', (e) => { if (form && e.target.dataset.slotQ !== undefined) { form.q = e.target.value; $('#sheet [data-slot-list]').innerHTML = listHtml(); } });
+  document.addEventListener('change', (e) => { if (form && e.target.dataset.slotOrder !== undefined) { byFridge = e.target.value === 'kitchen'; draw(); } });
   document.addEventListener('change', (e) => { if (form && e.target.dataset.slotDay !== undefined) { form.date = e.target.value; draw(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.slotQ !== undefined && !e.isComposing) { e.preventDefault(); $('#sheet [data-slot-list] [data-act=slot-pick]')?.click(); } });
 
