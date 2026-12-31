@@ -1004,3 +1004,11 @@ h2.made { display: flex; align-items: center; gap: 8px; }
 body.docked #tabs > .tab { display: none; } #side > [data-part], #drawer > [data-part] { overflow: auto; overscroll-behavior: contain; }
 #sheet .files { padding: 0; font-size: 1rem; overflow: visible; }
 #me > .out { margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+
+/* Dinner roulette on a phone: everything fits on one screen, also with the longest name after a spin. The wheel takes the height that is left */
+@media (max-width: 860px) and (min-height: 501px) {
+  .roulette > .seg button { white-space: nowrap; } @media (max-width: 360px) { .roulette > .seg button { padding: 0 7px; font-size: .8125rem; } }
+  #sheet:has(> .roulette) { max-height: 100dvh; } #sheet .roulette { gap: 10px; padding-top: 14px; padding-bottom: calc(18px + var(--foot)); }
+  .roulette .who label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .who .chip { min-height: 44px; }
+  #sheet .wheel { width: min(400px, 100%, max(150px, 100dvh - 366px - var(--foot))); } .roulette .outcome { min-height: 74px; } .roulette h3 { font-size: 1.125rem; line-height: 1.25; text-wrap: balance; }
+}
