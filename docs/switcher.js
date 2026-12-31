@@ -5,6 +5,7 @@ import { svg } from './lean.js';
 import { sendWord } from './week.js';
 import { groupLink, groupsBy } from './sidebar.js';
 import { covers, itemsIn } from './have.js';
+import { seek } from './seek.js';
 
 const plain = (s) => norm(s).normalize('NFD').replace(/\p{M}/gu, '');
 
@@ -91,7 +92,7 @@ export function switcher({ $, person, esc, recipes, node, link, acts, shared, id
   acts.jump = (b) => run(Number(b.dataset.i));
   acts.switcher = () => {
     items = all(); $('#drawer').close();
-    sheet(`<div class="ask find"><input type="search" data-jump role="combobox" aria-expanded="true" aria-controls="jumps" aria-autocomplete="list" aria-label="Search recipes, ingredients or pages" placeholder="Search recipes, ingredients or pages" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" data-act="close" aria-label="Close" title="Close">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div><ul class="jumps" id="jumps" role="listbox" aria-label="Results"></ul><p class="none muted" hidden>Nothing matches. Try part of a name or an ingredient.</p>`, 'tall jump');
+    sheet(`<div class="ask find">${seek(`<input type="search" data-jump role="combobox" aria-expanded="true" aria-controls="jumps" aria-autocomplete="list" aria-label="Search recipes, ingredients or pages" placeholder="Search recipes, ingredients or pages" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">`)}<button type="button" class="btn" data-act="close" aria-label="Close" title="Close">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div><ul class="jumps" id="jumps" role="listbox" aria-label="Results"></ul><p class="none muted" hidden>Nothing matches. Try part of a name or an ingredient.</p>`, 'tall jump');
     draw(); $('#sheet [data-jump]').focus();
   };
   document.addEventListener('input', (e) => { if (e.target.dataset.jump !== undefined) draw(); });

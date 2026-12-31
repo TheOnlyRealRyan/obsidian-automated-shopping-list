@@ -3,6 +3,7 @@
 import { shortDay, spoken } from './dates.js';
 import { readCooks } from './cooks.js';
 import { norm } from './vault.js';
+import { seek } from './seek.js';
 
 const FIRST = 40; // dinners shown before "Show all"
 const MONTH = (key) => new Date(Number(key.slice(0, 4)), Number(key.slice(5)) - 1, 1).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' });
@@ -38,7 +39,7 @@ export function pastlog({ $, esc, store, recipe, link, node, price, meal, person
   function html(cooks, made) {
     example = made ? cooks : null;
     return `<div class="cards"><section class="card full"><header><div><h2>Every dinner</h2><p>Cooked dinners, and leftovers, takeaways and eating out. The latest is first</p></div></header>
-      <input class="field" type="search" data-past value="${esc(q)}" placeholder="Search by name, place or date" aria-label="Search the history" autocomplete="off"><div data-past-list>${list()}</div></section></div>`;
+      ${seek(`<input class="field" type="search" data-past value="${esc(q)}" placeholder="Search by name, place or date" aria-label="Search the history" autocomplete="off">`)}<div data-past-list>${list()}</div></section></div>`;
   }
   const draw = () => { const el = $('[data-past-list]'); if (el) el.innerHTML = list(); };
   acts['past-all'] = () => { all = true; draw(); };

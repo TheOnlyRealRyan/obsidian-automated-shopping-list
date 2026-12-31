@@ -10,6 +10,7 @@ import { readSaved } from './savednote.js';
 import { norm } from './vault.js';
 import { total } from './tally.js';
 import { LABEL_ICON } from './labelscan.js';
+import { seek } from './seek.js';
 
 const QUICK = 'Quick add'; // the name of figures that were typed without a food
 
@@ -46,7 +47,7 @@ const MEAL_ICONS = {
 };
 const I = {
   down: svg('<path d="M6 9l6 6 6-6"/>'), left: svg('<path d="M15 5l-7 7 7 7"/>'), right: svg('<path d="M9 5l7 7-7 7"/>'), tick: svg('<path d="M6 12.500l4 4 8-9"/>'), plus: svg('<path d="M12 5v14M5 12h14"/>'),
-  back: svg('<path d="M20 12H5M11 5l-7 7 7 7"/>'), more: svg('<path d="M5 12h.01M12 12h.01M19 12h.01"/>', 'dots'), find: svg('<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/>'),
+  back: svg('<path d="M20 12H5M11 5l-7 7 7 7"/>'), more: svg('<path d="M5 12h.01M12 12h.01M19 12h.01"/>', 'dots'),
   from: svg('<path d="M9 3H5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h3M12 8h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM18 14.500h-4M15.500 12.500l-2 2 2 2"/>'),
   to: svg('<path d="M15 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-3M12 8H5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1zM6.500 14.500h4M9 12.500l2 2-2 2"/>'),
   save: svg('<path d="M6 3.500h12v17l-6-4.500-6 4.500z"/>'), skip: svg('<circle cx="12" cy="12" r="8.500"/><path d="M6 18 18 6"/>'), undo: svg('<path d="M9 5 4 10l5 5M4 10h10a5.500 5.500 0 0 1 0 11h-3"/>'), edit: svg('<path d="M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19zM14.500 6.500l3 3"/>'),
@@ -134,7 +135,7 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   const sort = { all: 'recent', recipes: 'name', foods: 'name' };
   const tile = (icon, label, attrs) => (attrs.startsWith('href') ? `<a class="tool" ${attrs}>${icon}<b>${label}</b></a>` : `<button type="button" class="tool" ${attrs}>${icon}<b>${label}</b></button>`);
   const TILES = {
-    all: () => (at().meal === DRINKS ? eat.cups : [tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.quick, 'Quick add', 'data-act="quick"'), skipTile()].filter(Boolean)),
+    all: () => [tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.quick, 'Quick add', 'data-act="quick"'), skipTile()].filter(Boolean),
     meals: () => [tile(I.meal, 'Create meal', 'data-act="keep-new"'), tile(I.from, 'Copy previous meal', `data-act="copy-from" data-meal="${at().meal}"`)],
     recipes: () => [tile(I.book, 'Create recipe', 'href="#/new"'), tile(I.link, 'Import', 'data-act="recipe-import"')],
     foods: () => [tile(I.food, 'Create', 'data-act="food-create" aria-label="Create a food"'), tile(I.scan, 'Barcode', 'data-act="scan"'), tile(I.label, 'Label', 'data-act="label"'), tile(I.edit, 'Edit', 'href="#/meals/foods" aria-label="Edit my foods"')],
@@ -162,13 +163,13 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   acts['find-tab'] = (b) => { tab = b.dataset.tab; q = ''; draw(); $(`[data-act=find-tab][data-tab=${tab}]`)?.focus({ preventScroll: true }); };
 
   function finderHtml() { // the part around the list, which stays while someone types
-    const find = tab === 'all' ? eat.boxHtml('eat', at().meal === DRINKS ? 'Search drinks, or 500 ml coke' : 'Search food, or type 2 eggs') : `<div class="search"><div class="with">${I.find}<input class="field" type="search" name="find" autocomplete="off" aria-label="Search ${TABS[tab].toLowerCase()}" placeholder="Search ${TABS[tab].toLowerCase()}"></div></div>`;
+    const find = tab === 'all' ? eat.boxHtml('eat', at().meal === DRINKS ? 'Search drinks, or 500 ml coke' : 'Search food, or type 2 eggs') : `<div class="search"><div class="with">${seek(`<input class="field" type="search" name="find" autocomplete="off" aria-label="Search ${TABS[tab].toLowerCase()}" placeholder="Search ${TABS[tab].toLowerCase()}">`)}</div></div>`;
     const order = SORTS[tab] ? `<select class="pill-btn" name="find-sort" aria-label="Order">${SORTS[tab].map(([k, l]) => `<option value="${k}"${k === sort[tab] ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
     return `<div class="finder-find">${find}</div><div class="line-tabs" role="group" aria-label="Where to look">${Object.entries(TABS).map(([k, l]) => `<button type="button" data-act="find-tab" data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>
-      <div data-part="add-tools"></div><header class="list-head"><h2>${tab === 'all' ? 'History' : TABS[tab]}</h2>${order}</header><div data-part="find-list"></div>${tab === 'all' && kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}`;
+      ${tab === 'all' && at().meal === DRINKS ? eat.cups : '<div data-part="add-tools"></div>'}<header class="list-head"><h2>${tab === 'all' ? 'History' : TABS[tab]}</h2>${order}</header><div data-part="find-list"></div>${tab === 'all' && kind() === MY_DINNER ? '<div data-part="fits"></div>' : ''}`;
   }
 
-  const toolsHtml = () => { const tiles = TILES[tab](); return Array.isArray(tiles) ? `<div class="tools-row">${tiles.join('')}</div>` : tiles; };
+  const toolsHtml = () => `<div class="tools-row">${TILES[tab]().join('')}</div>`; // the buttons for drinks are a part of their own, so they are not put in this one
   const ORDER = { name: (a, b) => a.name.localeCompare(b.name), protein: (a, b) => (b.line.protein ?? -1) - (a.line.protein ?? -1), kcal: (a, b) => (a.line.kcal ?? 1e9) - (b.line.kcal ?? 1e9), often: (a, b) => b.here - a.here || b.n - a.n };
   function found() {
     const drinks = at().meal === DRINKS, c = ctx();

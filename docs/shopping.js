@@ -11,6 +11,7 @@ import { GIFT } from './surprise.js';
 import { itemKey } from './have.js';
 import { readDates } from './useby.js';
 import { packsText, readSizes } from './packs.js';
+import { seek } from './seek.js';
 
 const LEAVE = 750; // how long a ticked item takes to go, as in style.css
 const ORDERS = [['aisle', 'By section'], ['recipe', 'By recipe'], ['name', 'A to Z']];
@@ -137,7 +138,7 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
 
   pages.shopping = {
     title: 'Shopping list',
-    html: () => `<div class="pad shopping"><div class="top"><h1>Shopping list</h1><div class="adds" data-part="shop-adds">${addsHtml()}</div><div class="tools" data-part="shop-tools">${toolsHtml()}</div><div class="find"><input type="search" data-shop-search aria-label="Search the shopping list" placeholder="Search the shopping list" autocomplete="off" autocapitalize="none" enterkeyhint="search"><div class="row" data-part="shop-filter">${filterHtml()}</div></div><div class="drawer" data-part="shop-bar">${barHtml()}</div></div><div data-part="shop">${listHtml()}</div></div>`,
+    html: () => `<div class="pad shopping"><div class="top"><h1>Shopping list</h1><div class="adds" data-part="shop-adds">${addsHtml()}</div><div class="tools" data-part="shop-tools">${toolsHtml()}</div><div class="find">${seek(`<input type="search" data-shop-search aria-label="Search the shopping list" placeholder="Search the shopping list" autocomplete="off" autocapitalize="none" enterkeyhint="search">`)}<div class="row" data-part="shop-filter">${filterHtml()}</div></div><div class="drawer" data-part="shop-bar">${barHtml()}</div></div><div data-part="shop">${listHtml()}</div></div>`,
     after: () => { leaving.clear(); refresh(); },
     parts: { shop: listHtml, 'shop-tools': toolsHtml, 'shop-filter': filterHtml, 'shop-bar': barHtml, 'shop-adds': addsHtml, 'shop-own': () => ownHtml(), 'shop-recipes': () => pickHtml() },
   };
@@ -176,7 +177,7 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
   }
   acts['shop-add'] = () => {
     typed = ''; first = new Set(recipes().filter((r) => wantedFor(r.name)).map((r) => norm(r.name)));
-    sheet(`<div class="shut"><h2>Add recipe</h2><button class="btn" data-act="close">Done</button></div><div class="in shop-add"><input type="search" class="field" data-shop-find aria-label="Search recipes or ingredients" placeholder="Search recipes or ingredients" autocomplete="off" enterkeyhint="search"><div data-part="shop-recipes">${pickHtml()}</div></div>`, 'tall');
+    sheet(`<div class="shut"><h2>Add recipe</h2><button class="btn" data-act="close">Done</button></div><div class="in shop-add">${seek(`<input type="search" class="field" data-shop-find aria-label="Search recipes or ingredients" placeholder="Search recipes or ingredients" autocomplete="off" enterkeyhint="search">`)}<div data-part="shop-recipes">${pickHtml()}</div></div>`, 'tall');
     refresh();
   };
   document.addEventListener('input', (e) => { if (e.target.matches?.('[data-shop-search]')) refresh(); if (e.target.matches?.('[data-shop-find]')) { typed = e.target.value; refresh(); } });

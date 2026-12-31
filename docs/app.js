@@ -54,6 +54,7 @@ import { GIFT, surprises } from './surprise.js';
 import { facts } from './facts.js';
 import { missed as missing, isDish, NOT_COOKED } from './missed.js';
 import { BACK, dated, isDate, iso, gone, shortDay, spoken } from './dates.js';
+import { seek } from './seek.js';
 
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -239,7 +240,7 @@ function active(where) { // the filters that are on: [key, the value that takes 
 let other = false; // the box for the name of a dinner without a recipe
 const noneHtml = () => `<div class="row" role="group" aria-label="Without a recipe">${[...new Set([...NOT_COOKED, ...idea.all().map((i) => i.name)])].map((n) => `<button type="button" class="btn" data-act="text" data-name="${esc(n)}">${esc(n)}</button>`).join('')}<button type="button" class="btn${other ? ' on' : ''}" data-act="other" aria-expanded="${other}">Other</button></div>${other ? `<form data-form="other" class="add"><input class="field" name="name" maxlength="100" aria-label="Name of the dinner" placeholder="Name of the dinner" autocomplete="off" enterkeyhint="done"><button class="btn main">${over() ? 'Save' : 'Plan it'}</button><p class="problem" role="alert"></p></form><p class="muted">Saved by name only, without a recipe. Once cooked, it counts in Analytics.</p>` : ''}`;
 const barHtml = (where) => (tool[where] === 'filters' ? filterBar(where) : tool[where] ? noneHtml() : '');
-const finder = (where) => `<div class="filters lean"><div class="find"><input type="search" data-search="${where}" value="${esc(find[where].q)}" placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search"><div class="row" data-part="tools">${toolsHtml(where)}</div></div><div class="drawer" data-bar="${where}">${barHtml(where)}</div></div>`;
+const finder = (where) => `<div class="filters lean"><div class="find">${seek(`<input type="search" data-search="${where}" value="${esc(find[where].q)}" placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search">`)}<div class="row" data-part="tools">${toolsHtml(where)}</div></div><div class="drawer" data-bar="${where}">${barHtml(where)}</div></div>`;
 const sizes = photoSizes(keep); // of the photos in the list of recipes and in the one beside the plan
 function tallyHtml(where, text) { // how many there are, and the filters that are on
   const book = where === 'book', left = tool[where] === 'filters' ? '' : free(where).map((k) => offChip(`No ${prefs.allergen(k).toLowerCase()}`, freeing(where, k))).join('');

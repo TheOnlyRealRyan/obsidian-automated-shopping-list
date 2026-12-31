@@ -4,6 +4,7 @@ import { norm, readRecipe } from './vault.js';
 import { bookOf } from './store.js';
 import { booksFor, copyFor, plan } from './share.js';
 import { svg } from './lean.js';
+import { seek } from './seek.js';
 
 const ICON = svg('<circle cx="9" cy="8" r="3.500"/><path d="M2.500 19.500c.7-3.600 3.200-5.500 6.500-5.500 1.500 0 2.800.4 3.900 1.100M18 11v8.500M14.800 16.500L18 19.700l3.200-3.200"/>');
 export const takeButton = `<button type="button" class="btn" data-act="take">${ICON}From other profiles</button>`;
@@ -63,7 +64,7 @@ export function taking({ $, esc, store, person, acts, sheet, slim, thumb }) {
     const whose = labels.length > 1 ? `<div class="row whose" role="group" aria-label="Whose recipes">${[{ kind: '', label: 'Everyone' }, ...labels].map(({ kind, label }) => `<button type="button" class="chip" data-act="take-from" data-kind="${kind}" aria-pressed="${!kind}">${esc(label)}</button>`).join('')}</div>` : '';
     sheet(`<div class="shut"><h2>Import from other profiles</h2><button class="btn" data-act="close">Close</button></div><div class="in stack">
       <p class="muted">You get a copy of your own${labels.length === 1 ? ` from ${esc(labels[0].label)}` : ''}. What either of you changes later stays in your own version.</p>
-      <input type="search" class="field" data-take-search placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search">${whose}
+      ${seek(`<input type="search" class="field" data-take-search placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search">`)}${whose}
       <div data-take-list></div><div class="foot" data-take-foot></div></div>`);
     draw();
   };

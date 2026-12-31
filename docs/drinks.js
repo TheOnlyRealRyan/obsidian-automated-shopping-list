@@ -4,6 +4,7 @@
 import { intake, keyOf, read, tidy, times, weighOne } from './intake.js';
 import { total } from './tally.js';
 import { norm } from './vault.js';
+import { seek } from './seek.js';
 
 export const DRINKS = 'drinks';
 export const CUPS = ['coffee', 'tea'];
@@ -133,7 +134,7 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan 
   }
   acts.drinks = () => {
     q = '';
-    sheet(`${head('Add a drink')}<div class="in drink-list"><form data-form="drink" novalidate><div class="with"><input class="field" type="search" name="drink-search" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="Search your drinks, or type one with its amount" placeholder="Search, or 500 ml coke">${scan}</div></form><button type="button" class="btn" data-act="drink-new">New drink from a label</button><div data-part="drink-list"></div></div>`, '', shut());
+    sheet(`${head('Add a drink')}<div class="in drink-list"><form data-form="drink" novalidate><div class="with">${seek(`<input class="field" type="search" name="drink-search" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="Search your drinks, or type one with its amount" placeholder="Search, or 500 ml coke">`)}${scan}</div></form><button type="button" class="btn" data-act="drink-new">New drink from a label</button><div data-part="drink-list"></div></div>`, '', shut());
     refresh();
   };
   document.addEventListener('input', (e) => { if (e.target.name === 'drink-search') { q = e.target.value; refresh(); } });
