@@ -1,7 +1,7 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's and Leandre's own copies of six of them, the meals and goals of Micaela, Abby and Leandre, the recipes of Abby and Leandre in folders of their own, and nothing else in Drive.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's and Leandre's own copies of six of them, the meals and goals of Micaela, Abby and Leandre, the recipes of Abby and Leandre in folders of their own, the same notes of whoever signed up on the site, and nothing else in Drive.
  * A deleted recipe goes to the trash of Drive.
  * It adds photos of recipes to Media/Images, saves recipes as PDF in a folder "Recipe PDFs" in My Drive, and reads the web page of a recipe when the site asks for it.
  *
@@ -13,6 +13,7 @@ const CONFIG = {
   IMAGES: '',  // Media/Images
   FIRST_PASSWORD: '',    // "salt:hash" of the password that works until one is chosen on the site
   GUEST_PASSWORD: '',    // "salt:hash" of the guest's password. Empty: nobody can sign in as a guest
+  ACCESS_PASSWORD: '',   // "salt:hash" of the password that lets somebody sign up on the site. Empty: nobody can
 };
 const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', ideas: 'Dinner ideas.md', history: 'Cooking History.md', kitchen: 'In the kitchen.md', people: 'Dinner People.md', weeks: 'Dinner Weeks.md', meals: 'Meals.md', goals: 'Macro Goals.md', foods: 'My Foods.md', macros: 'Ingredient Macros.md', mealplan: 'Meal Plan.md',
   'plan-abby': 'Dinner Plan Abby.md', 'weeks-abby': 'Dinner Weeks Abby.md', 'shop-abby': 'Shopping List Abby.md', 'kitchen-abby': 'In the kitchen Abby.md', 'history-abby': 'Cooking History Abby.md', 'meals-abby': 'Meals Abby.md', 'meals-micaela': 'Meals Micaela.md', 'goals-micaela': 'Macro Goals Micaela.md', 'goals-abby': 'Macro Goals Abby.md',
@@ -28,6 +29,32 @@ const OWN_RECIPES = { 'recipe-abby': 'Abby', 'recipe-leandre': 'Leandre' };
 const PRIVATE = ['goals', 'goals-micaela', 'goals-abby', 'goals-leandre']; // notes that go only to the profile that asks for its own, and never to a guest
 const GUEST_MAY = ['sync', 'image', 'images']; // the requests that change nothing
 
+// Who signed up on the site: { slug: { name, password: "salt:hash", key } }, in the script property PEOPLE. They have a password and a key
+// of their own, and the same notes as Abby. The four from before share one password and the key KEY
+const FIRST_PEOPLE = ['Ryan', 'Micaela', 'Abby', 'Leandre'], MOST_PEOPLE = 20;
+const slug_ = name => String(name || '').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+const signedUp_ = () => JSON.parse(props_().getProperty('PEOPLE') || '{}');
+const one_ = (people, slug) => (Object.prototype.hasOwnProperty.call(people, slug) ? people[slug] : null);
+const names_ = people => Object.keys(people).map(slug => ({ name: people[slug].name, slug }));
+
+function people_() { // adds the notes of who signed up to the ones the site may use, at the start of each request
+  const people = signedUp_();
+  for (const slug in people) {
+    const name = people[slug].name, first = 'made when ' + name + ' first uses it';
+    const notes = { plan: 'Dinner Plan', weeks: 'Dinner Weeks', shop: 'Shopping List', kitchen: 'In the kitchen', history: 'Cooking History', meals: 'Meals', goals: 'Macro Goals' };
+    for (const k in notes) { LISTS_USED[k + '-' + slug] = notes[k] + ' ' + name + '.md'; MADE_LATER[k + '-' + slug] = first; }
+    OWN_RECIPES['recipe-' + slug] = name;
+    if (!PRIVATE.includes('goals-' + slug)) PRIVATE.push('goals-' + slug);
+  }
+  return people;
+}
+
+// Whether a request may have this note. The goals of someone who signed up are for their own key alone, and that key opens no other goals
+function may_(kind, me) {
+  if (!PRIVATE.includes(kind)) return true;
+  return me ? kind === 'goals-' + me : !one_(signedUp_(), kind.replace(/^goals-?/, ''));
+}
+
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const props_ = () => PropertiesService.getScriptProperties();
@@ -38,8 +65,11 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const run = { sync: sync_, rollover: rollover_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, pdf: pdf_, page: page_, password: password_, guest: guest_ }[q.action], role = role_(q.key);
+    const run = { sync: sync_, rollover: rollover_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, pdf: pdf_, page: page_, password: password_, guest: guest_ }[q.action], people = people_();
+    q.me = Object.keys(people).find(slug => q.key && people[slug].key === q.key) || ''; // never what the browser says
+    const role = q.me ? 'member' : role_(q.key);
     if (q.action === 'login') out = login_(q);
+    else if (q.action === 'join') out = join_(q);
     else if (!role) out = { error: 'key' };
     else if (role === 'guest' && !GUEST_MAY.includes(q.action)) out = { error: 'A guest can look, but not change anything.' };
     else out = run ? run(q, role) : { error: 'unknown request' };
@@ -51,6 +81,7 @@ function doGet() { return ContentService.createTextOutput('The recipe site talks
 
 /** Run this once from the editor. It asks for permission and checks that the vault can be read. */
 function test() {
+  people_();
   const files = list_();
   console.log(files.filter(f => f.kind === 'recipe').length + ' recipes found');
   for (const kind in OWN_RECIPES) console.log(OWN_RECIPES[kind] + ': ' + files.filter(f => f.kind === kind).length + ' recipes');
@@ -62,9 +93,32 @@ function test() {
 function login_(q) { // twenty wrong tries stop new sign-ins for ten minutes. Browsers already signed in carry on
   const cache = CacheService.getScriptCache(), tries = Number(cache.get('tries')) || 0;
   if (tries >= 20) return { error: 'wait' };
-  const guest = q.user === 'Guest';
-  if (!(guest ? same_(q.password, CONFIG.GUEST_PASSWORD) : right_(q.password))) { cache.put('tries', String(tries + 1), 600); return { error: 'password' }; }
-  return { key: key_(guest ? 'GUEST_KEY' : 'KEY') };
+  const guest = q.user === 'Guest', people = signedUp_(), slug = slug_(q.user), own = one_(people, slug);
+  const known = !q.user || FIRST_PEOPLE.some(n => slug_(n) === slug);
+  if (!(guest ? same_(q.password, CONFIG.GUEST_PASSWORD) : own ? same_(q.password, own.password) : known && right_(q.password))) { cache.put('tries', String(tries + 1), 600); return { error: 'password' }; }
+  if (own) return { key: own.key, name: own.name, own: true, people: names_(people) };
+  return { key: key_(guest ? 'GUEST_KEY' : 'KEY'), people: names_(people) };
+}
+
+/** Signing up. With the access password alone it says whether that is right, and with a name and a new password it makes the person. */
+function join_(q) {
+  const cache = CacheService.getScriptCache(), tries = Number(cache.get('tries')) || 0;
+  if (tries >= 20) return { error: 'wait' };
+  if (!same_(q.access, CONFIG.ACCESS_PASSWORD)) { cache.put('tries', String(tries + 1), 600); return { error: 'access' }; }
+  if (q.name === undefined) return { ok: true };
+  const name = String(q.name).normalize('NFC').replace(/\s+/g, ' ').trim(), slug = slug_(name), text = String(q.password || '');
+  if (!/^[A-Za-z\u00c0-\u024f]+(?:[ -][A-Za-z\u00c0-\u024f]+)*$/.test(name) || !slug || name.length > 20) return { error: 'A name has up to 20 letters. Spaces and hyphens are fine between them.' };
+  if (text.length < 8 || text.length > 200) return { error: 'The new password needs at least 8 characters.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const people = signedUp_();
+    if (one_(people, slug) || FIRST_PEOPLE.concat('Guest').some(n => slug_(n) === slug)) return { error: 'taken' };
+    if (Object.keys(people).length >= MOST_PEOPLE) return { error: 'There is no room for more people.' };
+    const salt = random_(), key = random_(), shown = name.charAt(0).toUpperCase() + name.slice(1);
+    people[slug] = { name: shown, password: salt + ':' + hash_(salt, text), key };
+    props_().setProperty('PEOPLE', JSON.stringify(people));
+    return { key, name: shown, own: true, people: names_(people) };
+  } finally { lock.releaseLock(); }
 }
 
 function key_(name) { // made when it is first needed
@@ -87,8 +141,20 @@ function same_(password, saved) { // saved is "salt:hash"
 }
 
 function password_(q) { // a new password also makes a new key, so every other browser has to sign in again
+  const text = String(q.password || ''), short = text.length < 8 || text.length > 200 ? { error: 'The new password needs at least 8 characters.' } : null;
+  if (q.me) { // someone with a password of their own changes only that one
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      const people = signedUp_(), own = people[q.me];
+      if (!same_(q.old, own.password)) return { error: 'password' };
+      if (short) return short;
+      const salt = random_(); own.key = random_(); own.password = salt + ':' + hash_(salt, text);
+      props_().setProperty('PEOPLE', JSON.stringify(people));
+      return { key: own.key };
+    } finally { lock.releaseLock(); }
+  }
   if (!right_(q.old)) return { error: 'password' };
-  const text = String(q.password || ''); if (text.length < 8 || text.length > 200) return { error: 'The new password needs at least 8 characters.' };
+  if (short) return short;
   const salt = random_(), key = random_();
   props_().setProperties({ PASSWORD: salt + ':' + hash_(salt, text), KEY: key, GUEST_KEY: random_() });
   return { key };
@@ -185,7 +251,7 @@ function sync_(q, role) {
   }
   const epoch = props_().getProperty('ROLL_EPOCH');
   const mine = q.private === true ? 'goals' : q.private; // Ryan's browsers send true
-  const have = q.have || {}, files = list_().filter(f => !PRIVATE.includes(f.kind) || (f.kind === mine && role === 'member')), need = files.filter(f => have[f.id] !== f.ver);
+  const have = q.have || {}, files = list_().filter(f => !PRIVATE.includes(f.kind) || (f.kind === mine && role === 'member' && may_(f.kind, q.me))), need = files.filter(f => have[f.id] !== f.ver);
   const manifest = hash_('', JSON.stringify([kinds_(), files.map(f => [f.id, f.ver, f.name, f.kind]).sort()]));
   if (q.manifest === manifest && !props_().getProperty('ROLL') && epoch === props_().getProperty('ROLL_EPOCH')) return { unchanged: true };
   if (q.manifest) return { changed: true };
@@ -195,7 +261,7 @@ function sync_(q, role) {
       .forEach((r, n) => { part[n].text = check_(r).getContentText('UTF-8'); });
   }
   if (props_().getProperty('ROLL') || epoch !== props_().getProperty('ROLL_EPOCH')) throw Error('Week changing. Sync again.');
-  return { files, manifest, kinds: kinds_() };
+  return { files, manifest, kinds: kinds_(), people: names_(signedUp_()) };
 }
 
 /** Saves a note only if it is still the version the browser changed. Otherwise the current one goes back and the browser tries again. */
@@ -212,7 +278,7 @@ function saveNote_(q) {
   if (r.getResponseCode() === 404) return { gone: true };
   const f = JSON.parse(check_(r).getContentText());
   if (f.trashed) return { gone: true };
-  if (!kind_(f)) return { error: 'This note is not one the site may change.' };
+  if (!kind_(f) || (q.me !== undefined && !may_(kind_(f), q.me))) return { error: 'This note is not one the site may change.' };
   if (f.md5Checksum !== q.ver) return { conflict: true, ver: f.md5Checksum, text: text_(f.id) };
   if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
   const saved = call_(UPLOAD + '/' + f.id + '?uploadType=media&fields=md5Checksum', { method: 'patch', contentType: 'text/markdown', payload: Utilities.newBlob(q.text, 'text/markdown').getBytes() });
@@ -297,6 +363,7 @@ function listNote_(kind, text) {
 
 /** Adds a recipe note, to the shared ones or with q.kind to someone's own. If the name is taken there it becomes "Name 2", so an existing recipe is never replaced. */
 function create_(q) {
+  if (!may_(q.kind, q.me)) return { error: 'This note is not one the site may change.' };
   if (Object.keys(MADE_LATER).includes(q.kind)) {
     if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
     const lock = LockService.getScriptLock(); lock.waitLock(20000);

@@ -35,8 +35,8 @@ const empty = () => ({ url: '', key: '', files: {}, ops: [], synced: 0 });
 // name can be another version. The rest of the site asks for "recipe/lasagna" and gets the one of whoever uses the device, see mine()
 const isRecipe = (doc) => /^recipe(-\w+)?\//.test(doc), bookIn = (doc) => doc.slice(0, doc.indexOf('/')), nameIn = (doc) => doc.slice(doc.indexOf('/') + 1);
 export const bookOf = (who) => (P.PLANNERS[who] ? 'recipe-' + P.PLANNERS[who] : 'recipe');
-const BOOKS = [...new Set(P.MEMBERS.map(bookOf))];
-export const docOf = (f) => (BOOKS.includes(f.kind) ? f.kind + '/' + V.norm(f.name) : f.kind);
+const books = () => [...new Set(P.MEMBERS.map(bookOf))]; // grows when someone signs up
+export const docOf = (f) => (books().includes(f.kind) ? f.kind + '/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
 // Someone with a plan of their own has their own copy of these notes, such as "Dinner Plan Abby" with the kind "plan-abby".
 // The rest of the site asks for "plan" and gets the right one
@@ -46,11 +46,10 @@ const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tu
 // What someone ate and aims for is their own: Ryan's is in Meals and Macro Goals, and the others have notes such as "Meals Micaela".
 // Abby's and Leandre's Meals notes are theirs alone already, see OWN
 export const logOf = (who) => (who === 'Micaela' ? 'meals-micaela' : 'meals');
-export const goalsOf = (who) => (who && who !== P.OWNER ? 'goals-' + who.toLowerCase() : 'goals');
+export const goalsOf = (who) => (who && who !== P.OWNER ? 'goals-' + (P.PLANNERS[who] ?? who.toLowerCase()) : 'goals');
 const PORTIONS = 'portions of ';
 const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, foods: FOOD_NOTE, goals: GOALS, mealplan: MEAL_PLAN };
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const startOf = (doc) => STARTS[doc] ?? (isRecipe(doc) ? undefined : ['meals', 'goals'].includes(base(doc)) && doc.includes('-') ? STARTS[base(doc)].replace(/Ryan's/g, cap(doc.split('-')[1]) + "'s").replace('what Ryan had', `what ${cap(doc.split('-')[1])} had`) : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
+const startOf = (doc) => STARTS[doc] ?? (isRecipe(doc) ? undefined : ['meals', 'goals'].includes(base(doc)) && doc.includes('-') ? STARTS[base(doc)].replace(/Ryan's/g, P.nameOf(doc.split('-')[1]) + "'s").replace('what Ryan had', `what ${P.nameOf(doc.split('-')[1])} had`) : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
 const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals', 'mealplan'].includes(op.doc) || base(op.doc) !== op.doc || (isRecipe(op.doc) && bookIn(op.doc) !== 'recipe')) && !s.kinds?.includes(isRecipe(op.doc) ? bookIn(op.doc) : op.doc);
 const newId = () => crypto.randomUUID();
@@ -158,7 +157,7 @@ export class Store {
 
   view() { // { recipes: Map(lower name -> { name, text, whose }), books: the same for everyone's recipes, by kind, plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros, mealplan, log: the note with what this person ate }, and for someone with a plan of their own `ours`: { plan, weeks, history } that the others share
     if (this.shown) return this.shown;
-    const v = { books: Object.fromEntries(BOOKS.map((k) => [k, new Map()])), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '', mealplan: '', log: '' };
+    const v = { books: Object.fromEntries(books().map((k) => [k, new Map()])), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '', mealplan: '', log: '' };
     const shown = (kind) => (kind === this.goals ? 'goals' : base(kind) === 'goals' ? '' : kind === this.log && kind !== 'meals' ? 'log' : this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
     if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {
@@ -176,7 +175,7 @@ export class Store {
     v.recipes = v.books[this.mine('recipe')];
     if (this.all) { // a name that two people have gets the owner behind it
       v.recipes = new Map(v.recipes);
-      for (const k of BOOKS.slice(1)) for (const r of v.books[k].values()) { const name = v.recipes.has(V.norm(r.name)) ? `${r.name} (${cap(k.split('-')[1])})` : r.name; v.recipes.set(V.norm(name), { ...r, name, file: r.name }); }
+      for (const k of books().slice(1)) for (const r of v.books[k].values()) { const name = v.recipes.has(V.norm(r.name)) ? `${r.name} (${P.nameOf(k.split('-')[1])})` : r.name; v.recipes.set(V.norm(name), { ...r, name, file: r.name }); }
     }
     if (this.log === 'meals') v.log = v.meals;
     if (this.own) v.ours = Object.fromEntries(['plan', 'weeks', 'history'].map((k) => [k, this.s.ops.filter((op) => op.doc === k).reduce((t, op) => apply(op, t).text ?? t, this.file(k)?.text ?? '')]));
@@ -354,6 +353,7 @@ export class Store {
       else reply = await this.ask('sync', request);
     }
     const { files, kinds, manifest } = reply, before = this.held;
+    if (reply.people) { P.setPeople(reply.people); this.met?.(reply.people); } // before the notes, whose kinds go by the people
     if ((!manifest || this.s.manifest === manifest) && unchanged(this.s, files, kinds ?? [])) {
       try {
         const saved = JSON.parse(this.storage.getItem(KEY));

@@ -11,6 +11,15 @@ import { norm } from './vault.js';
 export const MEMBERS = ['Ryan', 'Micaela', 'Abby', 'Leandre'];
 export const MATCHERS = ['Ryan', 'Micaela']; // who swipe, and a match needs a yes from both
 export const PLANNERS = { Abby: 'abby', Leandre: 'leandre' }; // who have a plan of their own, and what the kinds of their notes end in
+const FIRST = [...MEMBERS];
+// Who signed up on the site comes after them, as the script tells it: [{ name, slug }]. Each works like Abby, and has a password of their own.
+// The lists above grow in place, so that everything that reads them has the newest
+export function setPeople(list) {
+  for (const p of MEMBERS.splice(FIRST.length)) delete PLANNERS[p];
+  for (const { name, slug } of Array.isArray(list) ? list : []) if (name && /^[a-z0-9]+$/.test(slug) && !MEMBERS.some((p) => norm(p) === norm(name))) { MEMBERS.push(name); PLANNERS[name] = slug; }
+}
+export const hasOwnPassword = (who) => MEMBERS.indexOf(who) >= FIRST.length;
+export const nameOf = (slug) => MEMBERS.find((p) => PLANNERS[p] === slug) ?? slug.charAt(0).toUpperCase() + slug.slice(1); // of "plan-abby": Abby
 export const OWNER = MEMBERS[0]; // the vault is Ryan's, so his favourites are the `favourite` tag in the recipes, where Obsidian has them too
 export const PEOPLE = '# Dinner people\n\n## Votes\n\n## Matches\n\n## Favourites\n';
 export const LASTS = 14; // days a vote or a match counts, so that a no is a "not now"

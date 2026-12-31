@@ -1,26 +1,30 @@
 // The way in: the list of names on the sign-in screen, and the screen shown while a device gets its recipes and photos for the first time.
 import { chef } from './chef.js';
 import { confetti } from './confetti.js';
+import { MEMBERS } from './people.js';
 
 const COLOUR = { Ryan: 'accent', Micaela: 'dessert', Abby: 'seafood', Leandre: 'spice' };
+const MORE = ['chicken', 'vegetarian', 'drink', 'pork', 'beef', 'side']; // for who signed up, in turn
+const colour = (who) => COLOUR[who] ?? (MEMBERS.includes(who) ? MORE[(MEMBERS.indexOf(who) - Object.keys(COLOUR).length) % MORE.length] : '');
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
 const PHOTOS = 6000, SLOW = 9000, LAST = 800; // ms: the longest it waits for photos, when it says that Google is slow, and how long the end stays
 
 // ---------- the list of names ----------
 
-export function names({ users, esc }) {
-  const face = (who) => `<span class="face"${COLOUR[who] ? ` style="--c:var(--${COLOUR[who]})"` : ''} aria-hidden="true">${COLOUR[who] ? who[0] : PERSON}</span>`;
+export function names({ users, esc, other = '' }) { // other: what the last line says, for somebody whose name this device does not know
+  const face = (who) => `<span class="face"${colour(who) ? ` style="--c:var(--${colour(who)})"` : ''} aria-hidden="true">${colour(who) ? esc(who[0]) : PERSON}</span>`;
   const shown = (who) => `${face(who)}<span class="as">${who ? esc(who) : 'Name'}</span><svg class="way" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>`;
   const html = (who) => `<div class="names"><input type="hidden" name="who" value="${esc(who)}"><button type="button" class="field${who ? '' : ' none'}" aria-haspopup="listbox" aria-expanded="false" aria-controls="names" aria-label="${who ? `Name: ${esc(who)}` : 'Name'}">${shown(who)}</button>
-    <ul id="names" role="listbox" aria-label="Name" tabindex="-1" hidden>${users.map((u, i) => `<li role="option" id="name-${i}" data-who="${esc(u)}" aria-selected="${u === who}">${face(u)}<span class="as">${esc(u)}</span><svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></li>`).join('')}</ul></div>`;
+    <ul id="names" role="listbox" aria-label="Name" tabindex="-1" hidden>${users.map((u, i) => `<li role="option" id="name-${i}" data-who="${esc(u)}" aria-selected="${u === who}">${face(u)}<span class="as">${esc(u)}</span><svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></li>`).join('')}${other ? `<li role="option" id="name-other" data-other aria-selected="false">${face('')}<span class="as">${esc(other)}</span></li>` : ''}</ul></div>`;
 
-  function setup(box, picked) { // picked: called with the name once one is chosen
+  function setup(box, picked) { // picked: called with the name once one is chosen, or with null for another one
     const [input, button, list] = box.children, all = [...list.children];
     let at = 0;
     const move = (i) => { at = (i + all.length) % all.length; all.forEach((li, n) => li.classList.toggle('at', n === at)); list.setAttribute('aria-activedescendant', all[at].id); };
     const open = () => { list.hidden = false; button.setAttribute('aria-expanded', true); move(Math.max(0, users.indexOf(input.value))); list.focus({ preventScroll: true }); };
     const shut = (back) => { if (list.hidden) return; list.hidden = true; button.setAttribute('aria-expanded', false); if (back) button.focus({ preventScroll: true }); };
     const take = (li) => {
+      if ('other' in li.dataset) { shut(); return picked(null); }
       const who = li.dataset.who;
       input.value = who; button.innerHTML = shown(who); button.classList.remove('none'); button.setAttribute('aria-label', 'Name: ' + who);
       for (const x of all) x.setAttribute('aria-selected', x === li);
@@ -73,7 +77,7 @@ const spot = (c, i) => {
 // photos(tell): fetches the photos and calls tell(names that are here, how many there will be)
 export async function welcome({ box, esc, who, read, about, photos, now = () => new Date() }) {
   const pause = (ms) => new Promise((done) => setTimeout(done, ms)), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  box.innerHTML = `<div class="hello"><div class="plate"><svg class="round" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="108"/>${DOTS.map(part).join('')}${DOTS.map(spot).join('')}</svg><div class="stage">${chef(COLOUR[who] ?? 'side')}</div><div class="burst" aria-hidden="true"></div></div>
+  box.innerHTML = `<div class="hello"><div class="plate"><svg class="round" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="108"/>${DOTS.map(part).join('')}${DOTS.map(spot).join('')}</svg><div class="stage">${chef(colour(who) || 'side')}</div><div class="burst" aria-hidden="true"></div></div>
     <h1>${greeting(now().getHours())}${who ? ', ' + esc(who) : ''}</h1><p class="telling" role="status">Dusting off the recipe book</p><p class="while">Loading your recipes and personal setup</p></div>`;
   const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], arcs = all('.arc'), spots = all('.spot'), foods = all('.food'), says = $('.telling');
   const say = (t) => { says.textContent = t; if (!still) says.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); };

@@ -17,8 +17,9 @@ import { switcher } from './switcher.js';
 import { week, sendWord } from './week.js';
 import { have, mainOf, sharing } from './have.js';
 import { DISH, match } from './match.js';
-import { GUEST, USERS, profile } from './profile.js';
-import { OWNER, readPeople } from './people.js';
+import { GUEST, users, profile } from './profile.js';
+import { join } from './join.js';
+import { OWNER, hasOwnPassword, readPeople, setPeople } from './people.js';
 import { preferences } from './preferences.js';
 import { names, welcome } from './welcome.js';
 import { photoStore } from './pictures.js';
@@ -62,11 +63,13 @@ const keep = {
   set: (k, v) => { try { localStorage.setItem('site:' + k, JSON.stringify(v)); } catch { /* private window */ } },
 };
 
+setPeople(keep.get('people', [])); // who signed up, as this device last heard
 const send = (url, body) => (url === TEST ? testPost(body) : post(url, body));
 let storageWarning = '';
 const database = await openDatabase().catch(() => null);
 const storage = await persistence(localStorage, database, message => { storageWarning = message; });
 const store = new Store({ storage, post: send, notice: (t) => toast(t, null, 9000), changed: (part) => queueMicrotask(part === 'status' ? refreshStatus : refresh) });
+store.met = (list) => { if (JSON.stringify(list) !== JSON.stringify(keep.get('people', []))) keep.set('people', list); };
 // Moving between the test data and Drive starts clean, so test changes never end up in the vault
 const connect = (url) => store.connect(url, TEST);
 if (DRIVE_URL && store.s.url !== DRIVE_URL) connect(DRIVE_URL);
@@ -623,7 +626,7 @@ function settings() {
 // ---------- signing in ----------
 
 function door(message = '', who = person.user()) { // on a device that is signed in and has no name yet, it asks for the name alone
-  const known = signedIn() && !person.user();
+  const known = signedIn() && !person.user() && !who, pickName = names({ users: users(), esc, other: known || testing() ? '' : 'Another name' });
   bar.close(); $('#side').hidden = true; document.body.classList.remove('docked');
   document.body.classList.add('out');
   $('#tabs').innerHTML = $('#nav').innerHTML = '';
@@ -633,10 +636,18 @@ function door(message = '', who = person.user()) { // on a device that is signed
     <h1>What’s for dinner?</h1>${store.s.url ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
   if (!store.s.url) return;
   $('.door').insertAdjacentHTML('beforeend', `<p class="muted hail" style="margin-top:8px">${known ? 'Who is using this device?' : hail(who)}</p>
-    <form data-form="login"><input type="text" name="user" value="dinners" autocomplete="username" hidden>${pickName.html(who)}${known ? '' : '<input class="field" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required aria-describedby="problem"><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label>'}<p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">${known ? 'Continue' : 'Sign in'}</button></form>`);
-  nameList = pickName.setup($('.names'), (name) => { $('.door .problem').textContent = ''; if (!known) { $('.hail').textContent = hail(name); $('.door [name=password]').focus(); } });
+    <form data-form="login"><input type="text" name="user" value="${esc(account(who))}" autocomplete="username" hidden>${pickName.html(who)}${known ? '' : '<input class="field" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required aria-describedby="problem"><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label>'}<p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">${known ? 'Continue' : 'Sign in'}</button>${known || testing() ? '' : joining.button}</form>`);
+  nameList = pickName.setup($('.names'), (name) => {
+    $('.door .problem').textContent = '';
+    if (name === null) { // someone who signed up on another device types the name
+      $('.door [name=user]').remove(); $('.names').outerHTML = '<input class="field" name="who" autocomplete="username" maxlength="20" placeholder="Name" aria-label="Name" required>';
+      $('.hail').textContent = hail(''); return $('.door [name=who]').focus();
+    }
+    $('.door [name=user]').value = account(name);
+    if (!known) { $('.hail').textContent = hail(name); $('.door [name=password]').focus(); }
+  });
 }
-const pickName = names({ users: USERS, esc });
+const account = (who) => (hasOwnPassword(who) ? who : 'dinners'); // what a password manager keeps the password under
 let nameList = null;
 const hail = (who) => (!who ? 'Sign in to plan the week.' : who === GUEST ? 'Guests can look around, and have their own password.' : who === person.user() ? `Welcome back, ${who}.` : `Hi ${who}, good to see you.`);
 
@@ -679,24 +690,36 @@ async function readCopy(password) { // what the test data starts from: a copy of
   return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }
 
+// Another key cannot save what the one before left waiting
+const blocked = (who) => {
+  if (store.s.resume && store.s.resume !== who) return 'Sign in as ' + store.s.resume + ' to recover waiting changes first.';
+  if (store.waiting && who !== person.user() && who !== store.s.resume && (!users().includes(who) || hasOwnPassword(who) || hasOwnPassword(person.user()))) return `${changes(store.waiting)} made on this device ${store.waiting === 1 ? 'is' : 'are'} not saved yet. Sign in as ${person.user() || 'the same person'} first.`;
+  return '';
+};
+function enter(who, r) { // signed in, with the key that the script gave
+  const was = person.user();
+  if (r.people) { setPeople(r.people); store.met(r.people); }
+  keep.set('person', who); if (was !== who) keep.set('open', []);
+  store.change((s) => { s.key = r.key; delete s.resume; });
+  arriving.set(true);
+  if (was !== who) return location.reload(); // the page is set up for one person
+  arrive();
+}
 async function signIn({ who, password }) {
+  who = users().find((u) => V.norm(u) === V.norm(who)) ?? who.trim();
   if (!who) return nameList.open();
   if (password === undefined) return person.choose(who);
   const say = (t) => { const p = $('.door .problem'); if (p) p.textContent = t; }, button = $('.door .btn');
-  if (store.s.resume && store.s.resume !== who) return say('Sign in as ' + store.s.resume + ' to recover waiting changes first.');
+  if (who !== GUEST && blocked(who)) return say(blocked(who));
+  if (store.s.resume && store.s.resume !== who) return say(blocked(who));
   if (who === GUEST && store.waiting) return say(`${changes(store.waiting)} made on this device ${store.waiting === 1 ? 'is' : 'are'} not saved yet, and a guest cannot save. Sign in with your own name first.`);
   button.disabled = true; button.innerHTML = '<span class="spinner"></span>Signing in'; say('');
   try {
     let r;
     if (testing()) { const copy = await readCopy(password); if (!hasTest()) fillTest(copy); r = { key: TEST }; }
     else r = await post(store.s.url, { action: 'login', password, user: who });
-    if (r.error) throw new Error(WHY[r.error] ?? r.error);
-    const was = person.user();
-    keep.set('person', who); if (was !== who) keep.set('open', []);
-    store.change((s) => { s.key = r.key; delete s.resume; });
-    arriving.set(true);
-    if (was !== who) return location.reload(); // the page is set up for one person
-    arrive();
+    if (r.error) throw new Error(r.error === 'password' && !users().includes(who) ? 'That name or password is not right.' : WHY[r.error] ?? r.error);
+    enter(r.name ?? who, r);
   } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Sign in'; $('.door [name=password]')?.select(); }
 }
 
@@ -799,7 +822,7 @@ const acts = {
   },
   shut: (b) => { const [page, arg] = route(); open = open.filter((n) => n !== b.dataset.name); keep.set('open', open); if (page === 'recipe' && V.norm(arg) === V.norm(b.dataset.name)) location.hash = open.length ? link(open.at(-1)) : '#/recipes'; else frame(page, arg); },
   cook: (b) => openCook(recipe(b.dataset.name)),
-  peek: (b) => { $('.door [name=password]').type = b.checked ? 'text' : 'password'; },
+  peek: (b) => { for (const i of b.form.querySelectorAll('[name=password], [name=access]')) i.type = b.checked ? 'text' : 'password'; },
   'as-obsidian': async () => { const d = editAsObsidian(); $('#sheet').close(); await store.sync().catch(() => {}); toast(`${d.name} was planned for ${fullDay(d.day)} in Obsidian, and the site picked it up.`, null, 7000); },
   'test-reset': async () => { if (!await ask('Start over?', 'The test data goes back to how it started.', 'Start over', 'Cancel')) return; clearTest(); pictures.clear(); thumb.clear(); store.change((s) => { Object.assign(s, { key: '', files: {}, ops: [], synced: 0 }); }); $('#sheet').close(); door('Sign in to load a fresh copy.'); },
   arrive: () => arrive(), settings: () => settings(), close: () => $('#sheet').close(),
@@ -991,6 +1014,7 @@ const sorter = reorder({ ...app, meal, redrawPlan: () => redrawPlan() });
 suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date) }); const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: (r) => (person.macros() ? food.brief(r) : '') }) });
 setupCook({ esc, inline: stepHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || diary.done(r.name)) });
+const joining = join({ $, acts, forms, ask: (body) => post(store.s.url, body), enter, blocked: () => blocked(''), back: () => door() });
 person.guard();
 
 setTheme();

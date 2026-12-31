@@ -58,10 +58,11 @@ export function world({ old = false } = {}) {
   const code = fs.readFileSync(new URL('../backend/Code.gs', import.meta.url), 'utf8')
     .replace("RECIPES: ''", "RECIPES: 'R'").replace("LISTS: ''", "LISTS: 'L'").replace("IMAGES: ''", "IMAGES: 'I'")
     .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`)
-    .replace("GUEST_PASSWORD: ''", `GUEST_PASSWORD: 'salt:${sha('saltlook-only')}'`);
+    .replace("GUEST_PASSWORD: ''", `GUEST_PASSWORD: 'salt:${sha('saltlook-only')}'`)
+    .replace("ACCESS_PASSWORD: ''", `ACCESS_PASSWORD: 'salt:${sha('saltlet-me-join')}'`);
   if (old) assert.ok(code.includes(", history: 'Cooking History.md'") && code.includes(', kinds: kinds_()'));
   const drop = (c) => c.replace(", history: 'Cooking History.md'", '').replace(', kinds: kinds_()', ''); // the script from before the history
-  const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);
+  const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|FIRST_PEOPLE|slug_|signedUp_|one_|names_|OWN_RECIPES|PRIVATE|GUEST_MAY|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);
   start(old ? drop(code) : code);
   const server = { down: false, log: [], lose: 0 };
   const post = async (url, body) => {

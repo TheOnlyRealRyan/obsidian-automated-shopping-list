@@ -1,12 +1,13 @@
 // Who uses this device. Ryan, Micaela, Abby and Leandre sign in with the same password, so a name says who someone is and does not prove it.
+// Who signed up on the site (docs/join.js) has a password and a key of their own.
 // Guest has a password of its own, and gets a key that the script lets read and not write.
 import { norm } from './vault.js';
-import { MATCHERS, MEMBERS, OWNER, PLANNERS, wantsMacros } from './people.js';
+import { MATCHERS, MEMBERS, OWNER, PLANNERS, hasOwnPassword, wantsMacros } from './people.js';
 import { goalsOf, logOf } from './store.js';
 import { groupLink } from './sidebar.js';
 
 export const GUEST = 'Guest';
-export const USERS = [...MEMBERS, GUEST];
+export const users = () => [...MEMBERS, GUEST];
 
 // What changes something in Drive. A guest does not see these, and they do nothing if one is reached anyway
 const EDITS = ['text', 'other', 'scale', 'planit', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
@@ -19,7 +20,7 @@ const LOCKED = ['have', 'tick']; // checkboxes that say something to a guest too
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
 
 export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, door, testing }) {
-  const user = () => USERS.find((u) => norm(u) === norm(keep.get('person', ''))) ?? '';
+  const user = () => users().find((u) => norm(u) === norm(keep.get('person', ''))) ?? '';
   const guest = () => user() === GUEST;
   const me = () => (guest() ? '' : user()); // '' for a guest, who has no swipes, scores or favourites
   const swipes = () => MATCHERS.includes(user());
@@ -39,16 +40,17 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   async function choose(who) { // for a device that is signed in
     if (who === user()) return $('#sheet').open && $('#sheet').close();
     if (guest()) { if ($('#sheet').open) $('#sheet').close(); return door('', who); } // the guest key is all this device has, so it takes the password
+    if (who !== GUEST && (hasOwnPassword(who) || hasOwnPassword(user()))) { if ($('#sheet').open) $('#sheet').close(); return door('', who); } // another key, so it takes the password
     if (who !== GUEST) return become(who);
     if (store.waiting) await store.sync().catch(() => {});
     if (store.waiting) return toast('Some changes on this device are not saved yet. Connect to the internet first, then switch to Guest.', null, 7000);
     try { const { key } = await store.ask('guest'); store.change((s) => { s.key = key; }); become(GUEST); } catch (e) { toast(e.message, null, 7000); }
   }
 
-  const pick = () => sheet(`<div class="shut"><h2>Switch profile</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><div class="row who-are">${USERS.map((u) => `<button class="btn" data-act="profile" data-who="${u}" aria-pressed="${u === user()}">${u}</button>`).join('')}</div>
+  const pick = () => sheet(`<div class="shut"><h2>Switch profile</h2><button class="btn" data-act="close">Close</button></div><div class="in stack"><div class="row who-are">${users().map((u) => `<button class="btn" data-act="profile" data-who="${esc(u)}" aria-pressed="${u === user()}">${esc(u)}</button>`).join('')}</div>
     <p class="muted">${guest() ? 'Leaving Guest asks for the password.' : 'A guest can look at everything and change nothing. Going back from Guest asks for the password.'}</p>
     ${!swipes() ? '' : '<div><p class="muted">Clearing all swipes also clears the matches, and starts everyone from the beginning.</p><button class="btn" data-act="swipe-clear-all">Clear all swipes</button></div>'}</div>`);
-  acts['new-password'] = () => sheet(`<div class="shut"><h2>Change password</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted" style="margin-bottom:16px">Ryan, Micaela, Abby and Leandre share it. Every other browser has to sign in again.</p><form data-form="password"><input type="text" name="user" value="dinners" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form></div>`);
+  acts['new-password'] = () => sheet(`<div class="shut"><h2>Change password</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted" style="margin-bottom:16px">${hasOwnPassword(user()) ? 'This is your own password. Your other devices have to sign in again.' : 'Ryan, Micaela, Abby and Leandre share it. Every other browser of theirs has to sign in again.'}</p><form data-form="password"><input type="text" name="user" value="${hasOwnPassword(user()) ? esc(user()) : 'dinners'}" autocomplete="username" hidden><label><span>Current password</span><input class="field" type="password" name="old" autocomplete="current-password" required></label><label><span>New password</span><input class="field" type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label><p class="problem" role="alert"></p><div><button class="btn">Change password</button></div></form></div>`);
 
   { const run = acts.prefs; acts.prefs = (b) => { shut(); run?.(b); }; }
   acts.people = () => { shut(); pick(); };

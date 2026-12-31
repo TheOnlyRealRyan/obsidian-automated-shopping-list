@@ -392,6 +392,7 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .door .names svg { flex: none; width: 20px; height: 20px; margin: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .names .way { color: var(--muted); } .names [aria-expanded=true] .way { transform: rotate(180deg); }
 #names { position: absolute; z-index: 3; inset: calc(100% + 6px) 0 auto; padding: 6px; border: 0; border-radius: 18px; background: var(--page); box-shadow: 0 14px 40px rgb(20 10 50 / .3); list-style: none; outline: none; }
 #names li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 10px 0 8px; border-radius: 12px; cursor: pointer; } #names li.at { background: var(--raise); } #names .on { color: var(--accent); visibility: hidden; } #names [aria-selected=true] .on { visibility: visible; }
+.door .link { justify-self: center; } .door .small { margin-top: -6px; font-size: .875rem; }
 .spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
 
 /* The welcome while recipes and photos arrive */
