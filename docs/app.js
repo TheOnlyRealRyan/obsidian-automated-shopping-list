@@ -35,6 +35,7 @@ import { later, part } from './later.js';
 import { costs } from './costs.js';
 import { cheaper } from './cheaper.js';
 import { betterPrices } from './better.js';
+import { budgeting } from './budget.js';
 import { macros } from './macros.js';
 import { makeit } from './makeit.js';
 import { servings, sizeOf, usual, words as servingWords } from './servings.js';
@@ -338,7 +339,7 @@ const pages = {};
 pages.plan = {
   title: 'Meal plan',
   html: () => (plan().length
-    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><div data-part="finished">${fresh.card()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts"></div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="The chosen day"><div class="inner"></div></section></div>`
+    ? `<div class="plan"><section class="week"><div class="top"><h1>${person.swipes() ? 'Our meal plan' : 'Meal plan'}</h1><div class="tools" data-part="copy">${copyHtml()}</div></div><div class="games" data-part="games">${funHtml()}</div><div class="weeks" data-part="weeks">${when.nav()}</div><div data-part="budget">${budget.line()}</div><div data-part="finished">${fresh.card()}</div><ol class="mdays" data-part="week">${slots.html()}</ol><details class="facts"><summary>Dinners in numbers</summary><div data-part="facts"></div></details><div data-part="today">${shared.today()}</div><div class="clear" data-part="clear">${clearHtml()}</div></section><section class="panel" aria-label="The chosen day"><div class="inner"></div></section></div>`
     : `<div class="pad"><h1>Meal plan</h1><p class="muted" style="margin-top:10px">The plan table was not found in the Dinner Plan note. It needs a column called Dinner.</p></div>`),
   after() {
     // Calculate weekly totals on demand. Refresh keeps them current while open.
@@ -352,7 +353,7 @@ pages.plan = {
     if (sel === null || !plan()[sel]) sel = Math.max(0, plan().findIndex((d) => !d.name && (when.at < 0 || !gone(d))));
     drawPanel(); refresh();
   },
-  parts: { finished: () => fresh.card(), copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: () => slots.html(), facts: () => $('.plan details.facts[open]') ? factsHtml() : undefined, now: nowHtml, tools: () => toolsHtml('plan'), choices: choicesHtml },
+  parts: { budget: () => budget.line(), finished: () => fresh.card(), copy: copyHtml, games: funHtml, clear: clearHtml, weeks: () => when.nav(), title: dayTitle, swap: swapTitle, week: () => slots.html(), facts: () => $('.plan details.facts[open]') ? factsHtml() : undefined, now: nowHtml, tools: () => toolsHtml('plan'), choices: choicesHtml },
 };
 
 // ---------- recipes ----------
@@ -1043,8 +1044,9 @@ const missed = missing({ ...app, isSide, meal, dish, ask, chosen, when, plan0, m
 const slots = mealplan({ ...app, atHand, keep, ask, when, missed, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
 const idea = ideas(app), tag = tags(app), diary = journal({ ...app, pictures }), collection = collecting({ ...app, meal, ready: () => macrosPart.load() }), stats = often(app), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 const factsHtml = facts({ ...app, sides: slots.sidesOn, when, missed, price, food, meal });
+const budget = budgeting({ ...app, when, missed, slots, price, meal });
 const fresh = freshness({ ...app, plannedMeals });
-const better = betterPrices({ ...app, price, toBuyLines: () => list.toBuy() }), list = shopping({ ...app, tool, plannedMeals, thumb, better });
+const better = betterPrices({ ...app, price, toBuyLines: () => list.toBuy() }), list = shopping({ ...app, price, tool, plannedMeals, thumb, better });
 const make = makeit({ ...app, food, list, show: shownLine, redraw: redrawCook });
 cheaper({ ...app, price, tips: better, show: shownLine, size: serve.say, redraw: redrawCook });
 const fromLink = importing(app), photo = photos({ ...app, pictures }), exporter = exporting({ ...app, pictures, copy: (...a) => copy(...a) });
@@ -1060,7 +1062,7 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, sides: slots.alongPlan, meal, redrawPlan: () => redrawPlan() });
-suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => macrosPart.it?.left(date) ?? null, gaps: () => macrosPart.it?.gaps() ?? [], sum: (parts) => macrosPart.it.sum(parts) }); { const run = acts.offer; acts.offer = (b) => (person.macros() && !macrosPart.here ? macrosPart.load().catch(() => {}).then(() => run(b)) : run(b)); } // it goes by today's targets and what one was low on
+suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, budget, picture, left: (date) => macrosPart.it?.left(date) ?? null, gaps: () => macrosPart.it?.gaps() ?? [], sum: (parts) => macrosPart.it.sum(parts) }); { const run = acts.offer; acts.offer = (b) => (person.macros() && !macrosPart.here ? macrosPart.load().catch(() => {}).then(() => run(b)) : run(b)); } // it goes by today's targets and what one was low on
  const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool, fresh });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: (r) => (person.macros() ? food.brief(r) : '') }) });
 setupCook({ esc, steps: stepsHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || diary.done(r.name)) });

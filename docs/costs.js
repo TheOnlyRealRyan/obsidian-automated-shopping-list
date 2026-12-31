@@ -3,6 +3,7 @@
 // estimate kept in the note for Obsidian: the site works it out again, so it follows the prices.
 import { PRICES, CHECKED } from './prices.js';
 import { averages, rates, typed } from './pricebook.js';
+import { freshRest, readPacks, saysOf, sizesOf, till } from './packs.js';
 import { readPrices } from './pricenote.js';
 import { iso } from './dates.js';
 import { lib } from './vault-scripts.js';
@@ -30,20 +31,38 @@ export function priceOf(name) { // the exact name, or else the longest one that 
   return fits.filter(last).sort((a, b) => b.words.length - a.words.length)[0] ?? null;
 }
 
+const gramsOf = (it, p) => (it.qty === null ? p.one.some ?? 10 : it.qty * (BASE[it.unit] ?? p.one[it.unit] ?? ONE[it.unit] ?? 100)); // one ingredient in grams or ml
+const lineOf = (name, paid) => priceOf(name) ?? (paid.has(norm(name)) ? { name: norm(name), one: {} } : null); // its line in the price list, or only a typed price
+
 export function estimate(ingredients, paid = new Map()) { // paid: item -> rand per kg from a shop, in place of the list. { total, items: [{ name, rand, usual: without `paid` }], unknown: [names] } for the recipe as written
   const by = new Map(), listed = new Map(), unknown = new Set();
   for (const line of ingredients.split('\n').filter((l) => l.trim() && !/^#/.test(l))) {
     for (const it of lib.parseItems(line, {})) {
       if (FREE.test(it.name)) continue;
-      const p = priceOf(it.name) ?? (paid.has(norm(it.name)) ? { name: norm(it.name), one: {} } : null);
+      const p = lineOf(it.name, paid);
       if (!p) { unknown.add(it.name); continue; }
-      const grams = it.qty === null ? p.one.some ?? 10 : it.qty * (BASE[it.unit] ?? p.one[it.unit] ?? ONE[it.unit] ?? 100);
+      const grams = gramsOf(it, p);
       listed.set(it.name, (listed.get(it.name) ?? 0) + (grams * (p.rate ?? paid.get(p.name))) / 1000);
       by.set(it.name, (by.get(it.name) ?? 0) + (grams * (paid.get(p.name) ?? p.rate)) / 1000);
     }
   }
   const items = [...by].map(([name, rand]) => ({ name, rand, usual: listed.get(name) })).sort((a, b) => b.rand - a.rand);
   return { total: items.reduce((n, i) => n + i.rand, 0), items, unknown: [...unknown] };
+}
+
+// For packs.js: ingredients as parseItems gives them, added up by name. `more` ones are wanted besides the meals. { needs, unknown: [names] }
+export function needsOf(items, { paid = new Map(), list = [], own = new Map() } = {}) { // list: the typed prices, own: the corrected pack sizes
+  const by = new Map(), unknown = new Set();
+  for (const it of items) {
+    if (FREE.test(it.name)) continue;
+    const known = lineOf(it.name, paid);
+    if (!known) { unknown.add(it.name); continue; }
+    const packs = (s) => it.more && !it.unit && it.qty !== null && !known.one[''] && s.length; // "2 milk" by hand is two packs of it
+    if (!by.has(it.name)) { const rate = paid.get(known.name) ?? known.rate; by.set(it.name, { name: it.name, known, rate, grams: 0, more: 0, sizes: sizesOf(known, { own, typed: list.filter((p) => p.item === known.name && !p.old && p.rate === rate) }) }); }
+    const x = by.get(it.name);
+    x[it.more ? 'more' : 'grams'] += packs(x.sizes) ? it.qty * x.sizes[0].grams : gramsOf(it, known);
+  }
+  return { needs: [...by.values()], unknown: [...unknown] };
 }
 
 export const people = (servings) => Number(String(servings).match(/^\s*(?:serves\s+)?(\d+)\s*$/i)?.[1]) || null; // "Makes 20 balls" says nothing about people
@@ -63,9 +82,11 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
   let shops = { list: [], paid: new Map() };
   function own() {
     const text = store.view().prices, day = iso(new Date());
-    if (shops.text !== text || shops.day !== day) { const list = typed(readPrices(text), priceOf, day); shops = { text, day, list, paid: rates(list) }; known.clear(); }
+    if (shops.text !== text || shops.day !== day) { const list = typed(readPrices(text), priceOf, day); shops = { text, day, list, paid: rates(list), own: readPacks(text) }; known.clear(); }
     return shops;
   }
+  const atTill = (items) => { const { needs, unknown } = needsOf(items, own()); return { ...till(needs), unknown }; }; // what the shop asks for a list, in whole packs
+  const restOf = (list) => freshRest(needsOf(list.filter((r) => ownCost(textOf(r)) === null).flatMap((r) => asMine(r).split('\n').filter((l) => l.trim() && !/^#/.test(l)).flatMap((l) => lib.parseItems(l, {})).map((i) => ({ ...i, qty: i.qty === null ? null : i.qty * r.scale }))), own()).needs); // for the recipes of one week. A typed cost says it all
   const work = (text) => estimate(text, own().paid);
   const known = new Map(); // ingredients -> estimate, so that a redraw does not work out the week again
   // As this person makes it, with their own swaps. The estimate kept in the note is always of the recipe as written
@@ -112,5 +133,5 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
 
   // A recipe added or changed here takes its estimate along to the note, unless a cost was typed there
   const keepNote = (name) => { const r = recipe(name), now = r && noteCost(r.ingredients, own().paid); if (now && ownCost(textOf(r)) === null && getProp(textOf(r), 'cost') !== now) store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: now }); };
-  return { of, each, rand, line, short, keepNote, work, typed: () => own().list };
+  return { of, each, rand, line, short, keepNote, work, typed: () => own().list, till: atTill, rest: restOf, packSays: (known) => saysOf(known, own().own), ownPack: (known) => own().own.has(known.name) };
 }

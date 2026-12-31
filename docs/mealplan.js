@@ -403,5 +403,6 @@ export function mealplan({ recipeDoc, veil, atHand, prefs, $, esc, keep, store, 
   const joinedDinner = (date) => { const name = joinOf(date) ? theirs(date) : ''; return name ? { name, made: shared().cooked.some((c) => c.day === date && norm(c.name) === norm(name)) } : null; };
 
   veil.days((date) => planOn(date));
-  return { sidesOn, isSide, sidesHtml, alongPlan, lenders, secretOf, offer, seen, none, only: () => only, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && seen(m) && (m.name || m.same)).length };
+  const apart = (date) => slots().filter((s) => s.date === date && s.meal === 'dinner' && norm(s.name) !== norm(SAME) && s.who.some((p) => MATCHERS.includes(p))).map((s) => s.name); // the separate dinners of Ryan and Micaela
+  return { apart, sidesOn, isSide, sidesHtml, alongPlan, lenders, secretOf, offer, seen, none, only: () => only, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && seen(m) && (m.name || m.same)).length };
 }

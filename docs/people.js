@@ -5,6 +5,7 @@
 //   ## Favourites   "[[Lasagna]]: Micaela, Abby"
 //   ## Macros       "Micaela: on", who switched the macros on or off
 //   ## Preferences  "Micaela: diet vegetarian; allergies gluten, milk; also allergic to kiwi; dislikes olives; asked 2026-12-30"
+//   ## Budget       "Ryan and Micaela: R4000 a month", for dinners and takeaways, see budget.js
 //   ## Surprises    "2027-01-02: Ryan, [[Lasagna]]", a dinner that the others see as "Surprise" until that evening, see surprise.js
 //   ## Swaps        "Micaela, [[Lasagna]]: 250 g lasagne sheets => gluten-free lasagne sheets", an ingredient one person replaces for themselves. The recipe stays as it is
 import { norm } from './vault.js';
@@ -119,6 +120,9 @@ export function setSwap(text, { who, name, line, to }) { // `line`: the ingredie
   const is = (b) => { const m = b.match(SWAP); return m && norm(m[1]) === norm(who) && norm(baseName(m[2])) === norm(name) && norm(m[3]) === norm(plain(line)); };
   return edit(text, 'Swaps', is, to && kept(to) ? `${who}, [[${name}]]: ${plain(line)} => ${kept(to)}` : '');
 }
+const BUDGET = /^.*:\s+R?\s*(\d+) a month$/i;
+export const readBudget = (text) => Number(bullets(text.split(/\r?\n/), 'Budget').map((l) => l.replace(/(\d)[\s\u00a0](?=\d{3})/g, '$1').match(BUDGET)).filter(Boolean).at(-1)?.[1]) || null; // rand, or null without one
+export const setBudget = (text, { rand }) => (readBudget(text) === (rand || null) ? text : edit(text, 'Budget', () => true, rand ? `${MATCHERS.join(' and ')}: R${rand} a month` : ''));
 const HIDDEN = /^(\d{4}-\d{2}-\d{2}):\s+([^,]+),\s*\[\[(.+?)\]\]$/;
 export const readSurprises = (text) => bullets(text.split(/\r?\n/), 'Surprises').map((l) => l.match(HIDDEN)).filter(Boolean).map((m) => ({ date: m[1], who: m[2].trim(), name: m[3].trim() }));
 export function setSurprise(text, { date, who, name }) { // one for each date. Without a name it is taken out

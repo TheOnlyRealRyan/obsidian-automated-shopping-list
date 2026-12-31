@@ -80,7 +80,7 @@ const kindOf = (r) => norm(r.name).split(/[^\p{L}]+/u).filter(Boolean).at(-1)?.r
 //   today and dates: what at home is good until when, name -> { date, own },
 //   edges: names of the dinners right before and after the week, goal: protein a dinner on average, in grams,
 //   gaps: r -> { n: 0 to 1, how well a serving fills what this week was short of } or null (gaps.js),
-//   macros: r -> { kcal, protein, ... } or null, tonight: { date, left } or null, cost: r -> rand a serving or null,
+//   macros: r -> { kcal, protein, ... } or null, tonight: { date, left } or null, cost: r -> rand a serving or null, tight: 0 to 1, how short the food budget is (budget.js),
 //   took: r -> the minutes it takes here, by the clock, or null, score: r -> { n, of } or null, swiped: r -> { yes: [who], no: [who], match } or null }
 export function scorer(o) {
   const { recipes, days, season, now = Date.now(), luck = () => 0, off = [], edges = [], goal = 0 } = o, on = (k) => !off.includes(k);
@@ -101,7 +101,7 @@ export function scorer(o) {
     if (on('gaps')) { const g = o.gaps?.(r); if (g) p.gaps = g.n * 12; } // points only, so a dinner without them stays in play
     if (on('scores') && score) p.scores = ((score.n * score.of + 3.5 * 2) / (score.of + 2) - 3.5) * 7; // one score says less than five
     if (on('swipes') && swiped) p.swipes = swiped.match ? 14 : swiped.yes.length * 6 - swiped.no.length * 12;
-    if (on('cost') && cost !== null) p.cost = between((80 - cost) / 60, 0, 1) * 5;
+    if (on('cost') && cost !== null) p.cost = between((80 - cost) / 60, 0, 1) * (5 + 15 * (o.tight ?? 0)); // more once the food budget runs out, and still no filter
     still.set(r, p);
     return p;
   }

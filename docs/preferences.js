@@ -4,6 +4,7 @@ import { norm } from './vault.js';
 import { ALLERGENS, DIETS, EMPTY, checkEach, checkLine, checkRecipe, dislikesIn, labels, linesOf, swapped, swapsFor } from './diet.js';
 import { MATCHERS, dayOf, eatersOf, readPrefs, readSwaps, sameLine } from './people.js';
 import { bodyQuestions } from './body.js';
+import { budgetQuestion } from './budget.js';
 import { allItems, matching } from './have.js';
 import { svg } from './lean.js';
 import { lib } from './vault-scripts.js';
@@ -113,6 +114,7 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
     ['dislikes', 'Which ingredients do you not like?', 'Auto suggest picks dinners with these less often, but does not leave them out.', 'I like everything', []],
   ];
   const body = bodyQuestions({ $, esc, store, person, press: (...a) => choice(...a) }); // the questions about nutrition, behind these three
+  const money = budgetQuestion({ $, store, person }); // only under Preferences, never asked at the sign-in
   const choice = (k, v, on, label, note = '') => `<button type="button" class="chip one" data-act="body" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${TICK}<span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span></button>`;
   let form = null; // { step: null for all questions at once, else its key, steps: the keys to ask, diet, allergies, other, dislikes, none: Set of the questions answered with nothing }
   const answered = (k) => form.none.has(k) || form[k].length > 0 || (k === 'allergies' && form.other.length > 0);
@@ -128,8 +130,9 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   function draw() {
     const { step } = form, at = $('#sheet [data-prefs]'), key = document.activeElement?.dataset?.act && JSON.stringify(document.activeElement.dataset);
     if (!at) return;
+    money.take();
     const all = steps(), i = all.indexOf(step), last = i === all.length - 1;
-    at.innerHTML = step === null ? `${all.map(asks).join('')}<div class="row turn"><button type="button" class="btn main" data-act="pref-save">Save</button></div>`
+    at.innerHTML = step === null ? `${all.map(asks).join('')}${money.html()}<div class="row turn"><button type="button" class="btn main" data-act="pref-save">Save</button></div>`
       : `${all.length > 1 ? `<p class="muted">Question ${i + 1} of ${all.length}</p><progress max="${all.length}" value="${i + 1}" aria-hidden="true"></progress>` : ''}${asks(step)}<div class="row turn">${i ? '<button type="button" class="btn" data-act="pref-back">Back</button>' : ''}<button type="button" class="btn main" data-act="${last ? 'pref-save' : 'pref-next'}">${last ? 'Save' : 'Next'}</button></div>`;
     if (step !== null) $('#sheet h2').textContent = ASK.some(([k]) => k === step) ? `What do you eat, ${person.me()}?` : `Your nutrition, ${person.me()}`;
     if (key) [...at.querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
@@ -137,7 +140,7 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   function open(first, to = '') { // first: one at a time, and only what this person was not asked yet
     const was = readPrefs(store.view().people, person.me()), p = was ?? EMPTY, keys = ASK.map(([k]) => k);
     form = { step: null, steps: first && was ? [] : keys, diet: [...p.diet], allergies: [...p.allergies], other: [...p.other], dislikes: [...p.dislikes], none: new Set(was ? keys.filter((k) => !p[k].length && !(k === 'allergies' && p.other.length)) : []) };
-    body.start(first);
+    body.start(first); money.start();
     if (first) form.step = steps()[0];
     sheet(`<div class="shut"><h2>${!first ? 'Preferences' : was ? `Your nutrition, ${esc(person.me())}` : `What do you eat, ${esc(person.me())}?`}</h2><button class="btn" data-act="close">${first ? 'Later' : 'Close'}</button></div><div class="in stack prefs" data-prefs></div>`, first ? '' : 'tall', () => { form = null; });
     draw();
@@ -175,8 +178,8 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   acts['pref-save'] = () => {
     const { step } = form, all = step === null ? steps() : [step];
     if (step === null) form.steps.forEach(take);
-    if (!all.every(done)) return;
-    if (step === null) keepFood();
+    if (!all.every(done) || (step === null && !money.complete())) return;
+    if (step === null) { keepFood(); money.save(); }
     body.save(); $('#sheet').close(); refresh();
   };
   document.addEventListener('input', (e) => { // ingredients the recipes use, as they are typed

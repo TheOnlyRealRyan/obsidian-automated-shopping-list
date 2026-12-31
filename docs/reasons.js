@@ -52,7 +52,7 @@ export function reasons(r, { row, names, day, O, S, dayOf, made, rand, me }) {
   if (mine.length) add('kitchen', `Uses your ${and(mine.slice(0, 3))}`);
   if (soon.length) add('soon', `Uses up ${and(soon.slice(0, 2).map((x) => `${x.item} (${sayDate(x, O.today)})`))}`);
   if (shared.length) { const at = names.findIndex((x) => norm(x) === norm(shared[0].name)); add('shared', `Shares ${and(shared.filter((x) => x.name === shared[0].name).slice(0, 2).map((x) => x.item))} with ${at < 0 ? shared[0].name : dayOf(at) + '’s dinner'}`); }
-  if (cost) add('cost', `About ${rand(cost)} a serving`);
+  if (cost) add('cost', `About ${rand(cost)} a serving${O.tight > 0 ? ', and the budget is tight' : ''}`);
   add('luck', 'Luck of this roll');
   const rank = (x) => (x.n < 0 ? 2 : x.key === 'luck' ? 1 : 0); // luck says nothing about the dinner, so it never leads
   return out.sort((a, b) => rank(a) - rank(b) || b.n - a.n);

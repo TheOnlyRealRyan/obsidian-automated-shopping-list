@@ -4,11 +4,13 @@ import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle, listText } from './aisles.js';
 import { ANY, cleanExtra, mealLine, matchMeals, readExtra, readMeals, shopItems } from './shop.js';
-import { SLIDERS, svg, offChip } from './lean.js';
+import { PENCIL, SLIDERS, svg, offChip } from './lean.js';
+import { priceOf } from './costs.js';
 import { iso, spoken } from './dates.js';
 import { GIFT } from './surprise.js';
 import { itemKey } from './have.js';
 import { readDates } from './useby.js';
+import { packsText, readSizes } from './packs.js';
 
 const LEAVE = 750; // how long a ticked item takes to go, as in style.css
 const ORDERS = [['aisle', 'By section'], ['recipe', 'By recipe'], ['name', 'A to Z']];
@@ -28,7 +30,7 @@ export function whole(entries) {
   });
 }
 
-export function shopping({ veil, prefs, $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals, better }) {
+export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals, better }) {
   const change = (o) => store.add({ doc: 'shop', ...o });
   const order = () => keep.get('shop order', 'aisle');
   const leaving = new Map(); // ticked a moment ago: item -> when. They stay in place while they fade
@@ -60,6 +62,39 @@ export function shopping({ veil, prefs, $, esc, keep, store, person, recipes, re
     return [...groups, ['Added by hand', own]].filter(([, l]) => l.length);
   }
   const grouped = (list) => (order() === 'aisle' ? byAisle(list) : order() === 'recipe' ? byRecipe(list) : [['', list]]);
+
+  // ---------- what the shop will ask: whole packs, and how much of that these meals use ----------
+
+  function atTill(which) { // which(item): the items to count
+    const list = items().filter(which), keys = new Set(list.map((i) => i.key)), extra = list.filter((i) => i.extra).map((i) => [i, readExtra(i.extra)]);
+    const used = all().meals.flatMap(needs).filter((i) => keys.has(norm(i.name)));
+    const own = extra.filter(([i, x]) => x.amount || !i.recipes.length).flatMap(([, x]) => lib.parseItems(x.text, {}).map((p) => ({ ...p, more: true })));
+    return price.till([...used, ...own]);
+  }
+  let paid = {};
+  const toPay = () => { const now = all().items, prices = store.view().prices; if (paid.of !== now || paid.prices !== prices) paid = { of: now, prices, sum: atTill((i) => !i.have) }; return paid.sum; };
+  const five = (n) => (n < 20 ? Math.round(n) : Math.round(n / 5) * 5), about = (n) => price.rand(five(n));
+  const tillHtml = () => { const t = toPay(); return t.pay < 1 ? '' : `<button type="button" class="till" data-act="till"><b>About ${about(t.pay)} at the till</b>${t.used >= 1 ? `<small>${about(t.used)} of it used in these meals</small>` : ''}</button>`; };
+  acts.till = () => {
+    const t = toPay(), done = atTill((i) => i.have && !i.kitchen);
+    const row = (x) => `<li><span>${esc(cap(x.name))}<small>${esc([x.packs.length ? packsText(x.packs).replace(/^(\d+)$/, '$1 to buy') : 'By weight', x.pay - x.used >= 1 && x.used >= .5 && `${price.rand(x.used)} of it used`].filter(Boolean).join(', '))}</small></span><b>${price.rand(x.pay)}</b><button type="button" class="icon" data-act="pack" data-item="${esc(x.name)}" title="Pack size" aria-label="Pack size of ${esc(x.name)}">${PENCIL}</button></li>`;
+    sheet(`<div class="shut"><h2>At the till</h2><button class="btn" data-act="close">Close</button></div><div class="in stack version">
+      <section><table class="costs"><tbody><tr><td>Used in these meals</td><td>${about(t.used)}</td></tr><tr><td>Left over, or added by hand</td><td>${price.rand(Math.max(0, five(t.pay) - five(t.used)))}</td></tr></tbody><tfoot><tr><th scope="row">Still to pay, estimated</th><td>${about(t.pay)}</td></tr></tfoot></table>
+      ${done.pay >= 1 ? `<p class="muted small">Ticked items are not in it. They come to about ${about(done.pay)}.</p>` : ''}<p class="muted small">Tick what you still have at home, such as oil and spices, and it no longer counts.</p></section>
+      ${t.items.length ? `<section><h3>In whole packs</h3><ul class="plain-list packs">${t.items.map(row).join('')}</ul></section>` : ''}
+      ${t.unknown.length ? `<p class="muted small">No price for: ${esc(t.unknown.join(', '))}.</p>` : ''}</div>`, 'tall');
+  };
+  acts.pack = (b) => {
+    const { item } = b.dataset, known = priceOf(item) ?? { name: norm(item) }, own = price.ownPack(known);
+    sheet(`<div class="shut"><h2>Pack size</h2><button class="btn" data-act="close">Close</button></div><div class="in"><form data-form="pack" class="price-form" data-item="${esc(known.name)}">
+      <label><span>${esc(cap(known.name))}, sold in</span><input class="field" name="sizes" maxlength="60" autocomplete="off" autocapitalize="none" value="${esc(price.packSays(known))}" placeholder="250 ml, 500 ml"></label>
+      <p class="muted small">Type one size or several, such as 250 ml, 1 l. Type "each" for what is sold one by one, and "loose" for any weight.</p><p class="problem" role="alert"></p>
+      <div class="row"><button class="btn main">Save</button>${own ? '<button type="button" class="btn" data-act="pack-usual">Use the estimate again</button>' : ''}</div></form></div>`);
+  };
+  const setSizes = (item, sizes) => { store.add({ doc: 'prices', do: 'pack', item, sizes }); refresh(); acts.till(); };
+  acts['pack-usual'] = (b) => setSizes(b.closest('form').dataset.item, '');
+  forms.pack = (f, d, wrong) => { const sizes = String(d.get('sizes')).trim(); if (!sizes || !readSizes(sizes)) return wrong('Type a size such as 250 ml, 1 kg or 6 each, or the word loose.'); setSizes(f.dataset.item, sizes); };
+
   const text = () => { const left = items().filter((i) => !i.have); return left.length ? listText(grouped(left).map(([title, l]) => [order() === 'recipe' && veil.mine(title) ? 'Surprise' : title, l])) : ''; };
 
   // ---------- the page ----------
@@ -86,7 +121,7 @@ export function shopping({ veil, prefs, $, esc, keep, store, person, recipes, re
     const list = items(), going = (i) => leaving.has(i.key), open = list.filter((i) => !i.have || going(i)), left = list.filter((i) => !i.have).length;
     const ticked = list.filter((i) => i.have && !i.kitchen && !going(i)), home = list.filter((i) => i.kitchen && !going(i));
     const now = ORDERS.find(([v]) => v === order());
-    return `${secretHtml()}${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}<button type="button" class="empty-list" data-act="shop-empty">Clear list</button></div>` : '<p class="muted none">The list is empty.</p>'}
+    return `${secretHtml()}${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}<button type="button" class="empty-list" data-act="shop-empty">Clear list</button></div>${tillHtml()}` : '<p class="muted none">The list is empty.</p>'}
       ${open.length ? `<div class="buys">${grouped(open).map(([title, l]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${esc(title)}</h2>` : ''}<ul class="buy">${l.map(row).join('')}</ul></section>`).join('')}</div>` : ''}
       ${folded('ticked', 'Ticked', ticked, `<div class="row">${ticked.some(food) ? '<button type="button" class="btn main" data-act="shop-home">Move to fridge</button>' : ''}<button type="button" class="btn" data-act="shop-clear" aria-label="Remove ticked">Remove</button></div>`)}${folded('home', 'Already in my fridge', home)}
       ${list.length && better.saving() >= 1 ? `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Save about ${esc(better.say())} on this list</small></span></button>` : `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Compare shops and add prices</small></span></button>`}

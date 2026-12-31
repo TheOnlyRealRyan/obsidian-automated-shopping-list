@@ -14,6 +14,7 @@ import { WEEKS, applyWeeks, isDate } from './dates.js';
 import { MEAL_NOTE, setLine, setMeal, swapMeals } from './mealnote.js';
 import { FOOD_NOTE, setFood } from './foodnote.js';
 import { PRICE_NOTE, setPrice } from './pricenote.js';
+import { setPack } from './packs.js';
 import { GOALS, setGoal } from './goalnote.js';
 import { setSaved } from './savednote.js';
 import { MEAL_PLAN, setSlot } from './mealplan.js';
@@ -79,6 +80,7 @@ export function apply(op, text) {
   if (op.do === 'line') return { text: setLine(text, op) };
   if (op.do === 'food') return { text: setFood(text, op) };
   if (op.do === 'price') return { text: setPrice(text, op) };
+  if (op.do === 'pack') return { text: setPack(text, op) };
   if (op.do === 'meal-swap') return { text: swapMeals(text, op) };
   if (op.do === 'saved') return { text: setSaved(text, op) };
   if (op.doc === 'goals') return { text: setGoal(text, op) };
@@ -87,6 +89,7 @@ export function apply(op, text) {
   if (op.do === 'unvote') return { text: P.clearSwipes(text, op) };
   if (op.do === 'macros') return { text: P.setMacros(text, op) };
   if (op.do === 'prefs') return { text: P.setPrefs(text, op) };
+  if (op.do === 'budget') return { text: P.setBudget(text, op) };
   if (op.do === 'instead') return { text: P.setSwap(text, op) };
   if (op.do === 'surprise') return { text: P.setSurprise(text, op) };
   if (op.do === 'match') return { text: P.setMatch(text, op) };
