@@ -85,9 +85,14 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
 
   // ---------- guests ----------
 
-  function guard() { // once every part of the site has added its actions
-    for (const k of EDITS) { const run = acts[k]; acts[k] = (b, ...rest) => { if (!guest()) return run(b, ...rest); if (b?.type === 'checkbox') b.checked = !b.checked; refuse(); }; }
-    for (const k of FORMS) { const run = forms[k]; if (run) forms[k] = (...a) => (guest() ? refuse() : run(...a)); }
+  const guarded = new Set();
+  let styled = false;
+  function guard() { // once every part of the site has added its actions, and again after a part that came later (later.js)
+    const open = (list, k) => list[k] && !guarded.has(list[k]);
+    for (const k of EDITS) { const run = acts[k]; if (open(acts, k)) acts[k] = (b, ...rest) => { if (!guest()) return run(b, ...rest); if (b?.type === 'checkbox') b.checked = !b.checked; refuse(); }; guarded.add(acts[k]); }
+    for (const k of FORMS) { const run = forms[k]; if (open(forms, k)) forms[k] = (...a) => (guest() ? refuse() : run(...a)); guarded.add(forms[k]); }
+    if (styled) return;
+    styled = true;
     const hide = [...EDITS.filter((k) => !LOCKED.includes(k)).map((k) => `[data-act="${k}"]`), ...FORMS.filter((k) => !['have', 'extra'].includes(k)).map((k) => `[data-form="${k}"]`), '[data-form="extra"] [name]', '[data-form="extra"] .btn', 'a[href^="#/new"]', 'a[href^="#/edit"]', 'a[href="#/recipes/favourites"]', '[data-k="fav"]', '[data-act="tool"][data-v="none"]', '[data-act="dates"]:not([data-name])', '.fill'];
     const style = document.createElement('style'); style.textContent = `body.guest :is(${hide.join(', ')}) { display: none !important; } body.unmatched a[href="#/match"] { display: none; }`; document.head.append(style);
     document.body.classList.toggle('guest', guest()); document.body.classList.toggle('unmatched', !swipes());

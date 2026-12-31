@@ -3,7 +3,7 @@ import { norm } from './vault.js';
 import { MATCHERS } from './people.js';
 import { isWeekday, minutesOf } from './weights.js';
 import { sayDate } from './useby.js';
-import { short } from './gaps.js';
+import { short } from './rich.js';
 
 const PATHS = {
   likes: '<path d="M17 13V4h3v9zM17 13l-4 7.500c-1.500 0-2.500-1-2.500-2.500l.7-4H5a1.800 1.800 0 0 1-1.700-2.200l1.500-6.300a2 2 0 0 1 2-1.500H17"/>',

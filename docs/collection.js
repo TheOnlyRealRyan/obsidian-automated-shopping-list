@@ -4,7 +4,8 @@ const WAIT = 1500; // ms that the loading screen gives the chef to dress
 
 export function collecting(app) {
   const { shared, acts, refresh } = app, got = {}, bad = {}, busy = {};
-  const files = { garden: () => import('./garden.js').then((m) => m.garden(app)), map: () => import('./passport.js') };
+  // ready(): brings the Macros page, which has what someone ate beside the dinners (later.js)
+  const files = { garden: () => Promise.all([import('./garden.js'), app.ready()]).then(([m]) => m.garden(app)), map: () => import('./passport.js') };
   function load(id) {
     busy[id] ??= files[id]().then((m) => { got[id] = m; delete bad[id]; return m; }).finally(() => { delete busy[id]; });
     return busy[id];

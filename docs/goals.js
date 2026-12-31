@@ -9,7 +9,7 @@ import { isSold } from './meals.js';
 import { iso, plus, spoken } from './dates.js';
 import { nutrients } from './nutrients.js';
 import { WINDOW, averageOf, gapsOf } from './gaps.js';
-import { goalsWith } from './micros.js';
+import { goalsWith, sumMicros } from './micros.js';
 import { ageOn, needsFor } from './nutrition.js';
 
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -175,5 +175,5 @@ export function goals({ $, esc, cap, keep, store, recipe, recipes, recipeDoc, li
   }
   shared.monthMacros = monthHtml; // not a data-part: journal.js asks for it
 
-  return { on, left, cards, gaps: () => lately()?.gaps ?? [] };
+  return { on, left, cards, gaps: () => lately()?.gaps ?? [], sum: sumMicros };
 }

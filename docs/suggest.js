@@ -7,14 +7,13 @@ import { iso } from './dates.js';
 import { datesOf, stateOf } from './useby.js';
 import { SLIDERS } from './lean.js';
 import { icon, reasons, signed } from './reasons.js';
-import { fills } from './gaps.js';
-import { sumMicros } from './micros.js';
+import { fills } from './rich.js';
 import { OPTIONS, fillDays, isDinner, isWeekday, rank, scorer, shortlist, thrift } from './weights.js';
 
 export { fillDays, isWeekday, rank, thrift };
 const GOALS = [25, 30, 35, 40, 45, 50, 55, 60], GOAL = 40; // grams of protein a serving, on average over the week
 
-export function suggest({ prefs, $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, DEFAULTS, redrawPlan, nearby, edges, missed, joined, left, gaps, food, price, picture }) {
+export function suggest({ prefs, $, esc, keep, person, store, plan, planDay, recipes, recipe, node, time, made, link, fullDay, acts, sheet, DEFAULTS, redrawPlan, nearby, edges, missed, joined, left, gaps, sum, food, price, picture }) {
   let picks = [], off = new Set(), more = false, dice = new Map(), O = null, S = null; // every time it opens, all options are on and folded away. O and S: what it goes by, and the scorer, as of the last pick
   const today = () => iso(new Date()), goal = () => { const n = keep.get('protein goal', GOAL); return GOALS.includes(n) ? n : GOAL; };
   const days = () => plan().map((d) => (d.name ? d : { ...d, name: (missed.of(d)?.name ?? '') || joined(d.date) })); // the plan forgets what was cooked, and that counts for variety
@@ -27,7 +26,7 @@ export function suggest({ prefs, $, esc, keep, person, store, plan, planDay, rec
     for (const c of cooks) if (c.score !== null) { const s = scores.get(norm(c.name)) ?? { sum: 0, of: 0 }; scores.set(norm(c.name), { sum: s.sum + c.score, of: s.of + 1 }); }
     const people = person.swipes() ? readPeople(view.people) : null, votes = people ? recent(people.votes, now) : [], matches = new Set(people ? recent(people.matches, now).map((m) => norm(m.name)) : []);
     const swiped = new Map(), low = seen ? gaps() : [], filled = new Map();
-    const fill = (r) => { if (!filled.has(r)) { const m = food.micros(r); filled.set(r, m ? fills(sumMicros(m.parts), low) : null); } return filled.get(r); };
+    const fill = (r) => { if (!filled.has(r)) { const m = food.micros(r); filled.set(r, m ? fills(sum(m.parts), low) : null); } return filled.get(r); };
     for (const v of votes) { const s = swiped.get(norm(v.name)) ?? { yes: [], no: [] }; s[v.yes ? 'yes' : 'no'].push(v.who); swiped.set(norm(v.name), s); }
     return { recipes: all, fits: prefs.fits, about: prefs.about, days: days(), also: nearby(), edges: edges(), season: DEFAULTS.season, luck: (r) => { if (!dice.has(r.name)) dice.set(r.name, Math.random()); return dice.get(r.name); }, kitchen, dates, today: now, off: [...off], goal: goal(),
       gaps: low.length ? fill : () => null, macros: seen ? food.serving : () => null, cost: (r) => price.each(r)?.n ?? null, tonight: open && days().some((d) => d.date === now) ? { date: now, left: open } : null,

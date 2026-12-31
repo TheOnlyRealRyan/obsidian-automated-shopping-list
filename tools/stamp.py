@@ -23,4 +23,4 @@ while todo:
 links = f'<script type="importmap">{names}</script>\n' + ''.join(f'<link rel="modulepreload" href="{m}?v={version(m)}">\n' for m in ['app.js', *sorted(first)])
 t = t.replace('</head>', links + '</head>', 1)
 page.write_text(t, encoding='utf8', newline='\n')
-print('stamped', len(mods), 'scripts')
+print('stamped', len(mods), 'scripts,', len(first) + 1, 'of them at the start')

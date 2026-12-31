@@ -4,7 +4,6 @@
 import { MACRO_LIST } from './macro-list.js';
 import { lib, macros as M } from './vault-scripts.js';
 import { getProp, norm } from './vault.js';
-import { recipeMicros } from './micros.js';
 import { difference } from './lighter.js';
 
 const one = (text) => (key) => [getProp(text, key)].flat()[0];
@@ -22,7 +21,7 @@ export function macrosOf(r, text, list) { // { sum, now: the estimate, own: type
 const FIELDS = [...M.KEYS, 'macros'];
 export const noteOps = (doc, values) => FIELDS.map((key) => ({ doc, do: 'prop', key, value: values ? String(values[key] ?? '') : null }));
 
-export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, recipeDoc, acts, forms, sheet, shared, prefs }) {
+export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, recipeDoc, acts, forms, sheet, shared, ready, prefs }) {
   let list = null, from = null, known = new Map();
   const of = (r) => {
     const note = store.view().macros ?? '';
@@ -68,8 +67,10 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
   const order = (key, down) => (a, b) => { const x = value(a, key), y = value(b, key); return x === null || y === null ? (x === null) - (y === null) : down ? y - x : x - y; };
   const sorts = { protein: order('protein', true), light: order('kcal', false) };
 
+  let recipeMicros = null; // from micros.js, which comes with the Macros page (later.js)
   const kept = new WeakMap(); // by the sums of a recipe, which change with its text and the list
   function micros(r) { // { parts, unknown } of one serving or piece, or null when its number is not known
+    if (!recipeMicros) return null;
     const m = of(r), y = M.yieldOf(r.servings);
     if (!y || !m.sum.items.length) return null;
     if (!kept.has(m)) kept.set(m, recipeMicros(linesOf(r.ingredients), list, y.n, r));
@@ -82,11 +83,12 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
     const row = (name, v, muted) => `<tr><td${muted ? ' class="muted"' : ''}>${esc(name)}</td>${M.KEYS.map((k) => `<td>${Math.round(v[k])}</td>`).join('')}</tr>`;
     const add = (items) => Object.fromEntries(M.KEYS.map((k) => [k, items.reduce((s, i) => s + i[k], 0) / n]));
     const what = y ? (y.per === 'piece' ? 'one piece' : 'one serving') : 'the whole recipe';
-    const old = stale();
+    const old = stale(), vitamins = () => shared.recipeMicros?.(micros(r), r) ?? '';
+    if (!recipeMicros) ready().then(() => { const el = [...document.querySelectorAll('#sheet [data-vitamins]')].find((x) => x.dataset.vitamins === r.name); if (el) el.innerHTML = vitamins(); }, () => {});
     sheet(`<div class="shut"><h2>Macros of ${esc(r.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in">
       <p class="muted">${m.own ? `You set ${esc(M.text(m.own))}. The estimate for ${what} is below.` : `Estimated for ${what}${y ? ` of ${y.n}` : '. Fill in the servings to see them per serving'}.`} It counts every ingredient in full, also a marinade or fat that stays in the pan.</p>${mine(r).changed ? `<p>With your own changes to the ingredients it is about ${esc(M.text(mine(r).v))}. The table below is the recipe as written.</p>` : ''}
       <div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Ingredient</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${big.map((i) => row(cap(i.name), M.divide(i, n))).join('')}${small.length ? row(`${small.length} small ${small.length === 1 ? 'item' : 'items'}`, add(small), true) : ''}</tbody><tfoot><tr><th scope="row">Total</th>${M.KEYS.map((k) => `<td>${M.round(per)[k]}</td>`).join('')}</tr></tfoot></table></div>
-      ${shared.recipeMicros?.(micros(r), r) ?? ''}
+      <div data-vitamins="${esc(r.name)}">${vitamins()}</div>
       ${m.sum.unknown.length ? `<p class="muted">Not counted: ${esc(m.sum.unknown.join(', '))}. Add a row for ${m.sum.unknown.length === 1 ? 'it' : 'each'} to the note Ingredient Macros in Obsidian.</p>` : ''}
       <form data-form="macros" data-name="${esc(r.name)}" novalidate><p>Your own figures, for one serving</p>${energy.field(m.own?.kcal, m.now?.kcal)}<div class="four">${M.KEYS.slice(1).map((k) => `<label><span>${cap(k)}, g</span><input class="field" name="${k}" inputmode="decimal" autocomplete="off" value="${m.own?.[k] ?? ''}" placeholder="${m.now?.[k] ?? ''}"></label>`).join('')}</div><small class="muted">Used in place of the estimate. Empty them all to go back to the estimate.</small><p class="problem" role="alert"></p><div><button class="btn">Save</button></div></form>
       ${old.length ? `<section class="fill"><p class="muted">${old.length === 1 ? '1 recipe note does' : old.length + ' recipe notes do'} not have the latest estimate, which is what the planner in Obsidian shows.</p><button class="btn" data-act="macro-notes">Add estimates to the notes</button></section>` : ''}</div>`);
@@ -107,5 +109,5 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
     $('#sheet').close();
   };
   const keepNote = (name) => { const r = recipe(name), m = r && of(r); if (m?.stale) store.add(...noteOps(recipeDoc(r.name), m.now)); }; // a recipe added or changed here
-  return { of, withChanges, list: () => (of({ name: '', ingredients: '', servings: '' }), list), line, short, brief, serving, portion, micros, sorts, keepNote };
+  return { of, withChanges, list: () => (of({ name: '', ingredients: '', servings: '' }), list), line, short, brief, serving, portion, micros, sorts, keepNote, vitamins: (sums) => { recipeMicros = sums; } };
 }

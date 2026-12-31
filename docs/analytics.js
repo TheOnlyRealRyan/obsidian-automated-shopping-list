@@ -209,12 +209,4 @@ export function analytics({ person, journal, collection, past, tracker, value, c
     const { key } = b.dataset, list = (made ?? own()).filter((x) => x.day.startsWith(key)), title = key.length === 10 ? long({ day: key }) : key.length === 7 ? `${FULL[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}` : key;
     sheet(`<div class="shut"><h2>${esc(title)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted">Cooked ${count(list.length, 'time')}</p><ul class="waits">${[...list].reverse().map((x) => { const r = recipe(x.name); return `<li>${r ? `<a href="${esc(link(r.name))}">${node(r)}<span>${esc(r.name)}</span></a>` : `<span>${esc(x.name)}</span>`}<small>${key.length === 10 ? esc(x.time) : short(x.day)}</small></li>`; }).join('')}</ul></div>`);
   };
-
-  return {
-    line(r) { // for the recipe's own page
-      if (person.guest() && !datesOf(r.name).length) return '';
-      const all = datesOf(r.name), y = thisYear(), mine = all.filter((x) => x.day.startsWith(y));
-      return `${all.length ? `${count(mine.length, 'time')} in ${y}${mine.length ? ` (${mine.slice(-4).map((x) => short(x.day)).join(', ')}${mine.length > 4 ? ' and before' : ''})` : ''} ` : ''}<button class="link" data-act="dates" data-name="${esc(r.name)}">${all.length ? 'Add or change dates' : 'Add a past date'}</button>`;
-    },
-  };
 }

@@ -3,7 +3,6 @@
 // Macros page (eating.js) and count only there, with what the meal plan has for them. The note is read and written in mealnote.js, and tracker.js adds everything up.
 import { norm } from './vault.js';
 import { tidy } from './intake.js';
-import { eating } from './eating.js';
 import { MACROS, MY_DINNER, numberOf, readMeals } from './mealnote.js';
 import { iso, spoken } from './dates.js';
 import { isDish } from './missed.js';
@@ -44,7 +43,8 @@ export const partsOf = (name, dinners) => { const same = dinners.filter((d) => n
 
 export const say = (v) => `${v.own ? '' : '~'}${Math.round(v.kcal ?? 0)} kcal`;
 
-export function meals({ prefs, $, esc, cap, store, person, wide, when, recipes, recipe, food, price, separate, energy, pages, acts, forms, shared, sheet, toast, refresh, route }) {
+export function meals({ prefs, $, esc, cap, store, person, wide, when, recipes, recipe, food, price, separate, energy, pages, acts, forms, shared, sheet, toast, refresh, route, ready }) { // ready(): brings the Macros page, which is not there from the start (later.js)
+  let eat = null; // the Macros page, from begin()
   const mine = () => person.macros(); // whoever switched the macros on has a page for their own meals
   const today = () => iso(new Date());
   let kept = {};
@@ -109,6 +109,7 @@ export function meals({ prefs, $, esc, cap, store, person, wide, when, recipes, 
     const before = all().list.filter((m) => m.date !== date && m.kcal !== null && m.meal === 'dinner' && norm(m.details) === t && norm(m.name) === norm(name) && norm(m.from) === norm(from)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
     if (before) return { v: macrosOf(before), why: `The same as on ${spoken(before.date)}.` };
     if (sold || !t) return { v: null, why: '' };
+    if (!eat) return { v: null, why: '' };
     const items = eat.intake(text), open = items.filter((x) => !x.v).map((x) => x.food);
     if (!open.length) return { v: { ...tidy(total(items.map((x) => x.v))), own: false }, why: 'Estimated from the foods.' };
     return { v: null, why: `No macros known for ${open.join(', ')}, so type them here.` };
@@ -137,8 +138,12 @@ export function meals({ prefs, $, esc, cap, store, person, wide, when, recipes, 
     $('[data-why]', f).textContent = s.why;
   });
 
-  function open({ date, meal, name }, then = null) { // the details of a dinner, or one of Ryan's own meals
-    if (meal !== 'dinner') return eat.openMeal({ date, meal });
+  function open(what, then = null) { // the details of a dinner, or one of Ryan's own meals
+    if (!eat && mine()) return void ready().then(() => show(what, then), () => show(what, then)); // it estimates the macros of what is typed
+    show(what, then);
+  }
+  function show({ date, meal, name }, then) {
+    if (meal !== 'dinner') return eat?.openMeal({ date, meal });
     sheet(`<div class="shut"><h2>${esc(name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><p class="muted" style="margin-bottom:14px">${esc(spoken(date))}</p>${formHtml({ date, name })}</div>`, '', then);
   }
   acts.meal = (b) => open(b.dataset);
@@ -183,12 +188,13 @@ export function meals({ prefs, $, esc, cap, store, person, wide, when, recipes, 
   function eaten() { // [{ date, meal, name, r, e, v, cost }], oldest first
     const v = store.view(), now = today();
     if (history.v === v && history.now === now) return history.list;
-    const out = datesSoFar().flatMap((date) => { const own = (meal) => { const list = mine() ? eat.had(date, meal) : []; return list.length ? [asMeal(date, meal, list)] : []; }; return [...own('breakfast'), ...own('lunch'), ...((mine() && had(date)) || mineOn(date).filter((d) => !d.planned)), ...own('snacks'), ...own('drinks')]; });
+    const out = datesSoFar().flatMap((date) => { const own = (meal) => { const list = mine() && eat ? eat.had(date, meal) : []; return list.length ? [asMeal(date, meal, list)] : []; }; return [...own('breakfast'), ...own('lunch'), ...((mine() && had(date)) || mineOn(date).filter((d) => !d.planned)), ...own('snacks'), ...own('drinks')]; });
     history = { v, now, list: out };
     return out;
   }
 
-  const eat = eating({ prefs, $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate });
+  const begin = (eating) => { eat = eating({ prefs, $, esc, cap, store, wide, when, recipes, recipe, food, energy, pages, acts, forms, shared, sheet, toast, refresh, route, all, rows, planned, separate }); history = {}; };
+  const of = (k) => (...a) => eat[k](...a); // for the files that come with the Macros page or after it
 
-  return { openDay: eat.openDay, shown: eat.shown, sumOn: eat.sumOn, foodsOn: eat.foodsOn, editFood: eat.editFood, foods: eat.foods, about, cost, macros, short, button, follow, drop, open, entry, eaten, dinnersSoFar, mine };
+  return { begin, openDay: of('openDay'), shown: of('shown'), sumOn: of('sumOn'), foodsOn: of('foodsOn'), editFood: of('editFood'), foods: of('foods'), about, cost, macros, short, button, follow, drop, open, entry, eaten, dinnersSoFar, mine };
 }

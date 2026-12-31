@@ -9,10 +9,7 @@ import { tags } from './tags.js';
 import { ideas } from './ideas.js';
 import { suggest } from './suggest.js';
 import { roulette } from './roulette.js';
-import { fits } from './fits.js';
-import { value } from './value.js';
 import { peek } from './peek.js';
-import { check } from './check.js';
 import { switcher } from './switcher.js';
 import { week, sendWord } from './week.js';
 import { freshness } from './freshness.js';
@@ -33,7 +30,8 @@ import { remove } from './remove.js';
 import { ownerOf, sharing as shareable } from './share.js';
 import { takeButton, taking } from './take.js';
 import { exporting } from './export.js';
-import { analytics } from './analytics.js';
+import { often } from './often.js';
+import { later, part } from './later.js';
 import { costs } from './costs.js';
 import { cheaper } from './cheaper.js';
 import { betterPrices } from './better.js';
@@ -46,9 +44,6 @@ import { journal } from './journal.js';
 import { collecting } from './collection.js';
 import { meals } from './meals.js';
 import { energy } from './energy.js';
-import { goals } from './goals.js';
-import { tracker } from './tracker.js';
-import { pastlog } from './pastlog.js';
 import { shopping } from './shopping.js';
 import { BIN, CHECK, PENCIL, svg, toolButton, filtersButton, orderButton, offChip } from './lean.js';
 import { ICONS, mealplan } from './mealplan.js';
@@ -798,6 +793,7 @@ function start() {
   last = location.hash;
   pages[page].after?.();
   thumb.paint(); diary.paint();
+  rest.settle();
 }
 
 // Where each page was scrolled to, for the way back. The browser does this itself only for a page that scrolls as a whole
@@ -941,6 +937,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (b && acts[b.dataset.act]) acts[b.dataset.act](b);
   else if (e.target === $('#sheet')) $('#sheet').close();
+  else if (b) rest.act(b);
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
@@ -1029,11 +1026,22 @@ const veil = app.veil = surprises({ ...app, prefs, partner: () => (MATCHERS.incl
 const isSide = (date, name) => slots.isSide(date, name);
 const when = dated({ ...app, isSide, plan0: () => V.readPlan(store.view().plan) ?? [], redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
-const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date), sides: (date) => slots.sidesOn(date) }) }), goal = goals({ ...app, meal, food });
+const serve = app.serve = servings(app), price = costs(app), food = macros({ ...app, ready: () => macrosPart.load() }), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date), sides: (date) => slots.sidesOn(date) }), ready: () => macrosPart.load() });
+// The Macros page and Analytics are fetched after the first screen, or when they are opened. See later.js before adding an import
+const macrosPart = part(() => Promise.all([import('./eating.js'), import('./goals.js'), import('./micros.js'), import('./fits.js')]), ({ eating }, { goals }, { recipeMicros }, { fits }) => {
+  food.vitamins(recipeMicros); meal.begin(eating);
+  const goal = goals({ ...app, meal, food });
+  fits({ ...app, food, goal, when }); person.guard();
+  return goal;
+});
+const analyticsPart = part(() => Promise.all([macrosPart.load().then(() => import('./analytics.js')), import('./pastlog.js'), import('./tracker.js'), import('./check.js'), import('./value.js')]), ({ analytics }, { pastlog }, { tracker }, { check }, { value }) => {
+  analytics({ ...app, journal: diary, collection, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal: macrosPart.it }), check: check(app), value: value({ ...app, food, price }) });
+  person.guard();
+});
+const rest = later({ ...app, parts: { meals: { title: 'Macros', part: macrosPart }, analytics: { title: 'Analytics', part: analyticsPart } }, arrived: () => { const [page, arg] = route(); $('#main').innerHTML = pages[page].html(arg); pages[page].after?.(); thumb.paint(); diary.paint(); } }); // a window that is open stays
 const missed = missing({ ...app, isSide, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
 const slots = mealplan({ ...app, atHand, keep, ask, when, missed, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
-const idea = ideas(app), tag = tags(app), diary = journal({ ...app, pictures }), collection = collecting({ ...app, meal }), stats = analytics({ ...app, journal: diary, collection, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
-fits({ ...app, food, goal, when });
+const idea = ideas(app), tag = tags(app), diary = journal({ ...app, pictures }), collection = collecting({ ...app, meal, ready: () => macrosPart.load() }), stats = often(app), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 const factsHtml = facts({ ...app, sides: slots.sidesOn, when, missed, price, food, meal });
 const fresh = freshness({ ...app, plannedMeals });
 const better = betterPrices({ ...app, price, toBuyLines: () => list.toBuy() }), list = shopping({ ...app, tool, plannedMeals, thumb, better });
@@ -1052,7 +1060,8 @@ const redrawPlan = (row) => { // after several days changed at once. null: anoth
 const nearby = () => [when.at - 1, when.at + 1].flatMap((k) => plan(k).map((d) => d.name).filter(Boolean));
 const edges = () => [plan(when.at - 1).at(-1)?.name, plan(when.at + 1)[0]?.name]; // the dinners right before and after the week in view
 const sorter = reorder({ ...app, sides: slots.alongPlan, meal, redrawPlan: () => redrawPlan() });
-suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => goal.left(date), gaps: () => goal.gaps() }); const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool, fresh });
+suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food, price, picture, left: (date) => macrosPart.it?.left(date) ?? null, gaps: () => macrosPart.it?.gaps() ?? [], sum: (parts) => macrosPart.it.sum(parts) }); { const run = acts.offer; acts.offer = (b) => (person.macros() && !macrosPart.here ? macrosPart.load().catch(() => {}).then(() => run(b)) : run(b)); } // it goes by today's targets and what one was low on
+ const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool, fresh });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: (r) => (person.macros() ? food.brief(r) : '') }) });
 setupCook({ esc, steps: stepsHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || diary.done(r.name)) });
 const joining = join({ $, acts, forms, ask: (body) => post(store.s.url, body), enter, blocked: () => blocked(''), back: () => door() });
