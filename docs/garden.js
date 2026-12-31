@@ -7,7 +7,7 @@ import { bookOf, dayOf, dinnersOf, readCooks } from './cooks.js';
 import { GOAL, SECTIONS, album, gardens, mondayOf, outfit, shift } from './plants.js';
 import { icon, plant } from './plantart.js';
 import { chef, hatIcon, toolIcon } from './chef.js';
-import { colour } from './welcome.js';
+import { colour } from './names.js';
 import { columns } from './charts.js';
 import { confetti } from './confetti.js';
 

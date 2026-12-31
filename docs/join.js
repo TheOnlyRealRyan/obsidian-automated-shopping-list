@@ -6,8 +6,6 @@ const SHOW = (what) => `<label class="check"><input type="checkbox" data-act="pe
 // ask(body): sends a request to the script. enter(name, reply): goes on as after signing in. blocked(): why this device cannot switch now, or ''
 export function join({ $, acts, forms, ask, enter, blocked, back }) {
   let access = '';
-  const button = '<button type="button" class="link" data-act="join">Create a new profile</button>';
-
   function step(hail, fields, go) {
     $('.door .hail').textContent = hail;
     $('.door form').outerHTML = `<form data-form="${access ? 'join' : 'access'}" novalidate>${fields}<p class="problem" id="problem" role="alert"></p><button class="btn main">${go}</button><button type="button" class="link" data-act="join-back">Back to sign in</button></form>`;
@@ -46,5 +44,4 @@ export function join({ $, acts, forms, ask, enter, blocked, back }) {
     const r = await send(f, say, { access, name, password }, 'Creating');
     if (r) { access = ''; enter(r.name, r); }
   };
-  return { button };
 }

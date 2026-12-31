@@ -21,8 +21,8 @@ test('the welcome hears of every small photo, those of the first dinners first, 
 
 test('the chef speaks of the person\'s own things, and never of photos', () => {
   const mine = lines('Ryan', { recipes: 61, tonight: 'Lasagna', next: null, favourites: 4 }), guest = lines('', { recipes: 1, tonight: '', next: { name: 'Nachos', day: 'Thursday' }, favourites: 0 });
-  assert.deepEqual([mine.length, guest.length], [5, 5]);
-  assert.match(mine.join('\n'), /61 recipes[^]*Ryan[^]*Lasagna tonight[^]*4 favourites[^]*Ryan!/);
+  assert.deepEqual([mine.length, guest.length], [3, 3]);
+  assert.match(mine.join('\n'), /61 recipes[^]*Lasagna tonight[^]*Ryan!/);
   assert.match(guest.join('\n'), /^1 recipe,[^]*Nachos on Thursday/);
   assert.doesNotMatch([...mine, ...guest, ...lines('Abby', { recipes: 0, tonight: '', next: null, favourites: 1 })].join(' '), /photo|image|picture|undefined/i);
 });

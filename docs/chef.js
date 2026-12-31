@@ -1,5 +1,5 @@
 // A little egg with a chef's hat, who tosses something in a pan while the site gets ready. `scarf` is the colour of the person who signs in.
-// The movements are in style.css: `wow` is the hop at each step, `served` the end, and `stuck` when Google Drive cannot be reached.
+// The movements are in style.css, slow on purpose: `served` is the end, and `stuck` when Google Drive cannot be reached.
 const TOSSED = [ // one for each step
   '<path d="M-3-7C4-8 6-3 4 2L-1 11C-5 6-7-3-3-7z" fill="#f08a34"/><path d="M-1-7l-4-6M0-7l1-7M1-7l5-5" stroke="#4ea25a" stroke-width="2.5"/>', // carrot
   '<circle r="8.5" fill="#dd4b3e"/><path d="M0-8v-4M0-8l-5-2M0-8l5-2" stroke="#4ea25a" stroke-width="2.5"/>', // tomato

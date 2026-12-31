@@ -8,7 +8,8 @@
 //   ## Budget       "Ryan and Micaela: R4000 a month", for dinners and takeaways, see budget.js
 //   ## Surprises    "2027-01-02: Ryan, [[Lasagna]]", a dinner that the others see as "Surprise" until that evening, see surprise.js
 //   ## Swaps        "Micaela, [[Lasagna]]: 250 g lasagne sheets => gluten-free lasagne sheets", an ingredient one person replaces for themselves. The recipe stays as it is
-import { norm } from './vault.js';
+
+const norm = (s) => String(s ?? '').trim().toLowerCase(); // the same as in vault.js, which the sign-in screen does not wait for
 
 export const MEMBERS = ['Ryan', 'Micaela', 'Abby', 'Leandre'];
 export const MATCHERS = ['Ryan', 'Micaela']; // who swipe, and a match needs a yes from both
@@ -21,6 +22,8 @@ export function setPeople(list) {
   for (const { name, slug } of Array.isArray(list) ? list : []) if (name && /^[a-z0-9]+$/.test(slug) && !MEMBERS.some((p) => norm(p) === norm(name))) { MEMBERS.push(name); PLANNERS[name] = slug; }
 }
 export const hasOwnPassword = (who) => MEMBERS.indexOf(who) >= FIRST.length;
+export const GUEST = 'Guest';
+export const users = () => [...MEMBERS, GUEST]; // the names on the sign-in screen
 export const nameOf = (slug) => MEMBERS.find((p) => PLANNERS[p] === slug) ?? slug.charAt(0).toUpperCase() + slug.slice(1); // of "plan-abby": Abby
 export const OWNER = MEMBERS[0]; // the vault is Ryan's, so his favourites are the `favourite` tag in the recipes, where Obsidian has them too
 export const PEOPLE = '# Dinner people\n\n## Votes\n\n## Matches\n\n## Favourites\n';

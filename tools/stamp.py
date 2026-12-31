@@ -15,12 +15,18 @@ t = re.sub(r'<script type="importmap">.*?</script>\n', '', t, flags=re.S)
 t = re.sub(r'<link rel="modulepreload"[^>]*>\n?', '', t)
 t = re.sub(r"script-src 'self'(?: 'sha256-[^']+')*", f"script-src 'self' 'sha256-{digest}'", t)
 t = re.sub(r'href="style\.css[^"]*"', f'href="style.css?v={version("style.css")}"', t)
-t = re.sub(r'src="app\.js[^"]*"', f'src="app.js?v={version("app.js")}"', t)
-first, todo = set(), ['app.js']  # what the page needs at the start. A module that is only reached through import() waits until it is asked for
-while todo:
-    for m in re.findall(r"""from '\./([\w-]+\.js)'""", (docs / todo.pop()).read_text(encoding='utf8')):
-        if m in mods and m != 'app.js' and m not in first: first.add(m); todo.append(m)
-links = f'<script type="importmap">{names}</script>\n' + ''.join(f'<link rel="modulepreload" href="{m}?v={version(m)}">\n' for m in ['app.js', *sorted(first)])
+t = re.sub(r'src="first\.js[^"]*"', f'src="first.js?v={version("first.js")}"', t)
+def reach(top):  # what a module needs at the start. One that is only reached through import() waits until it is asked for
+    found, todo = [top], [top]
+    while todo:
+        for m in re.findall(r"""from '\./([\w-]+\.js)'""", (docs / todo.pop()).read_text(encoding='utf8')):
+            if m in mods and m not in found: found.append(m); todo.append(m)
+    return [top, *sorted(found[1:])]
+first = reach('first.js')  # the sign-in form, which has the line to itself
+later = [m for m in reach('app.js') if m not in first]  # first.js asks for these at once after that
+link = lambda rel, m: f'<link rel="{rel}" href="{m}?v={version(m)}">\n'
+t = re.sub(r'<link rel="later"[^>]*>\n?', '', t)
+links = f'<script type="importmap">{names}</script>\n' + ''.join(link('modulepreload', m) for m in first) + ''.join(link('later', m) for m in later)
 t = t.replace('</head>', links + '</head>', 1)
 page.write_text(t, encoding='utf8', newline='\n')
-print('stamped', len(mods), 'scripts,', len(first) + 1, 'of them at the start')
+print('stamped', len(mods), 'scripts,', len(first), 'of them for the sign-in form and', len(later), 'right after')

@@ -15,11 +15,12 @@ import { week, sendWord } from './week.js';
 import { freshness } from './freshness.js';
 import { byHome, counter, have, mainOf, sharing } from './have.js';
 import { DISH, match } from './match.js';
-import { GUEST, users, profile } from './profile.js';
+import { profile } from './profile.js';
 import { join } from './join.js';
-import { MATCHERS, OWNER, hasOwnPassword, readPeople, setPeople } from './people.js';
+import { GUEST, MATCHERS, OWNER, hasOwnPassword, readPeople, setPeople, users } from './people.js';
 import { preferences } from './preferences.js';
-import { names, welcome } from './welcome.js';
+import { esc, front, setTheme as theme, signInForm } from './door.js';
+import { welcome } from './welcome.js';
 import { photoStore } from './pictures.js';
 import { photoSizes, thumbs } from './thumbs.js';
 import { TEST, testPost, hasTest, fillTest, clearTest, editAsObsidian } from './testdb.js';
@@ -56,7 +57,6 @@ import { BACK, dated, isDate, iso, gone, shortDay, spoken } from './dates.js';
 
 
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const changes = (n) => (n === 1 ? '1 change' : n + ' changes');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const wide = matchMedia('(min-width: 861px)');
@@ -657,30 +657,16 @@ function settings() {
 // ---------- signing in ----------
 
 function door(message = '', who = person.user()) { // on a device that is signed in and has no name yet, it asks for the name alone
-  const known = signedIn() && !person.user() && !who, pickName = names({ users: users(), esc, other: known || testing() ? '' : 'Another name' });
   bar.close(); $('#side').hidden = true; document.body.classList.remove('docked');
   document.body.classList.add('out');
   $('#tabs').innerHTML = $('#nav').innerHTML = '';
   if ($('#sheet').open) $('#sheet').close();
   document.title = 'Dinners';
-  $('#main').innerHTML = `<div class="door"><svg viewBox="0 0 340 132" aria-hidden="true"><path d="M20 92 88 40l70 50 74-62 88 58" fill="none" stroke="var(--line)" stroke-width="2.5"/><g stroke="var(--page)" stroke-width="5"><circle cx="20" cy="92" r="11" fill="var(--vegetarian)"/><circle cx="88" cy="40" r="15" fill="var(--chicken)"/><circle cx="158" cy="90" r="19" fill="var(--accent)"/><circle cx="232" cy="28" r="13" fill="var(--seafood)"/><circle cx="320" cy="86" r="11" fill="var(--beef)"/></g></svg>
-    <h1>What’s for dinner?</h1>${store.s.url ? '' : `<section style="margin-top:18px">${connectHtml}</section>`}</div>`;
-  if (!store.s.url) return;
-  $('.door').insertAdjacentHTML('beforeend', `<p class="muted hail" style="margin-top:8px">${known ? 'Who is using this device?' : hail(who)}</p>
-    <form data-form="login"><input type="text" name="user" value="${esc(account(who))}" autocomplete="username" hidden>${pickName.html(who)}${known ? '' : '<input class="field" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required aria-describedby="problem"><label class="check"><input type="checkbox" data-act="peek"><span>Show password</span></label>'}<p class="problem" id="problem" role="alert">${esc(message)}</p><button class="btn main">${known ? 'Continue' : 'Sign in'}</button>${known || testing() ? '' : joining.button}</form>`);
-  nameList = pickName.setup($('.names'), (name) => {
-    $('.door .problem').textContent = '';
-    if (name === null) { // someone who signed up on another device types the name
-      $('.door [name=user]').remove(); $('.names').outerHTML = '<input class="field" name="who" autocomplete="username" maxlength="20" placeholder="Name" aria-label="Name" required>';
-      $('.hail').textContent = hail(''); return $('.door [name=who]').focus();
-    }
-    $('.door [name=user]').value = account(name);
-    if (!known) { $('.hail').textContent = hail(name); $('.door [name=password]').focus(); }
-  });
+  if (!store.s.url) { $('#main').innerHTML = front(`<section style="margin-top:18px">${connectHtml}</section>`); return; }
+  const known = signedIn() && !person.user() && !who;
+  nameList = signInForm({ box: $('#main'), who, user: person.user(), known, others: !known && !testing(), message });
 }
-const account = (who) => (hasOwnPassword(who) ? who : 'dinners'); // what a password manager keeps the password under
 let nameList = null;
-const hail = (who) => (!who ? 'Sign in to plan the week.' : who === GUEST ? 'Guests can look around, and have their own password.' : who === person.user() ? `Welcome back, ${who}.` : `Hi ${who}, good to see you.`);
 
 // The first time on a device, and after each sign-in: a welcome while the recipes and a small copy of every photo arrive.
 // `arriving` is remembered for the reload that sets the page up for another person
@@ -928,11 +914,7 @@ function filtered(where) {
   if (where === 'plan') { const { q, ...rest } = find.plan; keep.set('find', rest); }
   refresh();
 }
-const setTheme = () => {
-  const t = keep.get('theme', '');
-  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = (t || (m.media.includes('dark') ? 'dark' : 'light')) === 'dark' ? '#56359f' : '#b299f6'; // the bar of the browser around the page
-};
+const setTheme = () => theme(keep.get('theme', ''));
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
@@ -1066,7 +1048,7 @@ suggest({ ...app, redrawPlan, nearby, edges, missed, joined: slots.joined, food,
  const { copy } = week({ ...app, ask, redrawPlan, when, plan0, listText: () => list.text(), slots }); switcher({ ...app, ideas: idea.all, opened: () => open }); have({ ...app, tool, fresh });
 roulette({ ...app, food, redrawPlan, nearby, picture, card: peek({ ...app, mainOf, picture, loaded: pictures.has, cost: price.short, macros: (r) => (person.macros() ? food.brief(r) : '') }) });
 setupCook({ esc, steps: stepsHtml, size: serve.say, keep, toast, recipe, closed: refresh, clock: diary.clock, ingredients: ingredientsHtml, finish: (r) => (diary.clock.finish(r.name), person.guest() || diary.done(r.name)) });
-const joining = join({ $, acts, forms, ask: (body) => post(store.s.url, body), enter, blocked: () => blocked(''), back: () => door() });
+join({ $, acts, forms, ask: (body) => post(store.s.url, body), enter, blocked: () => blocked(''), back: () => door() });
 person.guard();
 
 setTheme();

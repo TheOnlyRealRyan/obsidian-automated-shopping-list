@@ -383,28 +383,23 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 
 /* The welcome while recipes and photos arrive */
 .hello { min-height: 100dvh; display: grid; place-content: center; justify-items: center; padding: 32px 24px; text-align: center; }
-.plate { position: relative; width: min(240px, 60vw, 42dvh); aspect-ratio: 1; margin-bottom: 26px; } .round { width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--line); stroke-width: 3; }
-.round .arc { stroke: var(--c); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 0 100; opacity: 0; transition: stroke-dasharray .3s cubic-bezier(.2, .7, .3, 1); }
-.bead { fill: var(--line); stroke: var(--page); stroke-width: 4; } .here .bead { fill: var(--c); } .wave, .rays { stroke: var(--c); stroke-width: 3; stroke-linecap: round; opacity: 0; }
-.stage { position: absolute; inset: 12%; border-radius: 50%; background: var(--rail); } .plate .burst { inset: -40%; overflow: visible; } .plate .burst i { top: 50%; }
+.plate { position: relative; width: min(208px, 54vw, 38dvh); aspect-ratio: 1; margin-bottom: 26px; } .halo { width: 100%; height: 100%; overflow: visible; fill: none; stroke: color-mix(in srgb, var(--accent) 16%, transparent); stroke-width: 4; }
+.halo .arc { stroke: url(#halo); stroke-linecap: round; stroke-dasharray: 0 100; transition: stroke-dasharray .3s cubic-bezier(.1, .6, .3, 1); } .halo .from { stop-color: var(--glow2); } .halo .to { stop-color: var(--accent); }
+.stage { position: absolute; inset: 12%; }
 .chef { position: absolute; inset: 9% 6% 9% 10%; width: 84%; height: 82%; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; transform-origin: 50% 90%; --ink: #4a3b34; }
 .chef .shade { fill: light-dark(#0000001a, #00000055); } .chef .egg { fill: #ffe6c4; } .chef :is(.arm, .feet) { stroke: #f2cfa0; stroke-width: 6; } .chef .scarf { fill: var(--scarf); } .chef .eyes { fill: var(--ink); } .chef :is(.smile, .sad, .glad) { stroke: var(--ink); stroke-width: 2.6; } .chef .cheek { fill: #f7a99a; }
 .chef .toque path { fill: #fff; stroke: #d5d3dc; stroke-width: 2; } .chef .toque .fold { fill: none; } .chef .pan { stroke: light-dark(#55555f, #8d8d99); stroke-width: 4; } .chef .bowl { fill: light-dark(#55555f, #8d8d99); stroke-width: 2; }
 .chef .food, .chef .glad, .chef .sad { opacity: 0; } .chef .food.now { opacity: 1; } .served .chef .glad { opacity: 1; } .served .chef .eyes { opacity: 0; }
-.stuck .chef :is(.smile, .food.now) { opacity: 0; } .stuck .chef .sad { opacity: 1; } .while { font-size: .875rem; color: var(--muted); } .stuck .while { display: none; }
-.telling { min-height: 3em; margin-top: 8px; max-width: 320px; font-size: 1.0625rem; font-weight: 550; text-wrap: balance; }
+.stuck .chef :is(.smile, .food.now) { opacity: 0; } .stuck .chef .sad { opacity: 1; } .while { font-size: .875rem; color: var(--muted); } .stuck :is(.while, .arc) { display: none; }
+.telling { min-height: 3em; margin: 8px 0 6px; max-width: 320px; font-size: 1.0625rem; font-weight: 550; text-wrap: balance; }
 @media (prefers-reduced-motion: no-preference) {
   #names { animation: unfold .14s ease-out; transform-origin: 50% 0; } @keyframes unfold { from { opacity: 0; transform: translateY(-6px) scale(.98); } } .names .way { transition: transform .16s; }
   .spinner { animation: spinner .8s linear infinite; } @keyframes spinner { to { transform: rotate(1turn); } }
-  .here .bead { animation: bead .5s .16s cubic-bezier(.2, 1.8, .4, 1) backwards; } @keyframes bead { from { transform: scale(.4); fill: var(--line); } 45% { transform: scale(1.7); } }
-  .here .wave { animation: wave .6s .2s ease-out; } @keyframes wave { from { opacity: .8; transform: none; } to { opacity: 0; transform: scale(2.8); } } .here .rays { animation: rays .5s .2s ease-out; } @keyframes rays { from { opacity: 1; transform: scale(.5); } to { opacity: 0; transform: scale(1.5); } }
-  .served .round { animation: finish .6s cubic-bezier(.2, 1.6, .4, 1); } @keyframes finish { 35% { transform: scale(1.06); } }
-  .chef .body { animation: bob 1.2s ease-in-out infinite; transform-origin: 50px 106px; } @keyframes bob { 0%, 100% { transform: scale(1.03, .97); } 30% { transform: scale(.98, 1.03); } }
-  .chef .toss { animation: toss 1.2s ease-in-out infinite; transform-origin: 74px 76px; } @keyframes toss { 0%, 60%, 100% { transform: rotate(5deg); } 18% { transform: rotate(-13deg); } }
-  .chef .food { animation: flip 1.2s linear infinite; } @keyframes flip { 0%, 12%, 92%, 100% { transform: translateY(2px); } 12% { animation-timing-function: cubic-bezier(.2, .6, .4, 1); } 50% { transform: translateY(-46px) rotate(190deg); animation-timing-function: cubic-bezier(.6, 0, .8, .4); } 88% { transform: translateY(3px) rotate(360deg); } 92% { transform: translateY(2px) rotate(360deg); } 100% { transform: translateY(2px) rotate(360deg); } }
-  .chef .eyes { animation: blink 3.1s infinite; transform-origin: 50px 66px; } @keyframes blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(.1); } } .chef .toque { animation: tip 1.2s ease-in-out infinite; transform-origin: 50px 42px; } @keyframes tip { 0%, 100% { transform: rotate(-3deg); } 40% { transform: translateY(-3px) rotate(4deg); } }
-  .served .chef { animation: cheers .4s ease-out 2 alternate; } @keyframes cheers { to { transform: translateY(-12%); } } .stuck .chef :is(.toss, .toque, .food) { animation: none; }
-  .hello h1 { animation: hail .5s .1s ease-out both; } @keyframes hail { from { opacity: 0; transform: translateY(8px); } }
+  .chef .body { animation: bob 2.4s ease-in-out infinite; transform-origin: 50px 106px; } @keyframes bob { 0%, 100% { transform: scale(1.03, .97); } 30% { transform: scale(.98, 1.03); } }
+  .chef .toss { animation: toss 2.4s ease-in-out infinite; transform-origin: 74px 76px; } @keyframes toss { 0%, 34%, 100% { transform: rotate(5deg); } 10% { transform: rotate(-11deg); } }
+  .chef .food { animation: flip 2.4s linear infinite; } @keyframes flip { 0%, 7%, 54%, 100% { transform: translateY(2px); } 7% { animation-timing-function: cubic-bezier(.2, .6, .4, 1); } 28% { transform: translateY(-40px) rotate(190deg); animation-timing-function: cubic-bezier(.6, 0, .8, .4); } 50% { transform: translateY(3px) rotate(360deg); } 54% { transform: translateY(2px) rotate(360deg); } 100% { transform: translateY(2px) rotate(360deg); } }
+  .chef .eyes { animation: blink 3.1s infinite; transform-origin: 50px 66px; } @keyframes blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(.1); } }
+  .stuck .chef :is(.toss, .food) { animation: none; }
   .wait.late { animation: late .2s .5s both; } @keyframes late { from { opacity: 0; } }
 }
 

@@ -31,7 +31,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         name = urlsplit(self.path).path.lstrip('/') or 'index.html'
         if name == 'index.html':
             html = (docs / name).read_text(encoding='utf8')
-            data = re.sub(r'<script [^>]*src="app.js[^"]*".*?</script>', '<script type="module" src="browser-probe.js"></script>', html).encode()
+            data = re.sub(r'<script [^>]*src="first.js[^"]*".*?</script>', '<script type="module" src="browser-probe.js"></script>', html).encode()
         elif name == 'config.js':
             data = b"export const DRIVE_URL = 'test';"
         elif name == 'browser-probe.js':

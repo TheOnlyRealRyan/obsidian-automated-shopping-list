@@ -7,14 +7,23 @@ import { later, part } from '../docs/later.js';
 const docs = new URL('../docs/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, docs), 'utf8');
 
 test('the Macros page and Analytics are not loaded at the start', () => {
-  const by = new Map([['app.js', null]]);
+  const by = new Map([['first.js', null], ['app.js', null]]);
   for (const f of by.keys()) for (const [, m] of read(f).matchAll(/(?:\bfrom|^import) '\.\/([\w.-]+\.js)'/gm)) if (!by.has(m)) by.set(m, f);
   const chain = (f) => (f ? [...chain(by.get(f)), f] : []);
   for (const f of ['eating.js', 'daypage.js', 'goals.js', 'nutrients.js', 'micros.js', 'micro-list.js', 'barcode.js', 'labelscan.js', 'slipscan.js', 'slip.js', 'analytics.js', 'tracker.js', 'pastlog.js', 'check.js', 'value.js']) {
     assert.ok(!by.has(f), `${f} is loaded at the start again, through ${chain(f).join(' > ')}. Use import('./${f}') there, or see docs/later.js`);
   }
-  const ahead = [...read('index.html').matchAll(/rel="modulepreload" href="([\w.-]+)\?/g)].map((m) => m[1]);
+  const ahead = [...read('index.html').matchAll(/rel="(?:modulepreload|later)" href="([\w.-]+)\?/g)].map((m) => m[1]);
   assert.deepEqual(ahead.sort(), [...by.keys()].sort(), 'index.html fetches ahead what the start needs, and nothing else. Run tools/stamp.py');
+});
+
+test('the sign-in form waits for a few small files only', () => {
+  const need = new Set(['first.js']);
+  for (const f of need) for (const [, m] of read(f).matchAll(/\bfrom '\.\/([\w.-]+\.js)'/g)) need.add(m);
+  assert.deepEqual([...need].sort(), ['door.js', 'first.js', 'names.js', 'people.js']);
+  const page = read('index.html'), ahead = [...page.matchAll(/rel="modulepreload" href="([\w.-]+)\?/g)].map((m) => m[1]);
+  assert.deepEqual(ahead.sort(), [...need].sort(), 'index.html asks for them alone, and first.js for the rest');
+  assert.match(page, /<script type="module" src="first\.js\?v=/);
 });
 
 test('every script is in the list that sw.js keeps for opening without a signal', () => {

@@ -2,12 +2,9 @@
 // Who signed up on the site (docs/join.js) has a password and a key of their own.
 // Guest has a password of its own, and gets a key that the script lets read and not write.
 import { norm } from './vault.js';
-import { MATCHERS, MEMBERS, OWNER, PLANNERS, hasOwnPassword, wantsMacros } from './people.js';
+import { GUEST, MATCHERS, OWNER, PLANNERS, hasOwnPassword, wantsMacros, users } from './people.js';
 import { goalsOf, logOf } from './store.js';
 import { groupLink } from './sidebar.js';
-
-export const GUEST = 'Guest';
-export const users = () => [...MEMBERS, GUEST];
 
 // What changes something in Drive. A guest does not see these, and they do nothing if one is reached anyway
 const EDITS = ['text', 'other', 'scale', 'planit', 'addto', 'addto-list', 'makeit', 'make', 'make-save', 'cheaper', 'price-add', 'slip', 'pack', 'pack-usual', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
