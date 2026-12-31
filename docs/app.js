@@ -857,7 +857,7 @@ function filtered(where) {
 const setTheme = () => {
   const t = keep.get('theme', '');
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = (t || (m.media.includes('dark') ? 'dark' : 'light')) === 'dark' ? '#262626' : '#f4f4f6'; // the bar of the browser around the page
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = (t || (m.media.includes('dark') ? 'dark' : 'light')) === 'dark' ? '#56359f' : '#b299f6'; // the bar of the browser around the page
 };
 
 document.addEventListener('click', (e) => {
