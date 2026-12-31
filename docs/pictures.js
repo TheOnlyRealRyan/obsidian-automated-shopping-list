@@ -142,11 +142,11 @@ export function photoStore({ store, disk = globalThis.caches, now = Date.now }) 
 
   // names: every photo the recipes have. The rest is taken out, and a week-old one is fetched again in case it was replaced.
   // Done when the small ones are here. tell(names, total): those that have just come, for the screen that waits for them
-  async function warm(names, first = [], tell = null) {
+  async function warm(names, first = [], tell = null, others = []) { // others: photos that may stay once they are here, and are not fetched for it
     const mine = turn, all = await sharp.list(), wanted = new Set(names);
     if (mine !== turn || !store.connected) return;
     if (store.s.images) store.change((s) => { delete s.images; });
-    if (wanted.size) { sharp.only(wanted); little.only(wanted); }
+    if (wanted.size) { const stay = new Set([...names, ...others]); sharp.only(stay); little.only(stay); }
     for (const name of first) if (all.has(name)) get(name); // off the disk, ready to show
     const order = [...new Set([...first, ...names])], save = globalThis.navigator?.connection?.saveData;
     await previews(save ? [...new Set(first)] : order, tell);

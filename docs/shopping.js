@@ -5,7 +5,8 @@ import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle, listText } from './aisles.js';
 import { ANY, cleanExtra, mealLine, matchMeals, readExtra, readMeals, shopItems } from './shop.js';
 import { SLIDERS, svg, offChip } from './lean.js';
-import { iso } from './dates.js';
+import { iso, spoken } from './dates.js';
+import { GIFT } from './surprise.js';
 import { itemKey } from './have.js';
 import { readDates } from './useby.js';
 
@@ -27,7 +28,7 @@ export function whole(entries) {
   });
 }
 
-export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals, better }) {
+export function shopping({ veil, prefs, $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals, better }) {
   const change = (o) => store.add({ doc: 'shop', ...o });
   const order = () => keep.get('shop order', 'aisle');
   const leaving = new Map(); // ticked a moment ago: item -> when. They stay in place while they fade
@@ -46,7 +47,8 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
   };
   function all() { // { meals, items }, kept until something changes
     const v = store.view();
-    if (read.v !== v) { const meals = readMeals(v.shop); read = { v, meals, notes: notesOf(meals), items: shopItems(lib.aggregate(whole(meals.flatMap(needs))), v.shop, v.kitchen) }; }
+    const secret = veil.hidden().map((s) => s.date + s.name).join();
+    if (read.v !== v || read.secret !== secret) { const meals = readMeals(v.shop).filter((m) => !veil.hides(m.name)); read = { v, secret, meals, notes: notesOf(meals), items: shopItems(lib.aggregate(whole(meals.flatMap(needs))), v.shop, v.kitchen) }; }
     return read;
   }
   const items = () => all().items, itemOf = (key) => items().find((i) => i.key === key);
@@ -58,7 +60,7 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
     return [...groups, ['Added by hand', own]].filter(([, l]) => l.length);
   }
   const grouped = (list) => (order() === 'aisle' ? byAisle(list) : order() === 'recipe' ? byRecipe(list) : [['', list]]);
-  const text = () => { const left = items().filter((i) => !i.have); return left.length ? listText(grouped(left)) : ''; };
+  const text = () => { const left = items().filter((i) => !i.have); return left.length ? listText(grouped(left).map(([title, l]) => [order() === 'recipe' && veil.mine(title) ? 'Surprise' : title, l])) : ''; };
 
   // ---------- the page ----------
 
@@ -79,11 +81,12 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
     const { weeks, found } = coming();
     return weeks.filter((w) => w.k < 2 && !(w.usable.length && w.usable.every((m) => found.has(m)))).map(({ k, usable }) => `<button type="button" class="btn" data-act="shop-week-on" data-v="${k}"${usable.length ? '' : ` disabled title="No recipes planned"`}>Add ${k ? 'next' : 'this'} week</button>`).join('') + '<button type="button" class="btn" data-act="shop-add">Add recipe</button>';
   }
+  const secretHtml = () => (store.own || person.guest() ? [] : veil.hidden()).map((s) => `<p class="muted secret">${GIFT}<span>${esc(s.who)} shops for the surprise on ${esc(spoken(s.date))}.</span></p>`).join('');
   function listHtml() {
     const list = items(), going = (i) => leaving.has(i.key), open = list.filter((i) => !i.have || going(i)), left = list.filter((i) => !i.have).length;
     const ticked = list.filter((i) => i.have && !i.kitchen && !going(i)), home = list.filter((i) => i.kitchen && !going(i));
     const now = ORDERS.find(([v]) => v === order());
-    return `${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}<button type="button" class="empty-list" data-act="shop-empty">Clear list</button></div>` : '<p class="muted none">The list is empty.</p>'}
+    return `${secretHtml()}${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}<button type="button" class="empty-list" data-act="shop-empty">Clear list</button></div>` : '<p class="muted none">The list is empty.</p>'}
       ${open.length ? `<div class="buys">${grouped(open).map(([title, l]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${esc(title)}</h2>` : ''}<ul class="buy">${l.map(row).join('')}</ul></section>`).join('')}</div>` : ''}
       ${folded('ticked', 'Ticked', ticked, `<div class="row">${ticked.some(food) ? '<button type="button" class="btn main" data-act="shop-home">Move to fridge</button>' : ''}<button type="button" class="btn" data-act="shop-clear" aria-label="Remove ticked">Remove</button></div>`)}${folded('home', 'Already in my fridge', home)}
       ${list.length && better.saving() >= 1 ? `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Save about ${esc(better.say())} on this list</small></span></button>` : `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Compare shops and add prices</small></span></button>`}

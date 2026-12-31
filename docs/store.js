@@ -88,6 +88,7 @@ export function apply(op, text) {
   if (op.do === 'macros') return { text: P.setMacros(text, op) };
   if (op.do === 'prefs') return { text: P.setPrefs(text, op) };
   if (op.do === 'instead') return { text: P.setSwap(text, op) };
+  if (op.do === 'surprise') return { text: P.setSurprise(text, op) };
   if (op.do === 'match') return { text: P.setMatch(text, op) };
   if (op.doc === 'shop' && shopOps[op.do]) return { text: shopOps[op.do](text, op) };
   if (op.do === 'tag') return { text: V.setTag(text, op.tag, op.on) };
@@ -189,6 +190,7 @@ export class Store {
     if (!this.mayChange()) return;
     ops = ops.map((op) => (op.doc === 'plan' && isDate(op.day) ? { ...op, doc: 'weeks' } : op)); // a day of another week
     if (!this.own && this.along) ops = [...ops, ...ops.flatMap((op) => (op.do === 'plan' && op.link && op.to ? this.along(op.to) : []))]; // see servings.js
+    if (!this.own && this.cover) ops = this.cover(ops); // see surprise.js
     if (!this.own) ops = ops.filter((op) => op.do !== 'prop' || !op.doc.startsWith('recipe/') || this.view().recipes.has(nameIn(op.doc))); // a dinner from someone else's recipe leaves that recipe alone
     if (this.own) ops = ops.flatMap((op) => { // the dates and the portions of someone with a plan of their own are in their own history and weeks
       if (op.ours) return [op]; // about what the others have

@@ -46,6 +46,9 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   const badge = (r, most = 2) => (r && !r.bare && eaters().all.length ? chips(flagsOf(check(r)).filter(([l], _, all) => l !== 'maybe' || all[0][0] === 'maybe').slice(0, most)) : '');
   const mark = (r) => { const c = r && !r.bare && eaters().all.length ? check(r) : null, text = c && flagsOf(c).map(([, t]) => t).join('. '); return c && ['no', 'maybe'].includes(c.level) ? `<span class="flag only ${c.level}" role="img" title="${esc(text)}" aria-label="${esc(text)}">${ALERT}</span>` : ''; };
 
+  // Of a dinner that is a surprise: only what matters for a diet or an allergy. null: a dish without a recipe
+  const warning = (r) => (!eaters().all.some((p) => p.diet.length || p.allergies.length || p.other.length) ? '' : r ? chips(flagsOf(check(r)).filter(([l]) => l !== 'dislike')) : chips([['maybe', 'Ingredients not known']]));
+
   function banner(r) { // on the recipe's page, above everything
     const mine = mineOf(r).length, done = mine ? `<p class="small">You changed ${mine} ${mine > 1 ? 'ingredients' : 'ingredient'} here. The recipe itself stays the same.</p>` : '', alone = done && `<section class="diet done" role="note">${DONE}<div>${done}</div></section>`;
     if (!eaters().all.length) return alone;
@@ -209,5 +212,5 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
   // For Auto suggest, the roulette and the swipe cards: never a dinner that someone cannot have
   const fits = (r) => !eaters().all.length || check(r).level !== 'no';
   const about = (r) => { const c = eaters().all.length ? check(r) : { hits: [] }; const l = labels(c.hits, false); return { dislikes: dislikesIn(c.hits), maybe: [...l.has, ...l.not] }; };
-  return { toBuy, partly, changes, table, swapsBy: (who) => eaters().swaps.filter((s) => s.who === who), suits: (text) => !eaters().all.length || !checkLine(text, eaters().all), without: without_, doubt, allergens, allergen: (k) => ALLERGENS.find(([x]) => x === k)?.[1] ?? k, badge, mark, banner, line, food, openSwap, begin, fits, about, any: () => eaters().all.length > 0, dislikes: () => eaters().all.some((p) => p.dislikes.length) };
+  return { toBuy, partly, changes, table, swapsBy: (who) => eaters().swaps.filter((s) => s.who === who), suits: (text) => !eaters().all.length || !checkLine(text, eaters().all), without: without_, doubt, allergens, allergen: (k) => ALLERGENS.find(([x]) => x === k)?.[1] ?? k, badge, mark, warning, banner, line, food, openSwap, begin, fits, about, any: () => eaters().all.length > 0, dislikes: () => eaters().all.some((p) => p.dislikes.length) };
 }

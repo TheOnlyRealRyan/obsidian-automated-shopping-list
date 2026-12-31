@@ -3,8 +3,8 @@
 // planner there go on reading and adding rows as before. Also works out the badges, the passport and the monthly report.
 // Pure text and numbers: no page, no network.
 //
-//   | Cooked           | Recipe      | Rating        | Minutes | Next time     |
-//   | 2026-12-26 18:30 | [[Lasagna]] | Ryan 4, Sam 5 | 95      | Less nutmeg   |
+//   | Cooked           | Recipe      | Rating        | Minutes | Next time     | Photo                      |
+//   | 2026-12-26 18:30 | [[Lasagna]] | Ryan 4, Sam 5 | 95      | Less nutmeg   | [[Lasagna 2026-12-26.jpg]] |
 // A score without a name belongs to the household.
 import { history } from './vault-scripts.js';
 import { norm } from './vault.js';
@@ -18,7 +18,7 @@ export const at = (x) => (x.day + ' ' + x.time).trim();
 
 // ---------- the table ----------
 
-const COLUMNS = { ratings: 'Rating', minutes: 'Minutes', next: 'Next time' };
+const COLUMNS = { ratings: 'Rating', minutes: 'Minutes', next: 'Next time', photo: 'Photo' };
 const cellsOf = (l) => (/^\s*\|/.test(l ?? '') ? l.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim()) : null);
 const person = (s) => String(s ?? '').replace(/[|,\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -41,18 +41,18 @@ function table(lines) {
 const readRatings = (cell) => String(cell ?? '').split(',').map((p) => p.trim().match(/^(.*?)\s*(\d(?:\.\d+)?)(?:\s*\/\s*5)?$/)).filter((m) => m && m[2] >= 1 && m[2] <= 5).map((m) => ({ who: m[1].trim(), n: Number(m[2]) }));
 const writeRatings = (list) => list.map((r) => `${person(r.who)} ${r.n}`.trim()).join(', ');
 
-export function readCooks(text) { // [{ name, day, time, ratings: [{ who, n }], score, minutes, next }], oldest first
+export function readCooks(text) { // [{ name, day, time, ratings: [{ who, n }], score, minutes, next, photo }], oldest first
   const t = table(text.split(/\r?\n/));
   if (!t) return [];
-  const [ratings, minutes, next] = Object.values(COLUMNS).map(t.col);
+  const [ratings, minutes, next, photo] = Object.values(COLUMNS).map(t.col);
   return t.rows.filter((r) => r.when && r.name).map(({ cells, when, name }) => {
     const list = readRatings(cells[ratings]), min = Number(String(cells[minutes] ?? '').match(/^\d+/)?.[0]);
-    return { name, ...when, ratings: list, score: list.length ? list.reduce((n, r) => n + r.n, 0) / list.length : null, minutes: min > 0 ? min : null, next: (cells[next] ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/\\\|/g, '|') };
+    return { name, ...when, ratings: list, score: list.length ? list.reduce((n, r) => n + r.n, 0) / list.length : null, minutes: min > 0 ? min : null, next: (cells[next] ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/\\\|/g, '|'), photo: (cells[photo] ?? '').match(/\[\[([^\]|\\]+)/)?.[1].trim() ?? '' };
   }).sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
 }
 
 // Changes only what is given. `rating` is one person's (0 takes it away), `ratings` replaces everyone's
-export function setCook(text, { name, at: when, who = '', rating, ratings, minutes, next }) {
+export function setCook(text, { name, at: when, who = '', rating, ratings, minutes, next, photo }) {
   const lines = text.split(/\r?\n/), t = table(lines), day = history.split(when);
   const row = day && t?.rows.find((r) => r.when && norm(r.name) === norm(name) && r.when.day === day.day && r.when.time === day.time);
   if (!row) return text;
@@ -65,6 +65,7 @@ export function setCook(text, { name, at: when, who = '', rating, ratings, minut
   }
   if (minutes !== undefined) put.minutes = minutes ? String(minutes) : '';
   if (next !== undefined) put.next = String(next).trim().replace(/\s*\r?\n\s*/g, '<br>').replace(/\\?\|/g, '\\|');
+  if (photo !== undefined) put.photo = photo ? `[[${String(photo).replace(/[[\]|\r\n]/g, '')}]]` : '';
   let changed = false;
   for (const k in put) {
     let c = t.col(COLUMNS[k]);

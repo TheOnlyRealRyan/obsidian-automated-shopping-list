@@ -5,6 +5,7 @@
 //   ## Favourites   "[[Lasagna]]: Micaela, Abby"
 //   ## Macros       "Micaela: on", who switched the macros on or off
 //   ## Preferences  "Micaela: diet vegetarian; allergies gluten, milk; also allergic to kiwi; dislikes olives; asked 2026-12-30"
+//   ## Surprises    "2027-01-02: Ryan, [[Lasagna]]", a dinner that the others see as "Surprise" until that evening, see surprise.js
 //   ## Swaps        "Micaela, [[Lasagna]]: 250 g lasagne sheets => gluten-free lasagne sheets", an ingredient one person replaces for themselves. The recipe stays as it is
 import { norm } from './vault.js';
 
@@ -117,6 +118,13 @@ export const readSwaps = (text) => bullets(text.split(/\r?\n/), 'Swaps').map((l)
 export function setSwap(text, { who, name, line, to }) { // `line`: the ingredient as the recipe has it. Without `to` it is as in the recipe again
   const is = (b) => { const m = b.match(SWAP); return m && norm(m[1]) === norm(who) && norm(baseName(m[2])) === norm(name) && norm(m[3]) === norm(plain(line)); };
   return edit(text, 'Swaps', is, to && kept(to) ? `${who}, [[${name}]]: ${plain(line)} => ${kept(to)}` : '');
+}
+const HIDDEN = /^(\d{4}-\d{2}-\d{2}):\s+([^,]+),\s*\[\[(.+?)\]\]$/;
+export const readSurprises = (text) => bullets(text.split(/\r?\n/), 'Surprises').map((l) => l.match(HIDDEN)).filter(Boolean).map((m) => ({ date: m[1], who: m[2].trim(), name: m[3].trim() }));
+export function setSurprise(text, { date, who, name }) { // one for each date. Without a name it is taken out
+  const now = readSurprises(text).filter((s) => s.date === date), to = word(name ?? '');
+  if (!to ? !now.length : now.length === 1 && now[0].who === who && now[0].name === to) return text;
+  return edit(text, 'Surprises', (b) => b.match(HIDDEN)?.[1] === date, to ? `${date}: ${who}, [[${to}]]` : '');
 }
 export const sameLine = (a, b) => norm(plain(a)) === norm(plain(b));
 

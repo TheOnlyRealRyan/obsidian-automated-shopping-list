@@ -13,6 +13,7 @@ import { history } from './vault-scripts.js';
 import { MATCHERS, MEMBERS, PLANNERS } from './people.js';
 import { BACK, daysOf, gone, iso, readWeeks, shortDay, spoken } from './dates.js';
 import { BIN, CHECK, PENCIL, orderButton } from './lean.js';
+import { SURPRISE } from './surprise.js';
 
 export const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'];
 export const SAME = 'Same as Ryan and Micaela';
@@ -104,7 +105,7 @@ const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
 
 // ---------- on the page ----------
 
-export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
+export function mealplan({ veil, atHand, prefs, $, esc, keep, store, person, wide, when, missed, meal, recipe, recipes, node, plan0, acts, ask, sheet, toast, refresh, redrawPlan, planDay, PARTS, DEFAULTS, isSel, link }) {
   const me = () => person.me(), pair = () => !PLANNERS[me()], partner = () => MATCHERS.find((p) => p !== me());
   let read = {}, their = {};
   const slots = () => { const text = store.view().mealplan; if (read.text !== text) read = { text, list: readSlots(text) }; return read.list; };
@@ -115,8 +116,9 @@ export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, whe
     if (their.of !== ours) { const weeks = readWeeks(ours.weeks); their = { of: ours, weeks, days: daysOf(0, { plan: readPlan(ours.plan) ?? [], weeks }).map((d, row) => ({ ...d, row })), cooked: history.read(ours.history) }; }
     return their;
   }
-  const theirDay = (date) => { const s = shared(); return s.days.find((d) => d.date === date) ?? { day: date, date, row: -1, name: s.weeks.days.get(date)?.name ?? '' }; };
-  const theirs = (date) => { if (pair()) return ''; const d = theirDay(date), s = shared(); return d.name || (gone({ date }) || date === iso(new Date()) ? s.cooked.find((c) => c.day === date)?.name ?? '' : '') || (s.weeks.days.get(date)?.said === 'yes' ? s.weeks.days.get(date).name : ''); };
+  const theirDay = (date) => { const s = shared(); return veil.show(s.days.find((d) => d.date === date) ?? { day: date, date, row: -1, name: s.weeks.days.get(date)?.name ?? '' }); };
+  const secretOf = (m) => m.d?.surprise ?? (m.same ? theirDay(m.date).surprise : undefined); // of a meal that is a surprise
+  const theirs = (date) => { if (pair()) return ''; const d = theirDay(date), s = shared(); return d.name || (gone({ date }) || date === iso(new Date()) ? s.cooked.find((c) => c.day === date)?.name ?? '' : '') || (s.weeks.days.get(date)?.said === 'yes' ? veil.name(date, s.weeks.days.get(date).name) : ''); };
   const joinOf = (date) => slots().find((s) => s.date === date && norm(s.name) === norm(SAME) && s.who.includes(me()));
   const ownDinner = (date) => slots().find((s) => s.date === date && s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME));
   const joined = (date) => (date && joinOf(date) ? theirs(date) || SAME : ''); // for Abby: a day that needs no dinner of their own
@@ -178,8 +180,8 @@ export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, whe
         if (!seen(m)) return '';
         const r = m.name && recipe(m.name), end = m.d ? missed.of(m.d) : null, said = end?.is === 'cooked' ? 'Cooked' : end?.is === 'skipped' ? 'Skipped' : '';
         const opens = r && !(edit && own(m)), act = opens || still || m.other ? `data-act="went" data-name="${esc(r ? r.name : '')}"${r ? '' : ' disabled'}` : m.slot ? `data-act="slot" data-i="${slots().indexOf(m.slot)}"` : `data-act="day" data-row="${m.row}"`;
-        const tag = [m.with, said === 'Cooked' ? '' : said].filter(Boolean).join(', ');
-        const flags = r ? prefs.badge(r, 1) : '';
+        const secret = secretOf(m), tag = [m.with, secret && veil.tag(secret), said === 'Cooked' ? '' : said].filter(Boolean).join(', ');
+        const flags = r ? prefs.badge(r, 1) : veil.warning(secret);
         const bin = edit && own(m) ? `<button type="button" class="icon bin" data-act="slot-del" data-day="${esc(keyOf(x))}" data-i="${i}" title="Remove" aria-label="Remove ${esc(m.name || cap(m.meal))}">${BIN}</button>` : '';
         return `<li><button ${act}><span class="what${m.name ? '' : ' empty'}">${esc(m.name || 'Nothing planned yet')}${said === 'Cooked' || tag || flags ? `<span class="under">${said === 'Cooked' ? `<small class="cooked">${CHECK}Cooked</small>` : ''}${tag ? `<small>${esc(tag)}</small>` : ''}${flags}</span>` : ''}</span><small class="kind">${cap(m.meal)}</small></button>${bin}</li>`;
       }).join('');
@@ -269,17 +271,19 @@ export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, whe
   }
   function there() { // the dinner that this one takes the place of
     const d = form.meal === 'dinner' ? planOn(form.date) : null, own = pair() ? ownDinner(form.date) : null;
-    return form.meal !== 'dinner' ? '' : pair() ? (form.together ? d && nameOf(d) : own && !is(own, form.was) ? own.name : '') : form.together ? '' : d && nameOf(d);
+    return form.meal !== 'dinner' ? '' : pair() ? (form.together ? d && (d.surprise?.hidden ? `${d.surprise.who}’s surprise` : nameOf(d)) : own && !is(own, form.was) ? own.name : '') : form.together ? '' : d && nameOf(d);
   }
   function whatHtml() {
     if (!form.meal) return '';
     const now = theirs(form.date), old = there(), note = old && norm(old) !== norm(form.name) ? `<p class="muted">Replaces ${esc(old)}.</p>` : '';
     const who = `<div class="field-of"><h3 id="slot-who">Who is it for?</h3><div class="seg" role="group" aria-labelledby="slot-who">${[[true, both()], [false, form.meal === 'dinner' && pair() ? 'Separate dinner' : 'Just me']].sort(([a]) => (a === usual() ? -1 : 1)).map(([v, t]) => `<button type="button" data-act="slot-who" data-v="${v}" aria-pressed="${form.together === v}">${esc(t)}</button>`).join('')}</div></div>`;
+    const quiet = pair() && form.meal === 'dinner' && form.together && !form.was && veil.can({ ...planOn(form.date), name: 'x' }) ? `<label class="check"><input type="checkbox" data-slot-surprise${wanted() ? ' checked' : ''}><span>Keep it a surprise for ${esc(partner())}</span></label>` : '';
     if (joining() && form.was && !form.name) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>.` : 'They have no dinner planned yet.'} Your plan follows it if they change it.</p><div class="row"><button type="button" class="btn main" data-act="slot-save">Save</button><button type="button" class="btn" data-act="slot-off">Remove</button></div>`;
     if (joining() && (now || form.name)) return `${who}<p>${now ? `They are having <b>${esc(now)}</b>. Your plan follows it if they change it.` : `<b>${esc(form.name)}</b> becomes the dinner for all three of you.`}</p><button type="button" class="btn main" data-act="slot-save">${now ? 'Join them' : 'Add for everyone'}</button>`;
-    if (form.name) return `${who}${form.given ? '' : `<div class="field-of"><h3>What</h3><div class="chosen">${node(recipe(form.name), recipe(form.name) ? '' : 'empty')}<b>${esc(form.name)}</b><button type="button" class="link" data-act="slot-other">Change</button></div></div>`}${note}<div class="row"><button type="button" class="btn main" data-act="slot-save">${form.was ? 'Save' : 'Add'}</button>${form.was ? `${recipe(form.name) ? `<a class="btn" href="${link(form.name)}">Open recipe</a>` : ''}<button type="button" class="btn" data-act="slot-off">${form.was.who.length > 1 && pair() ? 'Remove for everyone' : 'Remove'}</button>` : ''}</div>`;
-    return `${who}${joining() ? '<p class="muted">They have no dinner planned yet. Choose one for all three, or join whatever it will be.</p><button type="button" class="btn" data-act="slot-save">Join them anyway</button>' : ''}${note}<div class="field-of"><h3>What</h3><div class="pick-from"><input type="search" class="field" data-slot-q value="${esc(form.q)}" placeholder="${esc(PART[form.meal][1])}" aria-label="What to eat" autocomplete="off" enterkeyhint="search">${orderButton([['usual', form.meal === 'dinner' ? 'Not had lately' : 'A to Z'], ['kitchen', 'Most in my fridge']], byFridge ? 'kitchen' : 'usual', byFridge, 'data-slot-order', 'Order recipes by')}</div><div data-slot-list>${listHtml()}</div></div>`;
+    if (form.name) return `${who}${quiet}${form.given ? '' : `<div class="field-of"><h3>What</h3><div class="chosen">${node(recipe(form.name), recipe(form.name) ? '' : 'empty')}<b>${esc(form.name)}</b><button type="button" class="link" data-act="slot-other">Change</button></div></div>`}${note}<div class="row"><button type="button" class="btn main" data-act="slot-save">${form.was ? 'Save' : 'Add'}</button>${form.was ? `${recipe(form.name) ? `<a class="btn" href="${link(form.name)}">Open recipe</a>` : ''}<button type="button" class="btn" data-act="slot-off">${form.was.who.length > 1 && pair() ? 'Remove for everyone' : 'Remove'}</button>` : ''}</div>`;
+    return `${who}${quiet}${joining() ? '<p class="muted">They have no dinner planned yet. Choose one for all three, or join whatever it will be.</p><button type="button" class="btn" data-act="slot-save">Join them anyway</button>' : ''}${note}<div class="field-of"><h3>What</h3><div class="pick-from"><input type="search" class="field" data-slot-q value="${esc(form.q)}" placeholder="${esc(PART[form.meal][1])}" aria-label="What to eat" autocomplete="off" enterkeyhint="search">${orderButton([['usual', form.meal === 'dinner' ? 'Not had lately' : 'A to Z'], ['kitchen', 'Most in my fridge']], byFridge ? 'kitchen' : 'usual', byFridge, 'data-slot-order', 'Order recipes by')}</div><div data-slot-list>${listHtml()}</div></div>`;
   }
+  const wanted = () => form.surprise ?? !!planOn(form.date)?.surprise?.mine;
   const usual = () => pair() && form.meal === 'dinner'; // dinner is together unless said otherwise, and the rest is not
   function draw() {
     const key = document.activeElement?.dataset?.act && JSON.stringify(document.activeElement.dataset);
@@ -309,6 +313,10 @@ export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, whe
       return row >= 0 ? missed.record(row, name) : undefined;
     }
     const list = steps({ date, meal: kind, together, name }, was), what = joining() ? theirs(date) || name || 'Dinner with Ryan and Micaela' : name;
+    if (pair() && kind === 'dinner' && together) { // after the dinner itself, so an Undo gives it away first
+      const d = planOn(date), is = !!d?.surprise?.mine;
+      if (d && wanted() !== is && veil.can({ date, name })) list.push(...veil.steps({ ...d, name }, wanted()));
+    }
     if (kind !== 'dinner' && only) show(false); // or it would look as if nothing was added
     run(list, old && norm(old) !== norm(name) ? `${old} replaced by ${what}.` : '');
   }
@@ -330,9 +338,10 @@ export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, whe
   document.addEventListener('input', (e) => { if (form && e.target.dataset.slotQ !== undefined) { form.q = e.target.value; $('#sheet [data-slot-list]').innerHTML = listHtml(); } });
   document.addEventListener('change', (e) => { if (form && e.target.dataset.slotOrder !== undefined) { byFridge = e.target.value === 'kitchen'; draw(); } });
   document.addEventListener('change', (e) => { if (form && e.target.dataset.slotDay !== undefined) { form.date = e.target.value; draw(); } });
+  document.addEventListener('change', (e) => { if (form && e.target.dataset.slotSurprise !== undefined) form.surprise = e.target.checked; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.slotQ !== undefined && !e.isComposing) { e.preventDefault(); $('#sheet [data-slot-list] [data-act=slot-pick]')?.click(); } });
 
-  const text = () => planText(days().map((x) => ({ day: shortDay(x.d), meals: x.meals.filter(seen) })));
+  const text = () => planText(days().map((x) => ({ day: shortDay(x.d), meals: x.meals.filter(seen).map((m) => (secretOf(m) ? { ...m, name: SURPRISE } : m)) }))); // it is sent to the others
   const ownDates = () => slots().filter((s) => s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME)).map((s) => s.date);
 
   const dayOf = (row) => { const x = days().find((x) => x.row === row || x.meals.some((m) => m.d && m.row === row)); return x && { ...x, key: keyOf(x) }; };
@@ -343,5 +352,6 @@ export function mealplan({ atHand, prefs, $, esc, keep, store, person, wide, whe
   const mealDates = () => slots().filter((s) => eats(s) || (norm(s.name) === norm(SAME) && s.who.includes(me()))).map((s) => s.date);
   const joinedDinner = (date) => { const name = joinOf(date) ? theirs(date) : ''; return name ? { name, made: shared().cooked.some((c) => c.day === date && norm(c.name) === norm(name)) } : null; };
 
-  return { lenders, offer, seen, none, only: () => only, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && seen(m) && (m.name || m.same)).length };
+  veil.days((date) => planOn(date));
+  return { lenders, secretOf, offer, seen, none, only: () => only, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && seen(m) && (m.name || m.same)).length };
 }

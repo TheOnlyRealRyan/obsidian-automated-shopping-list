@@ -81,7 +81,7 @@ export function missed({ $, esc, store, when, plan0, recipe, dish, recipeDoc, as
   }
   async function remove(date, name, title, yes) { // takes a dinner off a day that is over, and out of the history if it is there
     const made = cooks(date, name), r = recipe(name), { row, day } = find(date, name), note = when.weeks().days.get(date);
-    if (!await ask(title, `It is taken off ${spoken(date)}${made.length ? ', and that cook goes out of the cooking history with its score and notes' : ''}.`, yes, 'Keep it', true)) return false;
+    if (!await ask(title, `It is taken off ${spoken(date)}${made.length ? ', and that cook goes out of the cooking history with its score, notes and photo' : ''}.`, yes, 'Keep it', true)) return false;
     const stamp = (c) => (c.time ? `${c.day}T${c.time}` : c.day), ops = made.map((c) => ({ doc: 'history', do: 'cook', on: false, name: c.name, at: stamp(c) }));
     if (r && made.length && String(r.made).startsWith(date)) { // the time before is the last one now
       const before = when.cooked().filter((c) => norm(c.name) === norm(name) && c.day !== date).at(-1);

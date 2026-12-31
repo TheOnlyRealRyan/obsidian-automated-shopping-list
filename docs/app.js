@@ -20,7 +20,7 @@ import { byHome, counter, have, mainOf, sharing } from './have.js';
 import { DISH, match } from './match.js';
 import { GUEST, users, profile } from './profile.js';
 import { join } from './join.js';
-import { OWNER, hasOwnPassword, readPeople, setPeople } from './people.js';
+import { MATCHERS, OWNER, hasOwnPassword, readPeople, setPeople } from './people.js';
 import { preferences } from './preferences.js';
 import { names, welcome } from './welcome.js';
 import { photoStore } from './pictures.js';
@@ -51,6 +51,7 @@ import { shopping } from './shopping.js';
 import { BIN, CHECK, PENCIL, svg, toolButton, filtersButton, orderButton, offChip } from './lean.js';
 import { ICONS, mealplan } from './mealplan.js';
 import { reorder } from './reorder.js';
+import { GIFT, surprises } from './surprise.js';
 import { facts } from './facts.js';
 import { missed as missing, isDish, NOT_COOKED } from './missed.js';
 import { BACK, dated, isDate, iso, gone, shortDay, spoken } from './dates.js';
@@ -122,7 +123,7 @@ function borrowed(name) { // someone else's recipe, for a meal that is shared wi
 }
 const recipe = (name) => own(name) ?? borrowed(name);
 const dish = (name) => recipe(name) ?? (isDish(name) ? { name, bare: true, made: '', madeAt: null } : null); // a dinner without a recipe can be cooked too
-const plan0 = () => V.readPlan(store.view().plan) ?? []; // the Dinner Plan note
+const plan0 = () => when.days(0); // the Dinner Plan note, as this person may see it
 // The days of the week in view: the plan page can show any week, and the rest is about this one
 const plan = (k = { plan: when.at, meals: when.at }[route()[0]] ?? 0) => when.days(k);
 // The dot of a recipe: its type's colour, or two halves for a recipe tagged with two
@@ -271,7 +272,7 @@ const clearHtml = () => `<button class="btn danger" data-act="clear-plan"${off(w
 // has them under each other. The picture and the title open the recipe. `off`: the bin, `side`: the servings, `done`: it was cooked
 const MORE = svg('<path d="M12 5v14M5 12h14"/>');
 const OPEN = svg('<path d="M12 6.500c-2-1.500-4.500-2-8-2v13.500c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4.500c-3.500 0-6 .5-8 2zM12 6.500V20"/>');
-const chosen = ({ name, r, kind = 'dinner', meta, done, side = '', buttons = '', off = '' }) => `<li class="item">${r ? `<a class="pic" href="${link(r.name)}" title="Open recipe" tabindex="-1" aria-hidden="true"${paint({ types: r.types.slice(0, 1) })}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" hidden>` : ''}<span class="open">${OPEN}</span></a>` : `<div class="pic plain">${ICONS[kind]}</div>`}
+const chosen = ({ name, r, kind = 'dinner', icon = ICONS[kind], meta, done, side = '', buttons = '', off = '' }) => `<li class="item">${r ? `<a class="pic" href="${link(r.name)}" title="Open recipe" tabindex="-1" aria-hidden="true"${paint({ types: r.types.slice(0, 1) })}>${DISH}${r.image ? `<img data-image="${esc(r.image)}" alt="" hidden>` : ''}<span class="open">${OPEN}</span></a>` : `<div class="pic plain">${icon}</div>`}
   <small class="kind">${cap(kind)}</small><b class="name" title="${esc(name)}">${prefs.mark(r)}${r ? `<a href="${link(r.name)}">${esc(name)}</a>` : esc(name)}</b><p class="muted" title="${esc(meta)}">${done ? `<span class="cooked">${CHECK}${esc(done)}</span>` : ''}${esc(meta)}</p>${off ? `<div class="does">${off}</div>` : ''}${side || buttons ? `<div class="row">${side}${buttons}</div>` : ''}</li>`;
 const withWho = (what, who) => [what, what && who ? who.replace(/^(With|Just)/, (w) => w.toLowerCase()) : who].filter(Boolean).join(', ');
 function nowHtml() {
@@ -280,15 +281,20 @@ function nowHtml() {
     if (!slots.seen(m)) return '';
     const off = slots.own(m) ? `<button type="button" class="icon" data-act="slot-del" data-ask="yes" data-day="${esc(day.key)}" data-i="${i}" title="Remove" aria-label="Remove ${esc(m.name || m.meal)}">${BIN}</button>` : '';
     if (m.d) return gone(m.d) || !m.d.name ? missed.past(m.d, off) : planned(m, off);
+    if (m.same && slots.secretOf(m)?.hidden) return secret(slots.secretOf(m), m, off);
     const r = m.name && recipe(m.name), change = m.slot && slots.own(m) ? `<button type="button" class="icon" data-act="slot" data-i="${slots.indexOf(m)}" title="Change" aria-label="Change ${esc(m.name || m.meal)}">${PENCIL}</button>` : '';
     return chosen({ name: m.name || 'Nothing planned yet', r, kind: m.meal, meta: withWho(r && time(r), m.with), side: r && slots.own(m) ? serve.stepper(r) : '', off: change + off });
   }).filter(Boolean) : [];
   return items.length ? `<div class="now"><ul>${items.join('')}</ul>${add}</div>`
     : `<div class="now blank"><p><b>${over() ? 'Nothing recorded' : slots.none()}</b></p><p class="muted">${person.guest() ? '' : over() ? 'Choose what you had from the recipes below.' : 'Choose a recipe below.'}</p>${add}</div>`;
 }
-function planned({ d, with: who }, off) {
+const secret = (s, m, off) => chosen({ name: m.name, r: null, icon: GIFT, meta: withWho(veil.tag(s), m.with), side: veil.warning(s), off }); // someone else's surprise
+function planned(m, off) {
+  const { d, with: who } = m;
+  if (d.surprise?.hidden) return secret(d.surprise, m, off);
+  off = person.guest() ? off : veil.button({ ...d, row: m.row }) + off;
   const r = recipe(d.name);
-  return chosen({ name: d.name, r, meta: withWho(r ? time(r) : meal.about(meal.entry(d.date, d.name)) || 'No recipe', who), side: r ? serve.stepper(r) : '', off,
+  return chosen({ name: d.name, r, meta: withWho(d.surprise ? veil.tag(d.surprise) : r ? time(r) : meal.about(meal.entry(d.date, d.name)) || 'No recipe', who), side: r ? serve.stepper(r) : '', off,
     buttons: r ? '' : meal.button(d.date, d.name) });
 }
 
@@ -432,7 +438,7 @@ function recipeHtml(name) {
     <div class="halves seg" role="group" aria-label="Show">${[['ingredients', 'Ingredients'], ['directions', 'Directions']].map(([v, t]) => `<button type="button" data-act="half" data-v="${v}" data-name="${esc(r.name)}" aria-pressed="${half === v}">${t}</button>`).join('')}</div>
     <div class="cook" data-half="${half}"><section><div class="head"><h2>Ingredients</h2><span class="muted">${esc(serve.say(r))}</span></div>${ingredientsHtml(r)}</section>
     <section><div class="head only-wide"><h2>Directions</h2></div>${steps.length ? `<ol class="steps">${steps.map((l) => `<li>${stepHtml(l, r)}</li>`).join('')}</ol>` : '<p class="muted">No directions yet.</p>'}
-    ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>`;
+    ${r.extra.map((x) => `<div class="callout"><h2>${x.title}</h2>${paras(x.text)}</div>`).join('')}</section></div>${r.lent ? '' : diary.scrap.html(r)}`;
 }
 
 const pictures = photoStore({ store }), picture = pictures.card, thumb = thumbs({ esc, pictures }); // a promise of the address of a photo for a card
@@ -778,7 +784,7 @@ function start() {
   if (last !== location.hash) { arrivedAt(); if (last !== null) scroller().scrollTop = wide.matches ? 0 : places.get(place) ?? 0; } if (last !== null && last !== location.hash) { if (page !== 'new') $('#main').focus({ preventScroll: true }); }
   last = location.hash;
   pages[page].after?.();
-  diary.paint();
+  thumb.paint(); diary.paint();
 }
 
 // Where each page was scrolled to, for the way back. The browser does this itself only for a page that scrolls as a whole
@@ -975,13 +981,13 @@ async function pull() {
   clearTimeout(timer);
   try {
     if (greeting || !store.connected || document.hidden) return;
-    await store.sync(); warm();
+    await store.sync(); warm(); veil.reveal();
     if (!dirty && !['edit', 'new'].includes(route()[0])) prefs.begin();
     if (!person.guest() && await when.begin() !== false) missed.settle();
   } catch { /* the status button reports sync failures */ }
   finally { schedule(); }
 }
-const warm = (first = [], tell) => pictures.warm(recipes().map((r) => r.image).filter(Boolean), [...first, ...swipes.soon().map((r) => r.image).filter(Boolean)], tell);
+const warm = (first = [], tell) => pictures.warm(recipes().map((r) => r.image).filter(Boolean), [...first, ...swipes.soon().map((r) => r.image).filter(Boolean)], tell, diary.scrap.names());
 for (const event of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(event, () => {
   const idle = Date.now() - lastActivity;
   lastActivity = Date.now();
@@ -1006,12 +1012,13 @@ if (!person.guest() && person.user()) {
 const app = { $, esc, cap, keep, store, person, wide, recipes, recipe, recipeDoc, plan, planDay, node, time, made, link, find, pages, acts, forms, shared, sheet, toast, refresh, route, fullDay, PARTS, DEFAULTS, openDay, cookedNow };
 const redrawCook = (r) => { const list = $('#cook[open] #cook-list'); if (list) list.innerHTML = `${$('h2', list).outerHTML}${ingredientsHtml(r)}`; };
 const prefs = app.prefs = preferences({ ...app, redraw: redrawCook });
-const when = dated({ ...app, plan0, redrawPlan: (row) => redrawPlan(row) });
+const veil = app.veil = surprises({ ...app, prefs, partner: () => (MATCHERS.includes(person.me()) ? MATCHERS.find((p) => p !== person.me()) : ''), raw: () => when.raw() });
+const when = dated({ ...app, plan0: () => V.readPlan(store.view().plan) ?? [], redrawPlan: (row) => redrawPlan(row) });
 app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
 const slots = mealplan({ ...app, atHand, keep, ask, when, missed, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
-const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal({ ...app, pictures }), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const fresh = freshness({ ...app, plannedMeals });

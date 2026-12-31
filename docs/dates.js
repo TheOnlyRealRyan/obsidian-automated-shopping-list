@@ -138,11 +138,12 @@ export function leftovers({ plan, weeks, today = iso(new Date()) }) {
 
 // ---------- on the page ----------
 
-export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, toast }) {
+export function dated({ $, esc, store, plan0, veil, recipe, acts, forms, redrawPlan, toast }) { // plan0 is the note as it is, and `veil` is what this person sees of it, from surprise.js
   let at = 0, read = {};
-  const weeks = () => { const text = store.view().weeks; if (read.text !== text) read = { text, ...readWeeks(text) }; return read; };
+  const noted = () => { const text = store.view().weeks; if (read.text !== text) read = { text, ...readWeeks(text) }; return read; };
+  const weeks = () => { const w = noted(); return veil ? { ...w, days: new Map([...w.days].map(([date, d]) => [date, { ...d, name: veil.name(date, d.name) }])) } : w; };
   const cooked = () => history.read(store.view().history);
-  const days = (k = at) => daysOf(k, { plan: plan0(), weeks: weeks(), cooked: k < 0 ? cooked() : [] });
+  const days = (k = at) => { const list = daysOf(k, { plan: plan0(), weeks: weeks(), cooked: k < 0 ? cooked() : [] }); return veil ? list.map((d) => veil.show(d, k ? noted().days.get(d.date)?.name : d.name)) : list; };
   const known = () => !!days(0)[0]?.date;
   const range = (k) => { const d = days(k); return d.length ? `${dayMonth(d[0].date)} to ${dayMonth(d.at(-1).date)}` : ''; };
   const title = (k) => (k === 0 ? 'This week' : k === 1 ? 'Next week' : k === -1 ? 'Last week' : k > 0 ? `In ${k} weeks` : `${-k} weeks ago`);
@@ -163,10 +164,10 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
   // Without a start date the days are a guess that moves along with today, so that is written down too
   async function begin() {
     if (!store.connected || !store.s.synced || !store.knows('weeks') || !known() || $('#sheet').open) return;
-    const from = weeks().start, next = roll({ plan: plan0(), weeks: weeks(), cooked: cooked() });
+    const from = weeks().start, next = roll({ plan: plan0(), weeks: noted(), cooked: cooked() });
     if (!next) {
       if (from !== days(0)[0].date) store.add({ doc: 'weeks', do: 'start', from, date: days(0)[0].date });
-      else if (!store.waiting) store.add(...leftovers({ plan: plan0(), weeks: weeks() }).map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, from: d.name, to: '' }))); // only once the plan with these dinners is saved
+      else if (!store.waiting) store.add(...leftovers({ plan: plan0(), weeks: noted() }).map((d) => ({ doc: 'weeks', do: 'plan', day: d.date, from: d.name, to: '', tidy: true }))); // only once the plan with these dinners is saved
       return;
     }
     const steps = next.old.map(d => ({ doc: 'weeks', do: 'plan', day: d.date, to: d.name, link: !!recipe(d.name), said: d.said }));
@@ -197,5 +198,5 @@ export function dated({ $, esc, store, plan0, recipe, acts, forms, redrawPlan, t
 
   const name = () => { const t = title(at); return known() ? `${t.charAt(0).toLowerCase() + t.slice(1)}, ${range(at)},` : 'this week'; };
 
-  return { name, days, weeks, cooked, nav, pick, begin, settings, get at() { return at; } };
+  return { name, days, weeks, raw: () => ({ plan: plan0(), weeks: noted() }), cooked, nav, pick, begin, settings, get at() { return at; } };
 }

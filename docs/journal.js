@@ -6,6 +6,7 @@ import { groupLink } from './sidebar.js';
 import { bars } from './charts.js';
 import { BIN, PENCIL } from './lean.js';
 import { at, badges, best, bookOf, dayOf, dinnersOf, howLong, monthName, monthsOf, onThisDay, passport, readCooks, report, reportMonth, slides, streaks } from './cooks.js';
+import { scrapbook } from './scrapbook.js';
 import { drawSlide, fonts, pictures } from './story.js';
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1-5.4-3-5.4 3 1.1-6.1L3.2 9.6l6.1-.8z"/></svg>';
@@ -50,14 +51,17 @@ export function journal(app) {
       ${name ? '' : `<label><span>Recipe</span><select class="field" name="name" style="width:100%" required><option value="">Choose a recipe</option>${recipes().map((r) => `<option>${esc(r.name)}</option>`).join('')}</select></label>`}
       ${fresh ? '' : `<label><span>Cooked on</span><input class="field" type="date" name="day" max="${today()}" value="${x?.day ?? today()}" required><small class="known" role="status"></small></label>`}
       <fieldset><legend>Score${me() ? ' from ' + esc(me()) : ''}</legend><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<label title="${n} out of 5"><input type="radio" name="rating" value="${n}" data-act="star"${mine && Math.round(mine) === n ? ' checked data-on="1"' : ''} aria-label="${n} out of 5">${STAR}</label>`).join('')}</div>${others.length ? `<p class="muted">${esc(others.map((r) => `${r.who || 'Household'} gave ${num(r.n)}`).join(', '))}</p>` : ''}</fieldset>
+      ${scrap.field(x)}
       <label><span>What to change next time</span><textarea class="field" name="next" rows="2" maxlength="600" placeholder="Less salt, 10 minutes longer in the oven">${esc(x?.next ?? '')}</textarea></label>
       <label><span>Minutes it took</span><input class="field short" name="minutes" type="number" inputmode="numeric" min="1" max="1440" value="${x?.minutes ?? minutes ?? (c?.done ? c.minutes : '')}">${goal ? `<small>The recipe says ${goal} min.</small>` : ''}</label>
       <p class="problem" role="alert"></p><div><button class="btn main">${x ? 'Save' : 'Add to history'}</button></div></form>
       ${before.length ? `<section class="earlier"><h3>Earlier dates</h3><ul class="list dates">${before.map((b) => `<li><span>${esc(full(b))}${b.minutes ? `<small class="muted">${b.minutes} min</small>` : ''}</span>${b.score === null ? '' : small(b.score)}<button class="icon" data-act="score" data-name="${esc(b.name)}" data-at="${esc(at(b))}" aria-label="Change ${esc(full(b))}" title="Change">${PENCIL}</button><button class="icon" data-act="date-off" data-name="${esc(b.name)}" data-at="${esc(at(b))}" aria-label="Remove ${esc(full(b))}" title="Remove">${BIN}</button></li>`).join('')}</ul></section>` : ''}</div>`, '', fresh ? () => { toast(`${x.name} marked as cooked.${news ? ' ' + news : ''}`, ['Undo', fresh.undo], 10000); news = ''; } : null);
     news = '';
     already();
+    if (x?.photo) queueMicrotask(refresh); // fills in the photo
     return true;
   }
+  const scrap = scrapbook({ ...app, rows, today, date: (day) => date(day), small, entry: (...a) => { entry(...a); refresh(); } });
   function already() { // a new entry on a date that is there already goes with that cook, so nothing counts twice
     const f = $('#sheet [data-form=score]'), el = f && $('.known', f);
     if (el) el.textContent = !f.dataset.at && onDay(f.dataset.name || f.elements.name.value, f.elements.day.value) ? 'Already in the history. What you fill in is saved with that date.' : '';
@@ -72,7 +76,7 @@ export function journal(app) {
     const old = r?.made, left = rowsOf(name).filter((x) => x !== gone).at(-1), moves = r && isLast(r, gone); // the one before takes its place in the note
     store.add(log(name, gone, false), ...(moves ? [prop(r, left ? stamp(left) : '')] : []));
     entry(name);
-    toast(`${date(gone.day, false)} removed.`, ['Undo', () => { store.add(log(name, gone, true), op({ ...gone, name }, { ratings: gone.ratings, minutes: gone.minutes, next: gone.next }), ...(moves ? [prop(r, old)] : [])); if ($('#sheet .earlier, #sheet [data-form=score][data-at=""]')) entry(name); }], 10000);
+    toast(`${date(gone.day, false)} removed.`, ['Undo', () => { store.add(log(name, gone, true), op({ ...gone, name }, { ratings: gone.ratings, minutes: gone.minutes, next: gone.next, photo: gone.photo }), ...(moves ? [prop(r, old)] : [])); if ($('#sheet .earlier, #sheet [data-form=score][data-at=""]')) entry(name); }], 10000);
   };
   const isLast = (r, x) => { const last = history.split(r.made); return !!last && last.day === x.day && (!x.time || last.time === x.time); }; // it is the date in the note
 
@@ -84,7 +88,7 @@ export function journal(app) {
   }
   function move(x, day) { // the same cook on another date, with all that is known about it
     const r = recipe(x.name), to = { ...x, day }, last = r && [...rowsOf(x.name).filter((y) => y !== x), to].sort((a, b) => (at(a) < at(b) ? -1 : 1)).at(-1), now = r && history.split(r.made);
-    store.add(log(x.name, x, false), log(x.name, to, true), op(to, { ratings: x.ratings, minutes: x.minutes, next: x.next }), ...(r && (isLast(r, x) || !now || now.day < day) ? [prop(r, stamp(last))] : []));
+    store.add(log(x.name, x, false), log(x.name, to, true), op(to, { ratings: x.ratings, minutes: x.minutes, next: x.next, photo: x.photo }), ...(r && (isLast(r, x) || !now || now.day < day) ? [prop(r, stamp(last))] : []));
     return to;
   }
 
@@ -108,6 +112,7 @@ export function journal(app) {
     if (next.trim() || !isNew) more.next = next; // a new entry on a date that was there leaves what it does not fill in
     if (minutes || !isNew) more.minutes = minutes;
     if (Object.keys(more).length > 1) store.add(op(x, more));
+    scrap.save({ ...x, name });
     const got = [...earned().values()].filter((b) => !before.has(b.id));
     news = got.length ? `Badge earned: ${got.map((b) => b.title).join(', ')}.` : minutes && first && at(first) !== at(x) && minutes < first.minutes ? `A personal best: ${minutes} min.` : '';
     $('#sheet').close();
@@ -228,6 +233,7 @@ export function journal(app) {
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     } catch (e) { if (e.name !== 'AbortError') toast('The story could not be shared. Try again.'); } finally { b.disabled = false; }
   };
+  sections.push(scrap.section);
   let shownRows = [];
   for (const s of sections) { const draw = s.html; s.html = (all, made) => { shownRows = all; return draw(all, made); }; }
 
@@ -239,5 +245,5 @@ export function journal(app) {
     if (list.length) fonts().then(() => { for (const el of list) if (el.isConnected) drawSlide(el, JSON.parse(el.dataset.key), Number(el.dataset.slide), story.length, .5); });
   }
 
-  return { sections, paint, before, clock, props, notes, done: (name) => entry(name, '', { done: true }) };
+  return { sections, paint, before, clock, props, notes, scrap, done: (name) => entry(name, '', { done: true }) };
 }
