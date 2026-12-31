@@ -92,7 +92,8 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
     const date = shown(), meal = mealOf(s), list = linesOf(date, meal), had = list.filter((l) => !isSkipped(l)), v = sumOf(had), own = rows(date, meal), open = had.filter((l) => l.kcal === null).length;
     const changed = meal === MY_DINNER ? own.length && eat.planned(date).length : own.some((l) => l.from?.startsWith('Meal plan: ')), plan = had.length && had.every((l) => l.slot || (meal === MY_DINNER && !own.length));
     const facts = [v && say(v), v && v.protein !== null && `${Math.round(v.protein)} g protein`, open && had.length && (open === had.length ? 'macros not known' : `${open} without macros`), plan && (had.some((l) => l.planned) ? 'planned' : 'from the meal plan')].filter(Boolean).join(', ');
-    const items = [[I.from, 'Copy from', `data-act="copy-from" data-meal="${meal}"`], had.length && [I.to, 'Copy to', `data-act="copy-to" data-meal="${meal}"`], had.length && [I.save, 'Save meal', `data-act="keep" data-meal="${meal}"`],
+    const off = had.length ? '' : ` disabled title="Nothing in ${s} yet"`;
+    const items = [[I.from, 'Copy from', `data-act="copy-from" data-meal="${meal}"`], [I.to, 'Copy to', `data-act="copy-to" data-meal="${meal}"${off}`], [I.save, 'Save meal', `data-act="keep" data-meal="${meal}"${off}`],
       !list.length && date <= today() && meal !== DRINKS && [I.skip, 'I skipped it', `data-act="skipped" data-date="${date}" data-meal="${meal}"`], changed && [I.undo, 'Back to the meal plan', `data-act="eat-plan" data-meal="${meal}"`]];
     const chips = had.map((l) => prefs.food(l.name, l.details).chips).join('');
     return `<article class="mcard"><button type="button" class="mcard-in" data-act="day-meal" data-meal="${meal}" aria-label="${cap(s)}${had.length ? ', see and change the foods' : ''}">${svg(MEAL_ICONS[s], 'meal-icon')}<span class="what"><b>${cap(s)}</b>${had.length ? `<span>${esc(groupCups(had).map(({ line, count }) => (count > 1 ? `${count}\u00d7 ` : '') + line.name).join(', '))}</span>${chips}<small>${facts}</small>` : list.length ? '<span>Skipped</span>' : ''}</span></button>
@@ -105,7 +106,7 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   acts['day-cup'] = eat.cup;
   acts['day-diary'] = () => eat.diary(shown());
 
-  const dayHtml = () => { menu = ''; return `<div class="hero day-view"><div data-part="day-top"></div><div class="day-cols"><div data-part="rings"></div><section class="day-meals"><header><h2>Meals</h2><button type="button" class="link" data-act="day-diary">View diary</button></header><div class="stack-cards" data-part="day-meals"></div><div data-part="eat-repeat"></div><p class="muted only">Only on your profile.</p></section></div><div class="fab-at" data-part="day-plus"></div></div>`; };
+  const dayHtml = () => { menu = ''; return `<div class="hero day-view"><div data-part="day-top"></div><div class="day-cols"><div data-part="rings"></div><section class="day-meals"><header><h2>Meals</h2><button type="button" class="link" data-act="day-diary">View diary</button></header><div class="stack-cards" data-part="day-meals"></div><p class="muted only">Only on your profile.</p></section></div><div class="fab-at" data-part="day-plus"></div></div>`; };
 
   // ---------- one meal to add to ----------
 
@@ -213,7 +214,7 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   acts['copy-this'] = (b) => { const d = copy.days[b.dataset.i]; if (d) add(copy.date, copy.meal, loose(real(d, copy.from))); $('#sheet').close(); };
   acts['copy-to'] = (b) => {
     const { date } = at(), { meal } = b.dataset, next = plus(date, 1);
-    sheet(`${head(`Copy ${labelOf(meal)}`)}<div class="in"><p class="muted" style="margin-bottom:14px">${esc(real(date, meal).map((l) => l.name).join(', '))}</p><form data-form="copy-to" data-date="${date}" data-meal="${meal}" novalidate><div class="four"><label><span>To</span><input class="field" type="date" name="day" value="${next}" max="${plus(today(), 28)}"></label><label><span>Meal</span><select class="field" name="to">${names.map((s) => `<option value="${mealOf(s)}"${mealOf(s) === meal ? ' selected' : ''}>${cap(s)}</option>`).join('')}</select></label></div><p class="problem" role="alert"></p><div class="row"><button class="btn main">Copy</button></div></form></div>`);
+    sheet(`${head(`Copy ${labelOf(meal)} to another day`)}<div class="in"><p class="muted" style="margin-bottom:14px">${esc(real(date, meal).map((l) => l.name).join(', '))}</p><form data-form="copy-to" data-date="${date}" data-meal="${meal}" novalidate><div class="four"><label><span>To</span><input class="field" type="date" name="day" value="${next}" max="${plus(today(), 28)}"></label><label><span>Meal</span><select class="field" name="to">${names.map((s) => `<option value="${mealOf(s)}"${mealOf(s) === meal ? ' selected' : ''}>${cap(s)}</option>`).join('')}</select></label></div><p class="problem" role="alert"></p><div class="row"><button class="btn main">Copy</button></div></form></div>`);
   };
   forms['copy-to'] = (f, d, wrong) => {
     const { date, meal } = f.dataset, day = String(d.get('day')), to = d.get('to');

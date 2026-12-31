@@ -1,6 +1,6 @@
 // Someone's daily targets: the rings on the Macros tab, the protein streak, the weekly title and the weight. Only on their own profile.
 // The note is read and written in goalnote.js and the sums are in goalsums.js. The script sends each person's note to their own profile only.
-import { MACROS, MY_DINNER, numberOf } from './mealnote.js';
+import { MACROS, numberOf } from './mealnote.js';
 import { readGoals } from './goalnote.js';
 import { SKIPPED, byDay, favouritePlace, filled, monday, monthOf, proteinStreak, rings, targetOn, titleOf, weightWeeks } from './goalsums.js';
 import { columns } from './charts.js';
@@ -35,13 +35,6 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
 
   const EDIT = '<button class="icon" data-act="goals" title="Change targets" aria-label="Change targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1zM14.5 6.5l3 3"/></svg></button>';
 
-  function gapHtml() { // the latest half-logged day of the last three, once breakfast or lunch is being tracked
-    const first = meal.eaten().find((x) => x.meal !== 'dinner')?.date;
-    const d = [1, 2, 3].map((n) => plus(today(), -n)).filter((x) => first && x >= first).map((x) => days().get(x) ?? { date: x, missing: ['breakfast', 'lunch', 'dinner'], list: [] }).find((x) => x.missing.length);
-    if (!d) return '';
-    const m = d.missing[0], there = d.list.find((x) => x.meal === m), kind = m === 'dinner' ? MY_DINNER : m;
-    return `<div class="gaps-in"><p>${there ? `${cap(m)} on ${esc(spoken(d.date))} has no macros yet` : `Nothing logged for ${m} on ${esc(spoken(d.date))}`}, so that day is not in your averages.</p><div class="row"><button class="btn" data-act="meal" data-date="${d.date}" data-meal="${kind}" data-name="${esc(there?.name ?? '')}">${there ? 'Add macros' : `Add ${m}`}</button>${there ? '' : `<button class="btn" data-act="skipped" data-date="${d.date}" data-meal="${kind}">I skipped it</button>`}</div></div>`;
-  }
   acts.skipped = (b) => {
     const { date, meal: m } = b.dataset;
     store.add({ doc: store.log, do: 'meal', date, meal: m, to: { name: SKIPPED, from: '', details: '', cost: null, kcal: 0, protein: 0, carbs: 0, fat: 0, est: false } });
@@ -55,10 +48,10 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
     const s = proteinStreak(days(), note().targets, now), start = monday(now), was = title(plus(start, -7)), so = title(start);
     setTimeout(() => cheer(now, rings(t, sum), s.now));
     return cardHtml(now, t, sum, [t.protein && s.now ? `<b>${count(s.now, 'day')} in a row</b> on your protein target${s.best > s.now ? `, best ${s.best}` : ''}` : '',
-      so ? `On course for <b>${so.title}</b> this week` : was ? `Last week: <b>${was.title}</b>. ${esc(was.why)}` : ''], gapHtml());
+      so ? `On course for <b>${so.title}</b> this week` : was ? `Last week: <b>${was.title}</b>. ${esc(was.why)}` : '']);
   }
-  function cardHtml(date, t, sum, lines, more = '') {
-    return `<div class="goals">${EDIT}${nuts.cards(date, filled(t), sum)}${lines.filter(Boolean).map((l) => `<p class="said">${l}</p>`).join('')}${more}</div>`;
+  function cardHtml(date, t, sum, lines) {
+    return `<div class="goals">${EDIT}${nuts.cards(date, filled(t), sum)}${lines.filter(Boolean).map((l) => `<p class="said">${l}</p>`).join('')}</div>`;
   }
   // The target that a day is held against: one before the first target has that one, as on the cards
   const against = (date) => { const [first] = note().targets, t = mine() ? on(date) ?? (first && date < first.date ? targetOn([first], first.date) : null) : null; return t && filled(t); };
