@@ -1,0 +1,34 @@
+name: Update food prices
+on:
+  schedule:
+    - cron: '15 5 3,14 * *' # both reports are out by one of these days
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - run: python -m unittest tests/prices_test.py
+      - run: python tools/prices.py
+      - run: python tools/release.py
+      - name: Publish when a price changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet docs/price-book.js; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/price-book.js docs/index.html
+          git commit -m 'New published food prices'
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
