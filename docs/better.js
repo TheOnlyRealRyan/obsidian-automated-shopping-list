@@ -8,6 +8,8 @@ import { SHOPS, packOf, randOf, readPrices } from './pricenote.js';
 import { SOURCES, better as compare, said } from './pricebook.js';
 import { allItems, matching } from './have.js';
 
+const SLIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18l2-1.5 2 1.5 2-1.5 2 1.5 2-1.5 2 1.5V3l-2 1.5L14 3l-2 1.5L10 3 8 4.5zM9 9h6M9 13h6"/></svg>';
+
 export function bestOf(lines, { work, typed }) { // [{ name, usual, options, need: rand at the usual price, save }], the biggest saving first
   const seen = new Map();
   for (const line of lines) for (const it of /^#/.test(line) ? [] : lib.parseItems(line, {})) {
@@ -20,21 +22,28 @@ export function bestOf(lines, { work, typed }) { // [{ name, usual, options, nee
   return [...seen.values()].map((x) => ({ ...x, save: x.need * (1 - x.options[0].rate / x.usual) })).filter((x) => x.save >= 1).sort((a, b) => b.save - a.save);
 }
 
-export function betterPrices({ $, esc, cap, keep, store, person, recipes, price, acts, forms, sheet, refresh, toBuyLines }) {
+export function betterPrices({ $, esc, cap, keep, store, person, recipes, price, acts, forms, sheet, toast, refresh, toBuyLines }) {
   const today = () => iso(new Date()), kg = (n) => (n >= 20 ? price.rand(n) : 'R' + n.toFixed(2)), day = (d) => (d ? dayMonth(d, 'short') : '');
   const find = (lines) => bestOf(lines, { work: price.work, typed: price.typed() });
   const about = (o) => [`${o.source ? 'about ' : ''}R${o.rand.toFixed(2)} for ${o.pack}`, o.date && day(o.date), o.note].filter(Boolean).join(', ');
   const list = (all) => `<ul class="tips">${all.map((x) => `<li><div><b>${esc(cap(x.name))}</b><span class="gain">Save ~${price.rand(x.save)}</span></div>${x.options.slice(0, 3).map((o, i) => `<p${i ? ' class="muted"' : ''}><span>${esc(o.where)}<small>${esc(about(o))}</small></span><b>${kg(o.rate)}<small> a kg or litre</small></b></p>`).join('')}<p class="muted"><span>Usual price</span><b>${kg(x.usual)}</b></p></li>`).join('')}</ul>`;
   const sources = () => `<p class="muted small">Prices for bigger packs only help if you use all of it. Published prices: ${SOURCES.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(said(s))}</a>`).join(' and ')}.</p>`;
   const addButton = () => (person.guest() ? '' : '<button type="button" class="btn" data-act="price-add">Add a shop price</button>');
-  const tips = { saving: () => find(toBuyLines()).reduce((n, x) => n + x.save, 0), say: () => price.rand(find(toBuyLines()).reduce((n, x) => n + x.save, 0)), forLines: (lines) => { const all = find(lines); return (all.length ? list(all) + sources() : '<p class="muted">No better price is known yet. Add what you see in the shops, and the cheapest one shows here.</p>') + (person.guest() ? '' : `<div class="row">${addButton()}</div>`); } };
+  const scanButton = (cls = '') => (person.guest() ? '' : `<button type="button" class="btn scan-slips ${cls}" data-act="slip">${SLIP}Scan till slips</button>`);
+  const tips = { scanButton, saving: () => find(toBuyLines()).reduce((n, x) => n + x.save, 0), say: () => price.rand(find(toBuyLines()).reduce((n, x) => n + x.save, 0)), forLines: (lines) => { const all = find(lines); return (all.length ? list(all) + sources() : '<p class="muted">No better price is known yet. Add what you see in the shops, and the cheapest one shows here.</p>') + (person.guest() ? '' : `<div class="row">${addButton()}</div>`); } };
 
   acts.better = () => {
     const all = find(toBuyLines()), own = price.typed().slice().sort((a, b) => a.typed.localeCompare(b.typed) || a.rate - b.rate), total = all.reduce((n, x) => n + x.save, 0);
     sheet(`<div class="shut"><h2>Better prices</h2><button class="btn" data-act="close">Close</button></div><div class="in stack version">
-      <section>${all.length ? `<p>You could save about <b>${price.rand(total)}</b> on what is on the shopping list.</p>${list(all)}` : '<p>No better price is known for what is on the shopping list. Add what you see in the shops, and the cheapest one shows here.</p>'}<div class="row">${addButton()}</div></section>
+      <section>${all.length ? `<p>You could save about <b>${price.rand(total)}</b> on what is on the shopping list.</p>${list(all)}` : '<p>No better price is known for what is on the shopping list. Add what you see in the shops, and the cheapest one shows here.</p>'}<div class="row">${scanButton()}${addButton()}</div></section>
       ${own.length ? `<section><h3>Shop prices you added</h3><ul class="plain-list own">${own.map((p) => `<li><span>${esc(cap(p.typed))}<small>${esc([p.shop, `R${p.rand.toFixed(2)} for ${p.pack}`, day(p.date), p.old && 'too old to count'].filter(Boolean).join(', '))}</small></span>${person.guest() ? '' : `<button type="button" class="btn" data-act="price-add" data-item="${esc(p.typed)}" data-shop="${esc(p.shop)}">Change</button>`}</li>`).join('')}</ul></section>` : ''}
       ${sources()}</div>`, 'tall');
+  };
+
+  let scanner = null; // the slip window and its reader come when they are first asked for
+  acts.slip = async () => {
+    try { scanner ??= (await import('./slipscan.js')).slips({ $, esc, cap, keep, store, recipes, price, acts, sheet, refresh, saved: () => acts.better() }); } catch { toast('The scanner could not be opened. Check your connection and try again.'); return; }
+    scanner.open();
   };
 
   acts['price-add'] = (b) => {

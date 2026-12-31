@@ -14,7 +14,7 @@ const WORDS = { // how a row may start, in English, Afrikaans, French and Portug
   sodium: ['sodium', 'sodio', 'natrium', 'salt'],
   fat: ['fat', 'fats', 'lipids', 'lipidos', 'lipides', 'graisse', 'graisses', 'gordura', 'matieres', 'vet'],
 };
-function apart(a, b, max) { // letters to change to get from one word to the other, up to max + 1
+export function apart(a, b, max) { // letters to change to get from one word to the other, up to max + 1
   if (Math.abs(a.length - b.length) > max) return max + 1;
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
@@ -56,7 +56,7 @@ function readings(v, units = false) { // units: the other figures of the column 
 // ---------- the table ----------
 
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
-function upright(lines) { // turned so that the rows run level
+export function upright(lines) { // turned so that the rows run level
   const wide = lines.filter((l) => l.w > 3 * l.h), a = wide.length ? middle(wide.map((l) => l.a)) : 0, c = Math.cos(a), s = Math.sin(a);
   return lines.map((l) => ({ ...l, x: l.x * c + l.y * s, y: l.y * c - l.x * s, a: l.a - a, left: l.x * c + l.y * s - l.w / 2, right: l.x * c + l.y * s + l.w / 2 }));
 }

@@ -15,6 +15,7 @@ import { MEAL_NOTE, setLine, setMeal, swapMeals } from './mealnote.js';
 import { FOOD_NOTE, setFood } from './foodnote.js';
 import { PRICE_NOTE, setPrice } from './pricenote.js';
 import { setPack } from './packs.js';
+import { setNames } from './slipnames.js';
 import { GOALS, setGoal } from './goalnote.js';
 import { setSaved } from './savednote.js';
 import { MEAL_PLAN, setSlot } from './mealplan.js';
@@ -81,6 +82,7 @@ export function apply(op, text) {
   if (op.do === 'food') return { text: setFood(text, op) };
   if (op.do === 'price') return { text: setPrice(text, op) };
   if (op.do === 'pack') return { text: setPack(text, op) };
+  if (op.do === 'slip-names') return { text: setNames(text, op) };
   if (op.do === 'meal-swap') return { text: swapMeals(text, op) };
   if (op.do === 'saved') return { text: setSaved(text, op) };
   if (op.doc === 'goals') return { text: setGoal(text, op) };

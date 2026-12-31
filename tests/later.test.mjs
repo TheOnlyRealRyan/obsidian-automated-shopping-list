@@ -10,7 +10,7 @@ test('the Macros page and Analytics are not loaded at the start', () => {
   const by = new Map([['app.js', null]]);
   for (const f of by.keys()) for (const [, m] of read(f).matchAll(/(?:\bfrom|^import) '\.\/([\w.-]+\.js)'/gm)) if (!by.has(m)) by.set(m, f);
   const chain = (f) => (f ? [...chain(by.get(f)), f] : []);
-  for (const f of ['eating.js', 'daypage.js', 'goals.js', 'nutrients.js', 'micros.js', 'micro-list.js', 'barcode.js', 'labelscan.js', 'analytics.js', 'tracker.js', 'pastlog.js', 'check.js', 'value.js']) {
+  for (const f of ['eating.js', 'daypage.js', 'goals.js', 'nutrients.js', 'micros.js', 'micro-list.js', 'barcode.js', 'labelscan.js', 'slipscan.js', 'slip.js', 'analytics.js', 'tracker.js', 'pastlog.js', 'check.js', 'value.js']) {
     assert.ok(!by.has(f), `${f} is loaded at the start again, through ${chain(f).join(' > ')}. Use import('./${f}') there, or see docs/later.js`);
   }
   const ahead = [...read('index.html').matchAll(/rel="modulepreload" href="([\w.-]+)\?/g)].map((m) => m[1]);

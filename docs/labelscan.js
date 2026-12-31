@@ -61,7 +61,7 @@ function cut(photo, { turn, part: p }) { // the piece of the photo with the tabl
   return c.toDataURL('image/jpeg', .85);
 }
 
-function reader(say) { // the worker, and one question to it at a time
+export function reader(say) { // the worker, and one question to it at a time
   const at = (f) => new URL(`label/${f}?v=${FILES[f]}`, document.baseURI).href;
   const w = new Worker(at('reader.js'), { type: 'module' }), urls = { wasm: at('ort.wasm'), find: at('det.onnx'), read: at('rec.onnx') };
   let photo = null, stop = null;

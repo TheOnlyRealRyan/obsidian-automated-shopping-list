@@ -2,7 +2,8 @@
 //   typed on the site or in Obsidian, at most 120 days old: the cheapest shop. Else the published average. Else the line in prices.js
 import { BOOK } from './price-book.js';
 
-const DAYS = 120, CHEAPER = .93; // less than 7% cheaper is not worth a mention
+export const DAYS = 120;
+const CHEAPER = .93; // less than 7% cheaper is not worth a mention
 const rows = BOOK.split('\n').filter((l) => l.includes('|')), cells = (l) => l.replace(/^#\s*/, '').split('|').map((s) => s.trim());
 export const SOURCES = rows.filter((l) => l.startsWith('#')).map((l) => { const [key, who, where, month, url] = cells(l); return { key, who, where, month, url }; });
 export const PUBLISHED = rows.filter((l) => !l.startsWith('#')).map((l) => { const [item, rand, grams, key] = cells(l); return { item, rand: Number(rand), grams: Number(grams), source: SOURCES.find((s) => s.key === key), rate: (Number(rand) / Number(grams)) * 1000 }; });

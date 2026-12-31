@@ -938,7 +938,7 @@ button.col { cursor: pointer; }
 #dish-preview img, .scan video, .preview { border-radius: 18px; }
 
 /* Windows: the same gradient on the title, and a card for each part */
-#sheet .shut { min-height: 64px; } #sheet .in > section { padding: 16px 18px; border-radius: 18px; background: var(--rail); --field: var(--page); --well: var(--page); } #sheet .in > section:not([class]) { border: 0; }
+#sheet .shut { min-height: 64px; } #sheet :is(.in, [data-slips]) > section { padding: 16px 18px; border-radius: 18px; background: var(--rail); --field: var(--page); --well: var(--page); } #sheet .in > section:not([class]) { border: 0; }
 #sheet .rows li, .sort ol li { border-radius: 16px; } .sort ol li { border-color: var(--page); } .foot { border: 0; box-shadow: 0 -8px 20px color-mix(in srgb, var(--page) 80%, transparent); }
 #side .head, #drawer .head { border: 0; } #drawer .head { background: var(--glow); } dialog#drawer { border-radius: 0 24px 24px 0; }
 #tabs .status { border-radius: 16px; }
@@ -1063,3 +1063,9 @@ body.docked #tabs > .tab { display: none; } #side > [data-part], #drawer > [data
 @media (hover: hover) { :is(.till, .budget):hover { background: color-mix(in srgb, var(--accent) 10%, var(--page)); } }
 .packs li { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 10px; } .packs.packs > li { padding: 4px 0; } .packs small { display: block; color: var(--muted); font-size: .8125rem; } .packs b { font-weight: 600; font-variant-numeric: tabular-nums; }
 section > .costs:first-child { margin-top: 0; } section > .costs:first-child tbody tr:first-child td { border-top: 0; }
+
+/* Scan till slips (slipscan.js), its button on the shopping list and in Better prices */
+.scan-slips { display: inline-flex; align-items: center; gap: 8px; } .scan-slips svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .scan-slips.after { margin: 0 0 12px; min-height: 38px; font-size: .875rem; }
+.slip-scan section { display: grid; gap: 12px; } .slip-scan [hidden] { display: none; } .slip-scan .problem:empty { display: none; } .slip-scan .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .slip-scan .two .field { min-width: 0; } .slip-scan input[type=date] { padding-inline: 12px; } .slip-scan .list-head h3 { margin: 0; } .slip-scan summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; } .slip-scan summary::before { content: '+'; width: 20px; } .slip-scan [open] > summary::before { content: '\2212'; }
+.slip-rows .line { display: flex; align-items: center; gap: 10px; } .slip-rows .line label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; } .slip-rows input[type=checkbox] { flex: none; width: 20px; height: 20px; accent-color: var(--accent); } .slip-rows label > span { min-width: 0; overflow-wrap: anywhere; } .slip-rows small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; } .slip-rows .much { flex: none; text-align: right; } .slip-rows .much b { font-weight: 600; }
+.plain-list.slip-rows > li { padding: 6px 0; } .slip-rows .price-form { gap: 10px; padding: 8px 0 10px; } .slip-rows .price-form label { display: grid; } .slip-rows img { width: 100%; border-radius: 10px; }

@@ -115,9 +115,10 @@ const USUAL = new Map(PACKS.split('\n').filter((l) => l.includes('|')).flatMap((
 //   ## Pack sizes
 //   - fresh cream: 250 ml, 1 l
 
-const HEAD = 'Pack sizes', LINE = /^\s*[-*+]\s+([^:]+):\s*(.*\S)\s*$/;
-function section(all) { // [first, end) of the lines under the heading, or null
-  const at = all.findIndex((l) => /^#{1,6}\s/.test(l) && norm(l.replace(/^#+\s*/, '')) === norm(HEAD));
+export const LINE = /^\s*[-*+]\s+([^:]+):\s*(.*\S)\s*$/;
+const HEAD = 'Pack sizes';
+export function section(all, head = HEAD) { // [first, end) of the lines under the heading, or null
+  const at = all.findIndex((l) => /^#{1,6}\s/.test(l) && norm(l.replace(/^#+\s*/, '')) === norm(head));
   if (at < 0) return null;
   const end = all.findIndex((l, i) => i > at && (/^#{1,6}\s/.test(l) || l.trim().startsWith('|')));
   return [at + 1, end < 0 ? all.length : end];
