@@ -19,7 +19,9 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - run: python -m unittest tests/prices_test.py
-      - run: python tools/prices.py
+      - id: read
+        run: python tools/prices.py
+        continue-on-error: true # one report can fail while the other has news
       - run: python tools/release.py
       - name: Publish when a price changed
         env:
@@ -32,3 +34,6 @@ jobs:
           git commit -m 'New published food prices'
           git push
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Say so when a report could not be read
+        if: steps.read.outcome == 'failure'
+        run: echo 'See the step that reads the prices.' && exit 1

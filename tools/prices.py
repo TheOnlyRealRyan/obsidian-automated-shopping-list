@@ -7,7 +7,7 @@ Only public reports that may be read by a program: robots.txt is asked first, an
 Checkers, Woolworths, Pick n Pay and Food Lover's Market are not here on purpose: they refuse automated reading, forbid it in their
 terms, or show no prices without a browser. A source that fails keeps the prices it had.
 """
-import json, pathlib, re, subprocess, sys, tempfile, urllib.parse, urllib.request, urllib.robotparser
+import json, pathlib, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, urllib.robotparser
 
 BOOK = pathlib.Path(__file__).resolve().parents[1] / 'docs/price-book.js'
 AGENT = 'dinners-price-check/1.0'
@@ -29,9 +29,18 @@ PMBEJD = {
 }
 
 
+def ask(url, again=True):
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': AGENT}), timeout=40).read()
+    except OSError as e:
+        if not again or isinstance(e, urllib.error.HTTPError):  # an answer of the site is final, a lost connection gets one more try
+            raise
+        time.sleep(10)
+        return ask(url, False)
+
+
 def get(url):
     host = '{0.scheme}://{0.netloc}'.format(urllib.parse.urlsplit(url))
-    ask = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': AGENT}), timeout=90).read()
     rules = urllib.robotparser.RobotFileParser()
     rules.parse(ask(host + '/robots.txt').decode('utf8', 'replace').splitlines())
     if not rules.can_fetch(AGENT, url):
@@ -125,7 +134,7 @@ def main():
         BOOK.write_text(now, encoding='utf8')
     for f in failed:
         print('FAILED', f, file=sys.stderr)
-    return 1 if len(failed) == len(SOURCES) else 0
+    return 1 if failed else 0  # what did work is written all the same
 
 
 if __name__ == '__main__':
