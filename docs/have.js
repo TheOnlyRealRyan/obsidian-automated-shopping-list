@@ -159,8 +159,8 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     title: 'In my fridge',
     html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
       <form data-form="have" class="hunt find"><input type="search" data-have aria-label="Search ingredients" placeholder="Search ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"><div class="row" data-part="have-tools">${tools()}</div></form>
-      <div class="drawer" data-part="have-filters">${filters()}</div><div class="tally" data-part="have-views">${views()}</div><div data-part="have-rows">${rows()}</div></section>
-      <section class="panel" aria-label="What can I make"><div class="inner"><h2 style="margin-bottom:8px">What can I make</h2><div data-part="makes">${makes()}</div></div></section></div>`,
+      <div class="drawer" data-part="have-filters">${filters()}</div><div class="tally" data-part="have-views">${views()}</div><div class="shelves"><div data-part="have-rows">${rows()}</div>
+      <section class="panel" aria-label="What can I make"><div class="inner"><h2 style="margin-bottom:8px">What can I make</h2><div data-part="makes">${makes()}</div></div></section></div></section></div>`,
     after: () => { show(view); refresh(); },
     parts: { 'have-tools': tools, 'have-views': views, 'have-filters': filters, 'have-rows': rows, makes },
   };

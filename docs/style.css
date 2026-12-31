@@ -372,7 +372,7 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .buy .amount { grid-column: 3; grid-row: 1 / span 2; text-align: right; }
 .buy input { grid-row: 1 / span 2; }
 .fridge { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); min-height: calc(100dvh - var(--bar)); }
-.stock { padding: 32px 28px 72px; min-width: 0; } .stock .buys { columns: 2 300px; column-gap: 40px; } .stock .aisle { break-inside: auto; } .stock .aisle h2 { break-after: avoid; }
+.stock { padding: 32px 28px 72px; min-width: 0; } .stock .buys { columns: 2 300px; column-gap: 40px; }
 .stock .buy li { grid-template-columns: minmax(0, 1fr); } .stock .buy label { align-content: center; min-height: 44px; padding: 6px 4px; } .stock .buy .in b { color: var(--accent); }
 .fridge .count + .list { margin-top: 8px; }
 .stock .drawer:not(:empty) { margin-top: 2px; } .stock .tally { min-height: 56px; margin-bottom: 10px; gap: 8px; }
@@ -585,7 +585,6 @@ body:has(.save) #toasts { bottom: 84px; }
   dialog .in { padding-bottom: calc(28px + var(--foot)); }
   #toasts { bottom: calc(72px + var(--foot)); }
   .pill { right: 16px; bottom: calc(72px + var(--foot)); } body:has(.save) .pill { bottom: calc(142px + var(--foot)); }
-  .props > div:has(a, button) { min-height: 30px; align-items: center; } .props a, .props button.link { display: inline-block; padding: 3px 0 !important; }
   body:has(.save) #toasts { bottom: calc(142px + var(--foot)); }
 }
 @media (min-width: 861px) and (max-width: 1000px) { .week { padding-left: 14px; padding-right: 12px; } }
@@ -940,5 +939,27 @@ button.col { cursor: pointer; }
 .pop .photo-size { justify-content: space-between; padding-right: 12px; } .photo-size .size button { min-height: 36px; } .photo-size .seg { box-shadow: none; }
 .recipes .find { flex-wrap: nowrap; } .recipes .drawer:not(:empty) { margin-bottom: 4px; } .recipes [data-part=book] { margin-top: 12px; } .recipes .tally { min-height: 0; padding: 0 0 10px; }
 .book:is(.small, .medium) .pick { grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; } .book:is(.small, .medium) .thumb { grid-row: 1 / span 2; } .book:is(.small, .medium) .what { align-self: end; } .book:is(.small, .medium) .end { grid-column: 2; grid-row: 2; align-self: start; font-size: .8125rem; }
-@media (max-width: 860px) { .recipes .add-recipe { display: none; } .recipes .find .row { flex: none; } .recipes .find .btn { width: 44px; padding: 0; font-size: 0; position: relative; } .recipes .find .btn b { position: absolute; top: -4px; right: -4px; } .recipes .book { gap: 8px; } }
-@media (min-width: 861px) { .props button.link { padding: 0; } }
+@media (max-width: 860px) { .recipes .add-recipe { display: none; } .recipes .find .row { flex: none; } .recipes .find .btn { width: 44px; padding: 0; gap: 0; font-size: 0; position: relative; } .recipes .find .btn b { position: absolute; top: -4px; right: -4px; } .recipes .book { gap: 8px; } }
+
+/* A day of the week: the date, the meals and the buttons on one middle line. The plus is a round button */
+.mday { grid-template-columns: 3.9rem minmax(0, 1fr) 36px 48px; align-items: center; } .week .mday { min-height: 54px; padding-right: 8px; } .week .mday > .plus.plus { justify-self: end; width: 40px; height: 40px; border-radius: 50%; background: var(--btn); } .mday .plus svg { width: 22px; height: 22px; stroke-width: 2.25; }
+@media (hover: hover) { .mday .plus:not(:disabled):hover { background: var(--accent); color: var(--on-accent); } }
+.mday li, .mday li:first-child, .mday li > button:first-child { align-items: center; } .mday li:is(:first-child, :not(:first-child)) > button:first-child { padding-block: 4px; } .mday li :is(.what, .kind) { align-self: center; margin-top: 0; } .mday .what.empty { display: block; padding: 0; text-align: left; }
+.games:not(.drinks) .fun { padding: 0 8px; gap: 8px; } .games:not(.drinks) .fun b { width: min-content; text-wrap: wrap; } /* as wide as its longest word, so that the icon and the words sit in the middle together */
+
+/* In my fridge: the recipes start level with the ingredients, and a section never runs on into the next column */
+.fridge { display: block; } .stock .aisle { break-inside: avoid; }
+@media (min-width: 861px) {
+  .shelves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px); gap: 14px; align-items: start; } .shelves .panel { top: calc(var(--bar) + 72px); height: auto; max-height: calc(100dvh - var(--bar) - 88px); padding: 0; overflow: auto; border-radius: 18px; } .shelves .panel .inner { height: auto; }
+  /* the plus of the Macros tab is at the top right */
+  .day-view { position: relative; } .day-view .day-top { padding-right: 58px; } .day-view .fab-at { position: absolute; top: 23px; right: max(28px, calc((100% - 1080px) / 2)); bottom: auto; margin: 0; z-index: 8; } .day-view .fab { width: 46px; height: 46px; box-shadow: var(--lift); } .day-view .fab svg { width: 24px; height: 24px; } .day-view .fab-at .pop { top: 54px; bottom: auto; }
+}
+
+/* The links of a recipe: what opens a window with the details is plain text with an arrow, and what goes somewhere or adds something is a small button */
+.props > div { align-items: baseline; } .props > div:has([data-act=macros], [data-act=cost]) { align-items: start; } .shelves { min-width: 0; } .stock .hunt.find { max-width: none; } .props :is(a, .link) { text-decoration: none; } .props .link { padding: 0; text-align: left; }
+.props .link:is([data-act=cost], [data-act=macros]) { color: var(--text); } .props .link:is([data-act=cost], [data-act=macros])::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 4px 2px 8px; border: solid var(--accent); border-width: 2px 2px 0 0; rotate: 45deg; }
+.props :is(a, .link:not([data-act=cost], [data-act=macros])), .recipe .callout a[target] { display: inline-block; max-width: 100%; margin: 1px 0; padding: 2px 12px; border-radius: 14px; background: var(--btn); color: var(--accent); font-size: .875rem; font-weight: 600; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; text-decoration: none; }
+.recipe :is(.callout, .cook) a:not([target]) { text-decoration: none; font-weight: 600; }
+@media (hover: hover) { .props .link:is([data-act=cost], [data-act=macros]):hover { color: var(--accent); } .props :is(a, .link:not([data-act=cost], [data-act=macros])):hover, .recipe .callout a[target]:hover { background: var(--accent); color: var(--on-accent); } }
+@media (max-width: 860px) { .props > div:has(a, button) { min-height: 32px; } .props :is(a, .link:not([data-act=cost], [data-act=macros])) { padding-block: 4px; border-radius: 16px; } }
+@media (max-width: 360px) { .mday li > button:first-child { flex-wrap: wrap; gap: 2px; } .mday li .what { flex: 1 1 100%; } .mday li .kind { margin-left: 0; } .games:not(.drinks) .fun { padding: 0 4px; gap: 5px; } .games:not(.drinks) .fun b { font-size: .75rem; } }

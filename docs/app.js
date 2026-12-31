@@ -243,7 +243,7 @@ const STARS = svg('<path d="M10 4.500l1.700 4.800 4.800 1.700-4.800 1.700L10 17.
 
 // Three ways to choose dinners, above the week. Whatever cannot be used in the week in view is greyed and not taken away, so that nothing moves
 const off = (no) => (no ? ' disabled' : '');
-const funHtml = () => `<button type="button" class="fun auto-fill" data-act="offer"${off(when.at < 0 || !plan().some((d) => !d.name && !gone(d)))}>${STARS}<b>Auto suggest</b></button><a class="fun match" href="#/match">${CARDS}<b>Swipe to match</b></a><button type="button" class="fun spin" data-act="roulette"${off(when.at < 0)}>${WHEEL}<b>Dinner roulette</b></button>`;
+const funHtml = () => `<button type="button" class="fun auto-fill" data-act="offer"${off(when.at < 0 || !plan().some((d) => !d.name && !gone(d)))}>${STARS}<b>Auto suggest</b></button><a class="fun match" href="#/match">${CARDS}<b>Swipe to&nbsp;match</b></a><button type="button" class="fun spin" data-act="roulette"${off(when.at < 0)}>${WHEEL}<b>Dinner roulette</b></button>`;
 const SORT = svg('<path d="M7.500 4v16M7.500 20l-3.500-3.500M7.500 20l3.500-3.500M16.500 20V4M16.500 4L13 7.500M16.500 4L20 7.500"/>');
 const FUNNEL = svg('<path d="M4 5h16l-6.250 7.500v5.500l-3.500 2v-7.500z"/>');
 const copyHtml = () => `<button type="button" class="icon" data-act="dinners-only" aria-pressed="${slots.only()}" title="${slots.only() ? 'Show all meals' : 'Show only dinners'}" aria-label="Show only dinners">${FUNNEL}</button><button type="button" class="icon" data-act="reorder" title="Reorder dinners" aria-label="Reorder dinners"${off(when.at < 0 || !sorter.can())}>${SORT}</button><button type="button" class="icon" data-act="send-plan" title="${sendWord} plan" aria-label="${sendWord} plan"${off(!slots.count())}>${COPY}</button>`;
@@ -367,7 +367,7 @@ function inline(s) { // the Markdown that turns up inside a line
     .replace(/!\[\[[^\]]*\]\]/g, '')
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, to, label) => { const el = document.createElement('i'); el.innerHTML = to; const r = recipe(el.textContent.split('#')[0].split('/').pop()); return r ? `<a href="${esc(link(r.name))}">${label ?? to}</a>` : label ?? to; })
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, a, url) => `${a}<a href="${url}" target="_blank" rel="noopener">${url.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$|\/$/g, '')}</a>`)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '$1');
 }
 const stepHtml = (line, r) => { const l = convertStep(line, serve.units(r)); return inline(l.includes('://') ? l : l.replace(/(\d)-(?=\d)/g, '$1-\u2060')); }; // keeps "25-35" on one line

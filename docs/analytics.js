@@ -214,7 +214,7 @@ export function analytics({ person, journal, past, tracker, value, check, esc, k
     line(r) { // for the recipe's own page
       if (person.guest() && !datesOf(r.name).length) return '';
       const all = datesOf(r.name), y = thisYear(), mine = all.filter((x) => x.day.startsWith(y));
-      return `${all.length ? `${count(mine.length, 'time')} in ${y}${mine.length ? ` (${mine.slice(-4).map((x) => short(x.day)).join(', ')}${mine.length > 4 ? ' and before' : ''})` : ''} ` : ''}<button class="link" style="padding:0" data-act="dates" data-name="${esc(r.name)}">${all.length ? 'Add or change dates' : 'Add a past date'}</button>`;
+      return `${all.length ? `${count(mine.length, 'time')} in ${y}${mine.length ? ` (${mine.slice(-4).map((x) => short(x.day)).join(', ')}${mine.length > 4 ? ' and before' : ''})` : ''} ` : ''}<button class="link" data-act="dates" data-name="${esc(r.name)}">${all.length ? 'Add or change dates' : 'Add a past date'}</button>`;
     },
   };
 }
