@@ -151,7 +151,7 @@ main:focus { outline: none; }
 .seg button:focus-visible { outline-offset: -2px; }
 
 .filters { display: grid; gap: 10px; margin: 12px 0 8px; }
-.filters .line { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(.filters, .drawer) .line { display: flex; flex-wrap: wrap; gap: 8px; }
 .field, input[type=search] { width: 100%; min-height: 42px; padding: 8px 16px; border: 1px solid var(--field-line); border-radius: 14px; background: var(--field); }
 input[type=search], input.field[type=search] { border-radius: 22px; }
 .field[aria-invalid] { border-color: var(--warn); }
@@ -375,7 +375,7 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .stock { padding: 32px 28px 72px; min-width: 0; } .stock .buys { columns: 2 300px; column-gap: 40px; }
 .stock .buy li { grid-template-columns: minmax(0, 1fr); } .stock .buy label { align-content: center; min-height: 44px; padding: 6px 4px; } .stock .buy .in b { color: var(--accent); }
 .fridge .count + .list { margin-top: 8px; }
-.stock .drawer:not(:empty) { margin-top: 2px; } .stock .tally { min-height: 56px; margin-bottom: 10px; gap: 8px; }
+.stock .drawer:not(:empty) { margin: 10px 0 6px; } .stock .hunt.find { margin-top: 12px; } .stock .tally { min-height: 56px; margin-bottom: 10px; gap: 8px; }
 .hunt { position: sticky; top: var(--bar); z-index: 2; padding: 8px 0; }
 .buy .have b, .buy .have .amount { text-decoration: line-through; color: var(--muted); font-weight: 400; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
@@ -800,7 +800,7 @@ button.col { cursor: pointer; }
 /* Shopping list */
 .shopping .top { flex-wrap: nowrap; margin-bottom: 4px; } .shopping .tools { flex: none; } .shopping .tools .icon { position: relative; width: 44px; height: 44px; color: var(--text); } .shopping .tools .on { background: var(--tint); color: var(--accent); }
 .shopping .tools i { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.shopping .drawer:not(:empty) { margin-top: 4px; padding: 10px; justify-items: start; } .shopping .none { padding: 12px 0 8px; }
+.shopping .drawer:not(:empty) { margin-top: 12px; padding: 10px; justify-items: start; } .shopping .none { padding: 12px 0 8px; }
 .shopping .aisle { padding-bottom: 14px; } .shopping .buys { columns: 2 340px; } .shopping .buy label { align-content: center; min-height: 44px; padding: 4px; } .shopping .buy b { justify-self: start; } .buy label:not(:has(.sub)) :is(input, .amount) { grid-row: 1; }
 .done { margin-top: 10px; border-top: 1px solid var(--line); } .done .head, .shop-add .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
 .fold-up { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); } .fold-up h2 { font-size: 1rem; } .fold-up svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .fold-up[aria-expanded=false] svg { transform: rotate(-90deg); }
