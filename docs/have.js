@@ -89,8 +89,12 @@ export const sift = (items, { section, planned, often, lacking }, { needed, kept
 // The other order of the list: what the most recipes use first, equal ones from A to Z
 export const mostUsed = (items) => [...items].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
 
+// The other order of those recipes: the most ingredients at home first, however long the recipe is
+export const mostHad = (ranked) => [...ranked].sort((a, b) => b.got - a.got || a.total - b.total || a.r.name.localeCompare(b.r.name));
+
 export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, time, link, acts, forms, pages, refresh, wide, PARTS, tool }) {
-  let was = null, mine = [], from = null, list = [], items = [], view = 'all', sure = false, only = {}, most = false; // most: ordered by how many recipes use it, in one list without shop sections
+  let was = null, mine = [], from = null, list = [], items = [], view = 'all', sure = false, only = {};
+  const by = { items: 'section', makes: 'best' }; // the order of the ingredients (`most`: by how many recipes use it, in one list without shop sections) and of the recipes
   const kept = new Map(); // ticked or unticked in a list that then leaves them out: these stay until the view or a filter changes, so a slip is easy to undo
   const load = () => { const t = store.view().kitchen; if (t !== was) { was = t; mine = readKitchen(t); } };
   const put = (names, on) => { if (names.length) store.add(...names.map((item) => ({ doc: 'kitchen', do: 'kitchen', item, on }))); };
@@ -115,12 +119,9 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
 
   const MORE = { planned: 'For planned dinners', often: `In ${OFTEN} or more recipes`, lacking: 'Not in my fridge' };
   const on = () => Object.entries(only).filter(([k, v]) => v && (k !== 'lacking' || shown() === 'all')); // the filters that are on
-  const ORDERS = { section: 'Shop section', most: 'Most recipes' };
-  const order = () => { // a button of its own beside the filters, as it hides nothing; the select lies over it
-    const at = most ? 'most' : 'section';
-    return `<label class="btn order-by${most ? ' set' : ''}" title="Order by">${svg('<path d="M7 5v14M3.500 15.500L7 19l3.500-3.500M17 19V5M13.500 8.500L17 5l3.500 3.500"/>')}<span aria-hidden="true">${ORDERS[at]}</span><select data-have-order aria-label="Order by"${shown() === 'makes' ? ' disabled' : ''}>${Object.entries(ORDERS).map(([v, l]) => `<option value="${v}"${v === at ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  };
-  const tools = () => order() + filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
+  const ORDERS = { items: { section: 'Shop section', most: 'Most recipes' }, makes: { best: 'Best match', most: 'Most in my fridge' } };
+  const order = (of) => `<label class="btn order-by${by[of] === 'most' ? ' set' : ''}" title="Order by">${svg('<path d="M7 5v14M3.500 15.500L7 19l3.500-3.500M17 19V5M13.500 8.500L17 5l3.500 3.500"/>')}<span aria-hidden="true">${ORDERS[of][by[of]]}</span><select data-have-order="${of}" aria-label="Order ${of === 'makes' ? 'recipes' : 'ingredients'} by">${Object.entries(ORDERS[of]).map(([v, l]) => `<option value="${v}"${v === by[of] ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`; // apart from the filters, as it hides nothing; the select lies over the button
+  const tools = () => order(shown() === 'makes' ? 'makes' : 'items') + filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
 
   function views() { // what to show, and the filters that are on, unless the text box is in use or the open filters show themselves
     load(); read();
@@ -145,13 +146,13 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     const add = q && !out.some((i) => i.key === itemKey(q)) ? `<div class="row" style="margin-bottom:18px"><button type="button" class="btn" data-act="have-add">Add “${esc(q)}”</button></div>` : '';
     if (!out.length) return q ? `<p class="muted" style="margin-bottom:12px">${at === 'mine' ? 'Not in your fridge' : 'No recipe uses'}: “${esc(q)}”.</p>${add}` : pool.length ? '<p class="muted" style="margin-bottom:12px">Nothing fits these filters.</p><button type="button" class="btn" data-act="have-clear">Clear filters</button>' : '<p class="muted">Nothing is ticked yet. Choose All and tick what you have.</p>';
     const clear = at === 'mine' && !q && mine.length > 1 ? `<div class="row">${sure ? '<button type="button" class="btn main" data-act="have-none">Untick everything</button><button type="button" class="btn" data-act="have-keep">Keep them</button>' : '<button type="button" class="btn" data-act="have-ask">Empty the fridge</button>'}</div>` : '';
-    return `<div class="buys${most ? ' one' : ''}">${(most ? [['Most recipes first', mostUsed(out)]] : byAisle(out)).map(([title, part]) => `<section class="aisle"><h2>${title}</h2><ul class="buy">${part.map(row).join('')}</ul></section>`).join('')}</div>${add}${clear}`;
+    return `<div class="buys${by.items === 'most' ? ' one' : ''}">${(by.items === 'most' ? [['Most recipes first', mostUsed(out)]] : byAisle(out)).map(([title, part]) => `<section class="aisle"><h2>${title}</h2><ul class="buy">${part.map(row).join('')}</ul></section>`).join('')}</div>${add}${clear}`;
   }
 
   function makes() {
     load(); read();
     if (!mine.length) return '<p class="muted">Tick what is in the fridge and the recipes that use it show up here.</p>';
-    const out = rankByHave(list, mine);
+    const ranked = rankByHave(list, mine), out = by.makes === 'most' ? mostHad(ranked) : ranked;
     if (!out.length) return '<p class="muted">No dinner uses what is ticked so far.</p>';
     return `<p class="count">${out.length === 1 ? '1 recipe uses' : out.length + ' recipes use'} what you have. Salt, pepper, oil, flour, sugar and dried spices are taken as given.</p><ul class="list">${out.slice(0, 40).map((x) => `<li><a class="pick" href="${esc(link(x.r.name))}">${node(x.r)}<b>${esc(x.r.name)}</b><span class="end">${x.got} of ${x.total}</span><span class="sub">${esc([time(x.r), x.missing.length ? 'missing ' + x.missing.join(', ') : 'you have everything'].filter(Boolean).join(', '))}</span></a></li>`).join('')}</ul>`;
   }
@@ -168,9 +169,9 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted hint" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
       <form data-form="have" class="hunt find"><input type="search" data-have aria-label="Search ingredients" placeholder="Search ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"><div class="row" data-part="have-tools">${tools()}</div></form>
       <div class="drawer" data-part="have-filters">${filters()}</div><div class="tally" data-part="have-views">${views()}</div><div class="shelves"><div data-part="have-rows">${rows()}</div>
-      <section class="panel" aria-label="What can I make"><div class="inner"><h2 style="margin-bottom:8px">What can I make</h2><div data-part="makes">${makes()}</div></div></section></div></section></div>`,
+      <section class="panel" aria-label="What can I make"><div class="inner"><div class="makes-top"><h2>What can I make</h2><div data-part="makes-order">${order('makes')}</div></div><div data-part="makes">${makes()}</div></div></section></div></section></div>`,
     after: () => { show(view); refresh(); },
-    parts: { 'have-tools': tools, 'have-views': views, 'have-filters': filters, 'have-rows': rows, makes },
+    parts: { 'have-tools': tools, 'have-views': views, 'have-filters': filters, 'have-rows': rows, 'makes-order': () => order('makes'), makes },
   };
 
   // Enter ticks the ingredient that was typed, or the only one left; with several left it just keeps the filter
@@ -199,6 +200,6 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
   acts['have-ask'] = () => { sure = true; refresh(); };
   acts['have-keep'] = () => { sure = false; refresh(); };
   acts['have-none'] = () => { show('all'); put(mine, false); refresh(); };
-  document.addEventListener('change', (e) => { if (e.target.dataset.haveOrder === undefined) return; most = e.target.value === 'most'; e.target.blur(); refresh(); }); // what is typed stays
+  document.addEventListener('change', (e) => { if (e.target.dataset.haveOrder === undefined) return; by[e.target.dataset.haveOrder] = e.target.value; e.target.blur(); refresh(); }); // what is typed stays
   document.addEventListener('input', (e) => { if (e.target.dataset.have === undefined) return; if (shown() === 'makes') show('all'); refresh(); });
 }
