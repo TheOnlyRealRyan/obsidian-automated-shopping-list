@@ -27,7 +27,7 @@ const apart = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const weekday = (date) => new Date(date).getUTCDay();
 const say = (date, o) => new Date(date).toLocaleDateString('en-ZA', { timeZone: 'UTC', ...o });
 export const spoken = (date) => say(date, { weekday: 'long' }) + ' ' + dayMonth(date, 'long');
-const dayMonth = (date, month = 'short') => Number(date.slice(8)) + ' ' + say(date, { month });
+export const dayMonth = (date, month = 'short') => Number(date.slice(8)) + ' ' + say(date, { month });
 export const dayName = (day) => (isDate(day) ? DAYS[weekday(day)] : norm(day)); // "mon" for either kind of day
 export const shortDay = (d) => { const date = d.date ?? (isDate(d.day) ? d.day : ''), name = dayName(d.day); return date ? name.charAt(0).toUpperCase() + name.slice(1, 3) + ' ' + Number(date.slice(8)) : d.day; };
 export const gone = (d, today = iso(new Date())) => !!d.date && d.date < today;

@@ -33,6 +33,8 @@ import { ownerOf, sharing as shareable } from './share.js';
 import { exporting } from './export.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
+import { cheaper } from './cheaper.js';
+import { betterPrices } from './better.js';
 import { macros } from './macros.js';
 import { makeit } from './makeit.js';
 import { servings, usual } from './servings.js';
@@ -1000,8 +1002,9 @@ const slots = mealplan({ ...app, keep, ask, when, missed, plan0, meal, redrawPla
 const idea = ideas(app), tag = tags(app), diary = journal(app), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, ideas: idea.all }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
-const list = shopping({ ...app, tool, plannedMeals, thumb });
+const better = betterPrices({ ...app, price, toBuyLines: () => list.toBuy() }), list = shopping({ ...app, tool, plannedMeals, thumb, better });
 const make = makeit({ ...app, food, list, show: shownLine, redraw: redrawCook });
+cheaper({ ...app, price, tips: better, show: shownLine, size: serve.say, redraw: redrawCook });
 const fromLink = importing(app), photo = photos({ ...app, pictures }), exporter = exporting({ ...app, pictures, copy: (...a) => copy(...a) });
 const share = shareable(app);
 const removing = remove({ ...app, ask, plannedOn: (r) => plannedOn(r, [0, 1]), cooks: (name) => past.read(store.view().history).filter((x) => V.norm(x.name) === V.norm(name)).length,

@@ -11,6 +11,7 @@ const LEAVE = 750; // how long a ticked item takes to go, as in style.css
 const ORDERS = [['aisle', 'By section'], ['recipe', 'By recipe'], ['name', 'A to Z']];
 const PLUS = '<path d="M12 5v14M5 12h14"/>', FRIDGE = '<path d="M6.500 3h11A1.500 1.500 0 0 1 19 4.500v15a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500v-15A1.500 1.500 0 0 1 6.500 3zM5 10h14M8.500 6v1.500M8.500 13v3"/>';
 const SHARE = '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="5.500" r="2.500"/><circle cx="17.500" cy="18.500" r="2.500"/><path d="M8.200 10.800l7.100-4M8.200 13.200l7.100 4"/>', DOWN = '<path d="M7 10l5 5 5-5"/>', CART = '<path d="M3 4h2.500l2.200 10.500h9.800L20 7.500H6.300"/><circle cx="9" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>';
+const TAG = '<path d="M4 4.500h7.500l8 8-7 7-8-8zM8.200 8.700v.01"/>';
 const DOTS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 
 // Nobody buys 1.2 carrots: what is counted is rounded up to whole ones, once all recipes are added up. Weights and volumes stay as they are
@@ -24,7 +25,7 @@ export function whole(entries) {
   });
 }
 
-export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals }) {
+export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, thumb, pages, acts, forms, sheet, toast, refresh, tool, plannedMeals, better }) {
   const change = (o) => store.add({ doc: 'shop', ...o });
   const order = () => keep.get('shop order', 'aisle');
   const leaving = new Map(); // ticked a moment ago: item -> when. They stay in place while they fade
@@ -82,6 +83,7 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
     return `${list.length ? `<div class="tally"><p class="count" role="status">${left ? left + ' to buy' : 'Nothing left to buy'}</p>${now[0] === 'aisle' || tool.shop ? '' : offChip(now[1], 'data-act="shop-order" data-v="aisle"')}<button type="button" class="empty-list" data-act="shop-empty">Clear list</button></div>` : '<p class="muted none">The list is empty.</p>'}
       ${open.length ? `<div class="buys">${grouped(open).map(([title, l]) => `<section class="${title ? 'aisle' : ''}">${title ? `<h2>${esc(title)}</h2>` : ''}<ul class="buy">${l.map(row).join('')}</ul></section>`).join('')}</div>` : ''}
       ${folded('ticked', 'Ticked', ticked, '<button type="button" class="btn" data-act="shop-clear">Remove ticked</button>')}${folded('home', 'Already in my fridge', home)}
+      ${list.length && better.saving() >= 1 ? `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Save about ${esc(better.say())} on this list</small></span></button>` : `<button type="button" class="btn order better" data-act="better">${svg(TAG)}<span>Better prices<small>Compare shops and add prices</small></span></button>`}
       <button type="button" class="btn order" disabled>${svg(CART)}<span>Order groceries<small>Woolworths or Checkers Sixty60</small></span><em>In development</em></button>`;
   }
 
@@ -201,5 +203,6 @@ export function shopping({ prefs, $, esc, keep, store, person, recipes, recipe, 
     for (const i of added) { leaving.delete(i.key); if (i.have) change({ do: 'tick', item: i.key, on: false }); } // ticked last time, wanted again
   };
 
-  return { text, has: wantedFor, can: (name) => linesOf(name).length > 0 };
+  const toBuy = () => items().filter((i) => !i.have).flatMap((i) => (i.amounts.length ? i.amounts.map((n) => `${n} ${i.name}`) : [i.name]));
+  return { text, toBuy, has: wantedFor, can: (name) => linesOf(name).length > 0 };
 }

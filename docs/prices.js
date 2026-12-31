@@ -2,6 +2,7 @@
 // One per line: name | rand per kg or litre | grams or ml of one: each, a clove, a slice ... | some = grams when the recipe gives no amount
 // Names are as the shopping list writes them. A line that ends in * comes from a published price: Checkers and Woolworths
 // specials of December 2026 or the NAMC average shop price of October 2026. The others are estimates between the two shops.
+// Newer published averages in price-book.js, and prices typed on the site, go before these. See pricebook.js.
 export const CHECKED = 'December 2026';
 
 export const PRICES = `
@@ -22,6 +23,7 @@ smoked sausage | 140
 sausage | 125 | each=80
 bacon | 220 | slice=20
 bacon lardon | 220
+diced bacon | 150
 ham | 180 | slice=20
 chorizo | 330
 chicken breast fillets | 130 | each=200
@@ -31,7 +33,10 @@ chicken drumstick | 90 | each=110 *
 chicken wing | 100 | each=90 *
 chicken | 100 | some=500
 whole chicken | 60 | each=1500 *
+frozen chicken portion | 50 | each=150 *
+soya mince | 110
 hake fillet | 175 | each=150
+frozen hake fillet | 110 | each=120
 fish | 180
 salmon | 400
 tuna | 150 | can=170 *
@@ -43,6 +48,7 @@ anchovy fillet | 900 | each=4
 
 # Dairy and eggs
 butter | 170 | some=30 *
+margarine | 65 | some=30 *
 milk | 21 *
 fresh cream | 120 *
 sour cream | 110
@@ -191,6 +197,7 @@ almond | 300
 cashew | 320
 peanut | 120
 pine nut | 1100
+sunflower seed | 100
 sesame seed | 130 | some=5
 
 # Tins and jars
@@ -201,6 +208,7 @@ bean | 45 | can=400
 cannellini bean | 50 | can=400
 kidney bean | 45 | can=400
 butter bean | 45 | can=400 *
+dried bean | 63 *
 baked bean | 38 | can=410 *
 dried brown lentil | 60
 lentil | 60 | can=400

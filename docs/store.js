@@ -12,6 +12,7 @@ import { setCook } from './cooks.js';
 import { WEEKS, applyWeeks, isDate } from './dates.js';
 import { MEAL_NOTE, setLine, setMeal, swapMeals } from './mealnote.js';
 import { FOOD_NOTE, setFood } from './foodnote.js';
+import { PRICE_NOTE, setPrice } from './pricenote.js';
 import { GOALS, setGoal } from './goalnote.js';
 import { setSaved } from './savednote.js';
 import { MEAL_PLAN, setSlot } from './mealplan.js';
@@ -48,10 +49,10 @@ const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tu
 export const logOf = (who) => (who === 'Micaela' ? 'meals-micaela' : 'meals');
 export const goalsOf = (who) => (who && who !== P.OWNER ? 'goals-' + (P.PLANNERS[who] ?? who.toLowerCase()) : 'goals');
 const PORTIONS = 'portions of ';
-const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, foods: FOOD_NOTE, goals: GOALS, mealplan: MEAL_PLAN };
+const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, foods: FOOD_NOTE, goals: GOALS, mealplan: MEAL_PLAN, prices: PRICE_NOTE };
 const startOf = (doc) => STARTS[doc] ?? (isRecipe(doc) ? undefined : ['meals', 'goals'].includes(base(doc)) && doc.includes('-') ? STARTS[base(doc)].replace(/Ryan's/g, P.nameOf(doc.split('-')[1]) + "'s").replace('what Ryan had', `what ${P.nameOf(doc.split('-')[1])} had`) : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals', 'mealplan'].includes(op.doc) || base(op.doc) !== op.doc || (isRecipe(op.doc) && bookIn(op.doc) !== 'recipe')) && !s.kinds?.includes(isRecipe(op.doc) ? bookIn(op.doc) : op.doc);
+const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals', 'mealplan', 'prices'].includes(op.doc) || base(op.doc) !== op.doc || (isRecipe(op.doc) && bookIn(op.doc) !== 'recipe')) && !s.kinds?.includes(isRecipe(op.doc) ? bookIn(op.doc) : op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -76,6 +77,7 @@ function apply(op, text) {
   if (op.do === 'meal') return { text: setMeal(text, op) };
   if (op.do === 'line') return { text: setLine(text, op) };
   if (op.do === 'food') return { text: setFood(text, op) };
+  if (op.do === 'price') return { text: setPrice(text, op) };
   if (op.do === 'meal-swap') return { text: swapMeals(text, op) };
   if (op.do === 'saved') return { text: setSaved(text, op) };
   if (op.doc === 'goals') return { text: setGoal(text, op) };
@@ -155,9 +157,9 @@ export class Store {
 
   portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 0; } // for someone with a plan of their own, 0 when never chosen
 
-  view() { // { recipes: Map(lower name -> { name, text, whose }), books: the same for everyone's recipes, by kind, plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros, mealplan, log: the note with what this person ate }, and for someone with a plan of their own `ours`: { plan, weeks, history } that the others share
+  view() { // { recipes: Map(lower name -> { name, text, whose }), books: the same for everyone's recipes, by kind, plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros, mealplan, prices, log: the note with what this person ate }, and for someone with a plan of their own `ours`: { plan, weeks, history } that the others share
     if (this.shown) return this.shown;
-    const v = { books: Object.fromEntries(books().map((k) => [k, new Map()])), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '', mealplan: '', log: '' };
+    const v = { books: Object.fromEntries(books().map((k) => [k, new Map()])), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '', mealplan: '', prices: '', log: '' };
     const shown = (kind) => (kind === this.goals ? 'goals' : base(kind) === 'goals' ? '' : kind === this.log && kind !== 'meals' ? 'log' : this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
     if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {

@@ -2,6 +2,9 @@
 // A cost typed into the recipe's `cost` property wins over the estimate. One written as "~R185" is an
 // estimate kept in the note for Obsidian: the site works it out again, so it follows the prices.
 import { PRICES, CHECKED } from './prices.js';
+import { averages, rates, typed } from './pricebook.js';
+import { readPrices } from './pricenote.js';
+import { iso } from './dates.js';
 import { lib } from './vault-scripts.js';
 import { getProp, norm } from './vault.js';
 
@@ -15,7 +18,7 @@ const words = (s) => norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(singul
 
 const LIST = PRICES.split('\n').filter((l) => l.includes('|')).map((l) => {
   const [name, rate, ones = ''] = l.replace(/\*\s*$/, '').split('|').map((s) => s.trim());
-  return { name, rate: Number(rate), one: Object.fromEntries(ones.split(/\s+/).filter(Boolean).map((p) => { const [k, v] = p.split('='); return [k === 'each' ? '' : k, Number(v)]; })), words: words(name) };
+  return { name, rate: averages.get(name) ?? Number(rate), one: Object.fromEntries(ones.split(/\s+/).filter(Boolean).map((p) => { const [k, v] = p.split('='); return [k === 'each' ? '' : k, Number(v)]; })), words: words(name) };
 });
 const EXACT = new Map(LIST.map((p) => [p.words.join(' '), p]));
 
@@ -27,18 +30,19 @@ export function priceOf(name) { // the exact name, or else the longest one that 
   return fits.filter(last).sort((a, b) => b.words.length - a.words.length)[0] ?? null;
 }
 
-export function estimate(ingredients) { // { total, items: [{ name, amount, rand }], unknown: [names] } for the recipe as written
-  const by = new Map(), unknown = new Set();
+export function estimate(ingredients, paid = new Map()) { // paid: item -> rand per kg from a shop, in place of the list. { total, items: [{ name, rand, usual: without `paid` }], unknown: [names] } for the recipe as written
+  const by = new Map(), listed = new Map(), unknown = new Set();
   for (const line of ingredients.split('\n').filter((l) => l.trim() && !/^#/.test(l))) {
     for (const it of lib.parseItems(line, {})) {
       if (FREE.test(it.name)) continue;
-      const p = priceOf(it.name);
+      const p = priceOf(it.name) ?? (paid.has(norm(it.name)) ? { name: norm(it.name), one: {} } : null);
       if (!p) { unknown.add(it.name); continue; }
       const grams = it.qty === null ? p.one.some ?? 10 : it.qty * (BASE[it.unit] ?? p.one[it.unit] ?? ONE[it.unit] ?? 100);
-      by.set(it.name, (by.get(it.name) ?? 0) + (grams * p.rate) / 1000);
+      listed.set(it.name, (listed.get(it.name) ?? 0) + (grams * (p.rate ?? paid.get(p.name))) / 1000);
+      by.set(it.name, (by.get(it.name) ?? 0) + (grams * (paid.get(p.name) ?? p.rate)) / 1000);
     }
   }
-  const items = [...by].map(([name, rand]) => ({ name, rand })).sort((a, b) => b.rand - a.rand);
+  const items = [...by].map(([name, rand]) => ({ name, rand, usual: listed.get(name) })).sort((a, b) => b.rand - a.rand);
   return { total: items.reduce((n, i) => n + i.rand, 0), items, unknown: [...unknown] };
 }
 
@@ -51,12 +55,22 @@ export function ownCost(text) { // what was typed in the note, in rand, or null
 }
 
 export const round = (n) => (n < 20 ? Math.round(n) : Math.round(n / 5) * 5); // an estimate is not exact to the rand
-export const noteCost = (ingredients) => { const { total } = estimate(ingredients); return total ? '~R' + round(total) : ''; };
+export const noteCost = (ingredients, paid) => { const { total } = estimate(ingredients, paid); return total ? '~R' + round(total) : ''; };
 const rand = (n) => 'R' + String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
 
-export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, forms, sheet, serve }) {
+export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, forms, sheet, serve, prefs }) {
+  // The prices typed on the site, kept until the note changes
+  let shops = { list: [], paid: new Map() };
+  function own() {
+    const text = store.view().prices, day = iso(new Date());
+    if (shops.text !== text || shops.day !== day) { const list = typed(readPrices(text), priceOf, day); shops = { text, day, list, paid: rates(list) }; known.clear(); }
+    return shops;
+  }
+  const work = (text) => estimate(text, own().paid);
   const known = new Map(); // ingredients -> estimate, so that a redraw does not work out the week again
-  const guess = (r) => { if (known.size > 300) known.clear(); if (!known.has(r.ingredients)) known.set(r.ingredients, estimate(r.ingredients)); return known.get(r.ingredients); };
+  // As this person makes it, with their own swaps. The estimate kept in the note is always of the recipe as written
+  const asMine = (r) => { const all = prefs.changes(r); return all.length ? r.ingredients.split('\n').map((l) => all.find((c) => c.line === l)?.now ?? l).join('\n') : r.ingredients; };
+  const guess = (r) => { own(); if (known.size > 300) known.clear(); const text = asMine(r); if (!known.has(text)) known.set(text, work(text)); return known.get(text); };
   const textOf = (r) => store.view().recipes.get(norm(r.name))?.text ?? r.note ?? '';
 
   function of(r) { // the cost at the portions it is set to: { n, own } or null when there is nothing to go by
@@ -76,7 +90,7 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
   acts.cost = (b) => {
     const r = recipe(b.dataset.name), g = guess(r), own = ownCost(textOf(r)), top = g.items.filter((i) => i.rand * r.scale >= 1), rest = g.items.filter((i) => i.rand * r.scale < 1);
     sheet(`<div class="shut"><h2>Cost of ${esc(r.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in">
-      <p class="muted">${own !== null ? `You set ${rand(own)} for the recipe as written. The estimate is ${rand(round(g.total))}.` : 'Estimated from Checkers and Woolworths prices.'} It counts the amount used, not whole packs, so the till slip is higher when you have to buy a full bottle or bag. Prices: ${CHECKED}.</p>
+      <p class="muted">${own !== null ? `You set ${rand(own)} for the recipe as written. The estimate is ${rand(round(g.total))}.` : 'Estimated from shop prices.'} It counts the amount used, not whole packs, so the till slip is higher when you have to buy a full bottle or bag. Prices: ${CHECKED}.</p>
       <table class="costs"><tbody>${top.map((i) => `<tr><td>${esc(cap(i.name))}</td><td>${rand(i.rand * r.scale)}</td></tr>`).join('')}${rest.length ? `<tr><td class="muted">${rest.length} small ${rest.length === 1 ? 'item' : 'items'}</td><td>${rand(rest.reduce((n, i) => n + i.rand, 0) * r.scale)}</td></tr>` : ''}</tbody><tfoot><tr><th scope="row">Total ${esc(serve.say(r))}</th><td>${rand(round(g.total) * r.scale)}</td></tr></tfoot></table>
       ${g.unknown.length ? `<p class="muted">No price for: ${esc(g.unknown.join(', '))}.</p>` : ''}
       <form data-form="cost" data-name="${esc(r.name)}"><label><span>Your own cost${r.scale === 1 ? '' : ' for the recipe as written'}, in rand</span><input class="field" name="cost" inputmode="decimal" autocomplete="off" value="${own ?? ''}" placeholder="${round(g.total)}"><small>Used in place of the estimate. Leave it empty to go back to the estimate.</small></label><p class="problem" role="alert"></p><div><button class="btn">Save</button></div></form>${stale().length ? `<section class="fill"><p class="muted">${stale().length === 1 ? '1 recipe note does' : stale().length + ' recipe notes do'} not have the latest estimate in the cost field, which is what Obsidian shows.</p><button class="btn" data-act="cost-notes">Add estimates to the notes</button></section>` : ''}</div>`);
@@ -84,12 +98,12 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
   forms.cost = (f, d, wrong) => {
     const r = recipe(f.dataset.name), typed = String(d.get('cost')).trim(), n = ownCost(`---\ncost: ${typed}\n---`);
     if (typed && !n) return wrong('Type an amount in rand, such as 180.');
-    store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: typed ? 'R' + n : noteCost(r.ingredients) });
+    store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: typed ? 'R' + n : noteCost(r.ingredients, own().paid) });
     $('#sheet').close();
   };
 
   // Every note whose cost is empty or an older estimate, with the estimate it should hold now. A typed cost is never touched
-  const stale = () => recipes().map((r) => [r, noteCost(r.ingredients)]).filter(([r, now]) => { const has = getProp(textOf(r), 'cost'); return now && has !== now && (has === '' || String(has).startsWith('~')); });
+  const stale = () => recipes().map((r) => [r, noteCost(r.ingredients, own().paid)]).filter(([r, now]) => { const has = getProp(textOf(r), 'cost'); return now && has !== now && (has === '' || String(has).startsWith('~')); });
   acts['cost-notes'] = () => {
     const put = stale();
     store.add(...put.map(([r, now]) => ({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: now })));
@@ -97,6 +111,6 @@ export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, fo
   };
 
   // A recipe added or changed here takes its estimate along to the note, unless a cost was typed there
-  const keepNote = (name) => { const r = recipe(name), now = r && noteCost(r.ingredients); if (now && ownCost(textOf(r)) === null && getProp(textOf(r), 'cost') !== now) store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: now }); };
-  return { of, each, rand, line, short, keepNote };
+  const keepNote = (name) => { const r = recipe(name), now = r && noteCost(r.ingredients, own().paid); if (now && ownCost(textOf(r)) === null && getProp(textOf(r), 'cost') !== now) store.add({ doc: recipeDoc(r.name), do: 'prop', key: 'cost', value: now }); };
+  return { of, each, rand, line, short, keepNote, work, typed: () => own().list };
 }
