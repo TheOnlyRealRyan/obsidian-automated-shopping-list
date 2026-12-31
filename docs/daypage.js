@@ -3,7 +3,7 @@
 import { isSkipped, monday } from './goalsums.js';
 import { macrosOf, say, settle } from './meals.js';
 import { MY_DINNER } from './mealnote.js';
-import { DRINKS, cupIn, groupCups, isDrink } from './drinks.js';
+import { DRINKS, cupIn, isDrink } from './drinks.js';
 import { iso, plus, spoken } from './dates.js';
 import { intake, tidy, weighOne } from './intake.js';
 import { readSaved } from './savednote.js';
@@ -99,24 +99,32 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   }
   acts['day-go'] = (b) => eat.go(b.dataset.date);
 
+  const unfolded = new Set(); // the meals that show their foods
+  const count = (n) => `${n} ${n === 1 ? 'item' : 'items'}`;
   function mealCard(s) {
     const date = shown(), meal = mealOf(s), list = linesOf(date, meal), had = list.filter((l) => !isSkipped(l)), v = sumOf(had), own = rows(date, meal), open = had.filter((l) => l.kcal === null).length;
     const changed = meal === MY_DINNER ? own.length && eat.planned(date).length : own.some((l) => l.from?.startsWith('Meal plan: ')), plan = had.length && had.every((l) => l.slot || (meal === MY_DINNER && !own.length));
     const facts = [v && say(v), v && v.protein !== null && `${Math.round(v.protein)} g protein`, open && had.length && (open === had.length ? 'macros not known' : `${open} without macros`), plan && (had.some((l) => l.planned) ? 'planned' : 'from the meal plan')].filter(Boolean).join(', ');
     const items = [[I.from, 'Copy from', `data-act="copy-from" data-meal="${meal}"`], had.length && [I.to, 'Copy to', `data-act="copy-to" data-meal="${meal}"`], had.length && [I.save, 'Save meal', `data-act="keep" data-meal="${meal}"`],
       !list.length && date <= today() && meal !== DRINKS && [I.skip, 'I skipped it', `data-act="skipped" data-date="${date}" data-meal="${meal}"`], changed && [I.undo, 'Back to the meal plan', `data-act="eat-plan" data-meal="${meal}"`]];
-    const chips = had.map((l) => prefs.food(l.name, l.details).chips).join('');
-    return `<article class="mcard"><button type="button" class="mcard-in" data-act="day-meal" data-meal="${meal}" aria-label="${cap(s)}${had.length ? ', see and change the foods' : ''}">${svg(MEAL_ICONS[s], 'meal-icon')}<span class="what"><b>${cap(s)}</b>${had.length ? `<span>${esc(groupCups(had).map(({ line, count }) => (count > 1 ? `${count}\u00d7 ` : '') + line.name).join(', '))}</span>${chips}<small>${facts}</small>` : list.length ? '<span>Skipped</span>' : ''}</span></button>
+    const isOpen = list.length > 0 && unfolded.has(meal), chips = isOpen ? '' : had.map((l) => prefs.food(l.name, l.details).chips).join('');
+    return `<article class="mcard"><button type="button" class="mcard-in" data-act="day-meal" data-meal="${meal}" aria-label="${cap(s)}${had.length ? `, ${count(had.length)}` : ''}"${list.length ? ` aria-expanded="${isOpen}"` : ''}>${svg(MEAL_ICONS[s], 'meal-icon')}<span class="what"><b>${cap(s)}${list.length ? I.down : ''}</b>${had.length ? `<span>${count(had.length)}</span>${chips}<small>${facts}</small>` : list.length ? '<span>Skipped</span>' : ''}</span></button>
       <div class="mcard-side"><button type="button" class="icon" data-act="pop" data-menu="${s}" aria-expanded="${menu === s}" aria-label="More for ${s}" title="More">${I.more}</button><a class="pill-btn" href="#/meals/${s}" aria-label="Log ${s}">Log</a></div>${menu === s ? popHtml(items) : ''}
+      ${isOpen ? `<div class="mcard-foods">${eat.foodsHtml(meal)}</div>` : ''}
       ${s === DRINKS ? `<div class="mcard-more">${['coffee', 'tea'].map((k) => `<button type="button" class="pill-btn small" data-act="day-cup" data-kind="${k}">${I.plus}${cap(k)}</button>`).join('')}</div>` : ''}</article>`;
   }
   const mealsHtml = () => names.map(mealCard).join('');
   const plusHtml = () => `<button type="button" class="fab" data-act="pop" data-menu="plus" aria-expanded="${menu === 'plus'}" aria-label="Add" title="Add">${I.plus}</button>${menu === 'plus' ? popHtml([[I.meal, `Log ${labelOf(kind())}`, `href="#/meals/${labelOf(kind())}"`], [I.scan, 'Scan barcode', 'data-act="scan"'], [I.label, 'Scan label', 'data-act="label"'], [I.quick, 'Quick add', 'data-act="quick"'], [I.scale, 'Log weight', 'data-act="weight"'], [I.food, 'My foods', 'href="#/meals/foods"']]) : ''}`;
-  acts['day-meal'] = (b) => { if (rows(shown(), b.dataset.meal).length || linesOf(shown(), b.dataset.meal).length) eat.open(b.dataset.meal); else location.hash = `#/meals/${labelOf(b.dataset.meal)}`; };
+  acts['day-meal'] = (b) => {
+    const { meal } = b.dataset;
+    if (!linesOf(shown(), meal).length) { location.hash = `#/meals/${labelOf(meal)}`; return; }
+    if (!unfolded.delete(meal)) unfolded.add(meal);
+    refresh();
+  };
   acts['day-cup'] = eat.cup;
   acts['by-meal'] = () => sheet(`${head('Macros by meal')}<div class="in by-meal"><p class="muted">${esc(cap(spoken(shown())))}</p>${eat.byMealHtml()}</div>`);
 
-  const dayHtml = () => { menu = ''; return `<div class="hero day-view"><div data-part="day-top"></div><div class="day-cols"><div class="day-macros"><div data-part="rings"></div><button type="button" class="pill-btn" data-act="by-meal">Macros by meal</button></div><section class="day-meals"><h2>Meals</h2><div class="stack-cards" data-part="day-meals"></div></section></div><div class="fab-at" data-part="day-plus"></div></div>`; };
+  const dayHtml = () => { menu = ''; unfolded.clear(); return `<div class="hero day-view"><div data-part="day-top"></div><div class="day-cols"><div class="day-macros"><div data-part="rings"></div><button type="button" class="pill-btn" data-act="by-meal">Macros by meal</button></div><section class="day-meals"><h2>Meals</h2><div class="stack-cards" data-part="day-meals"></div></section></div><div class="fab-at" data-part="day-plus"></div></div>`; };
 
   // ---------- one meal to add to ----------
 
@@ -134,9 +142,9 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
 
   function addHtml() {
     const meal = kind(), label = labelOf(meal);
-    menu = ''; tab = 'all'; q = '';
+    menu = ''; tab = 'all'; q = ''; barOpen = false;
     return `<div class="hero add-view"><div class="add-top"><a class="icon" href="#/meals" aria-label="Back to the day" title="Back to the day">${I.back}</a><label class="switcher"><h1>${cap(label)}</h1>${I.down}<select name="meal-pick" aria-label="Meal">${names.map((s) => `<option value="${s}"${s === label ? ' selected' : ''}>${cap(s)}</option>`).join('')}</select></label><span class="muted" data-part="add-day"></span></div>
-      <div class="add-cols"><section class="finder" data-part="finder"></section><aside class="in-meal" aria-label="In this meal"><h2>In ${meal === DRINKS ? 'your drinks' : `this ${label === 'snacks' ? 'snack' : label}`}</h2><div data-part="eat-lines"></div><div class="whole" data-part="eat-whole"></div></aside></div><div data-part="add-bar"></div></div>`;
+      <div class="add-cols"><section class="finder" data-part="finder"></section><aside class="in-meal" aria-label="In this meal"><h2>In ${meal === DRINKS ? 'your drinks' : `this ${label === 'snacks' ? 'snack' : label}`}</h2><div data-part="eat-lines"></div></aside></div><div data-part="add-bar"></div></div>`;
   }
   document.addEventListener('change', (e) => {
     if (e.target.name === 'meal-pick') location.hash = `#/meals/${e.target.value}`;
@@ -191,9 +199,11 @@ export function dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms
   };
   acts['food-open'] = (b) => { const x = now[b.dataset.i]; if (x) eat.lineSheet(clean({ ...x.line, from: '' }), { ...at(), fresh: true }); };
 
+  let barOpen = false;
+  acts['bar-foods'] = () => { barOpen = !barOpen; refresh(); };
   function barHtml() { // on a phone: what is in the meal so far, as its foods are not beside the list there
     const { date, meal } = at(), list = real(date, meal), v = sumOf(list);
-    return `<div class="find-bar">${list.length ? `<button type="button" data-act="day-meal" data-meal="${meal}"><b>${list.length} ${meal === DRINKS ? (list.length === 1 ? 'drink' : 'drinks') : list.length === 1 ? 'food' : 'foods'}${v ? `, ${say(v)}` : ''}</b><small>See and change</small></button>` : '<span class="muted">Nothing added yet</span>'}<a class="btn main" href="#/meals">Done</a></div>`;
+    return `<div class="find-bar">${barOpen && list.length ? `<div class="bar-foods">${eat.foodsHtml(meal)}</div>` : ''}${list.length ? `<button type="button" data-act="bar-foods" aria-expanded="${barOpen}"><b>${count(list.length)}${v ? `, ${say(v)}` : ''}</b><small>${barOpen ? 'Hide' : 'See and change'}</small></button>` : '<span class="muted">Nothing added yet</span>'}<a class="btn main" href="#/meals">Done</a></div>`;
   }
 
   // ---------- quick add ----------

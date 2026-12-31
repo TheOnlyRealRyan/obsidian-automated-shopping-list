@@ -106,7 +106,7 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
     const portion = (sub || '').replace(/ at [\d.,]+ kcal per 100 .*/, '');
     return portion ? ` <small class="detail">${esc(portion)}</small>` : '';
   };
-  function linesHtml(meal = at().meal, brief = false) { // brief: one of the meals of a whole day, which says once for all of them what a change does
+  function linesHtml(meal = at().meal, brief = false) { // brief: one of the meals of a whole day, which says once for all of them what a change does. 'foods': only the list
     const { date } = at(), list = date ? linesOf(date, meal) : [], own = rows(date, meal), v = list.map(macrosOf).filter(Boolean), sum = total(v);
     const back = `<button class="link" data-act="eat-plan" data-meal="${meal}">Back to the meal plan</button>`, changed = meal !== MY_DINNER && own.some((l) => ofPlan(l));
     if (!list.length) return `<p class="nothing">${meal === DRINKS ? 'No drinks yet.' : `Nothing yet for ${labelOf(meal)}.`}</p>${changed ? back : ''}`;
@@ -116,7 +116,9 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
       const diet = prefs.food(l.name, l.details);
       return `<li${diet.cls ? ` class="${diet.cls.trim()}"` : ''}><button class="line" data-act="eat-line" data-meal="${meal}" data-i="${i}" aria-label="Change ${label}"><span><b>${count > 1 ? `${count}\u00d7 ` : ''}${name}</b>${facts(sub)}${diet.chips}</span><span class="n${m ? '' : ' ask'}">${m ? say({ ...m, kcal: m.kcal * count }) : 'Add macros'}</span></button><button class="icon" data-act="eat-off" data-meal="${meal}" data-i="${i}" aria-label="Remove ${label}" title="Remove ${label}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${diet.button.replace('data-act="swap"', 'data-act="eat-swap"')}</li>`;
     };
-    return `<ul class="eaten">${groupCups(list).map(row).join('')}</ul>
+    const foods = `<ul class="eaten">${groupCups(list).map(row).join('')}</ul>`;
+    if (brief === 'foods') return foods;
+    return `${foods}
       ${list.length > 1 && v.length ? `<p class="sum"><span>Total${v.length < list.length ? ` of ${v.length} of ${list.length}` : ''}<small>${macroText(sum)}</small></span><b>${say(sum)}</b></p>` : ''}
       ${brief ? (changed || (meal === MY_DINNER && own.length && planned(date).length) ? back : '') : meal !== MY_DINNER ? `${changed ? back : ''}${list.some((l) => l.slot) ? `<p class="muted small">${date > today() ? 'The meal plan counts from the day itself. ' : ''}What you change here does not change the meal plan.</p>` : ''}` : own.length ? (planned(date).length ? back : '') : `<p class="muted small">From the meal plan. ${list.some((l) => l.planned) ? 'It counts from the day itself. ' : ''}What you change here counts only in your macros.</p>`}`;
   }
@@ -185,10 +187,9 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
     const cells = (v) => MACROS.map((k) => `<td>${v && v[k] !== null ? Math.round(v[k]) : ''}</td>`).join('');
     return `<div class="scroll"><table class="costs macros"><thead><tr><th scope="col">Meal</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Carbs</th><th scope="col">Fat</th></tr></thead><tbody>${list.map((x) => `<tr><td>${x.label}</td>${cells(x.v)}</tr>`).join('')}</tbody>${some.length ? `<tfoot><tr><th scope="row">Total</th>${cells(total(some.map((x) => x.v)))}</tr></tfoot>` : ''}</table></div>${list.some((x) => x.gap) ? '<p class="muted small">Foods without macros are not in the total yet.</p>' : ''}`;
   }
-  const wholeHtml = () => `<h3>Macros by meal</h3>${byMealHtml()}`;
-  Object.assign(shared, { 'eat-lines': () => linesHtml(), 'eat-day': dayHtml, 'eat-see': seeHtml, 'eat-drop': dropHtml, 'eat-again': againHtml, 'eat-whole': wholeHtml });
+  Object.assign(shared, { 'eat-lines': () => linesHtml(), 'eat-day': dayHtml, 'eat-see': seeHtml, 'eat-drop': dropHtml, 'eat-again': againHtml });
   const boxHtml = (id, hint = '2 eggs, 75 g chocolate') => `<form data-form="eat" novalidate><div class="search"><label for="${id}-text">Add what you had</label><div class="with"><input class="field" id="${id}-text" name="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="${hint}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-drop">${SCAN_ICON}<button class="btn main">Add</button></div><div data-part="eat-see" role="status"></div><ul class="drop" id="${id}-drop" role="listbox" aria-label="Suggestions" data-part="eat-drop"></ul></div><p class="problem" role="alert"></p></form>`;
-  const bodyHtml = (id) => (at().meal === DRINKS ? sips.body : '') + `<div data-part="eat-lines"></div>${at().meal === DRINKS ? '' : boxHtml(id)}<div class="again-day" data-part="eat-again"></div><div class="whole" data-part="eat-whole"></div>`;
+  const bodyHtml = (id) => (at().meal === DRINKS ? sips.body : '') + `<div data-part="eat-lines"></div>${at().meal === DRINKS ? '' : boxHtml(id)}<div class="again-day" data-part="eat-again"></div>`;
 
   document.addEventListener('input', (e) => {
     const f = e.target.closest?.('form');
@@ -468,7 +469,7 @@ export function eating({ prefs, $, esc, cap, store, when, recipes, recipe, food,
   const page = dayPage({ $, esc, cap, store, recipes, food, energy, acts, forms, sheet, refresh, prefs }, {
     today, shown, at, kind, linesOf, rows, add, ask, ctx, lineOf, clean, lineSheet, saved, head, shut, three, typedIn, facts, boxHtml, macroText, planned, log: () => all().list, cups: sips.body,
     names: SUB, mealOf, labelOf, dates: (date, meal, n) => { const out = []; for (let d = last(date, [meal]); d && out.length < n; d = last(d, [meal])) out.push(d); return out; },
-    go: (date) => { day = date; draw(); }, open: (meal) => { over = { date: shown(), meal }; daySheet(); }, byMealHtml, toast, cup: (b) => { over = { date: shown(), meal: DRINKS }; acts.cup(b); over = null; },
+    go: (date) => { day = date; draw(); }, foodsHtml: (meal) => linesHtml(meal, 'foods'), byMealHtml, toast, cup: (b) => { over = { date: shown(), meal: DRINKS }; acts.cup(b); over = null; },
   });
   pages.meals = {
     title: 'Macros',
