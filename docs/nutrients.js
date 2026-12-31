@@ -21,8 +21,8 @@ export function dial(kind, part, over = 0) {
   return `<svg class="dial-ring" viewBox="0 0 120 120" aria-hidden="true">${blend ? `<defs><linearGradient id="ring-${kind}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(${blend[1]})"/><stop offset="1" stop-color="var(${blend[0]})"/></linearGradient></defs>` : ''}<g transform="rotate(-90 60 60)"><circle cx="60" cy="60" r="${r}" stroke="${blend ? 'var(--raise)' : `color-mix(in srgb, var(--${kind}) 24%, transparent)`}"/>${arc(part, blend ? `url(#ring-${kind})` : `var(--${kind})`)}${arc(over, 'var(--over)')}</g></svg>`;
 }
 
-export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared }, { targetOn, own }) {
-  const goals = () => goalsWith(own());
+export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared }, { targetOn, own, needs }) {
+  const goals = () => goalsWith(own(), needs());
   let at = null; // { date, from: the group that a nutrient was opened from }
 
   // ---------- the cards ----------
@@ -49,7 +49,7 @@ export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared
   function groupSheet(group, date) {
     const foods = meal.foodsOn(date), sum = sumMicros(foods.flatMap((x) => x.parts)), g = goals(), s = score(sum, group, g);
     sheet(`<div class="shut"><h2>${GROUPS[group]}</h2><button class="btn" data-act="close">Close</button></div><div class="in nut-sheet"><div class="nut-top"><p class="muted">${esc(spoken(date))}. Choose one to see which foods it comes from.</p><span class="face mini">${dial(group, s / 100)}<span class="mid"><b>${s}<small>%</small></b></span></span></div>${rows(group, sum, g, date)}
-      ${notCounted(foods.flatMap((x) => x.unknown))}<p class="muted small">Estimates from raw ingredients, so cooking losses are not taken off. ${group === 'minerals' ? 'Sodium is a limit and does not count in the percentage. ' : ''}Goals are the reference values of South African food labels${group === 'minerals' ? ', and the WHO guideline for potassium and sodium' : ''}, unless you set your own.</p></div>`);
+      ${notCounted(foods.flatMap((x) => x.unknown))}<p class="muted small">Estimates from raw ingredients, so cooking losses are not taken off. ${group === 'minerals' ? 'Sodium is a limit and does not count in the percentage. ' : ''}Goals are ${needs() ? 'the reference intakes for your age and gender, with B1 and B3 following your calories' : 'the reference values of South African food labels'}${group === 'minerals' ? ', and the WHO guideline for potassium and sodium' : ''}, unless you set your own.</p></div>`);
   }
   acts.micros = (b) => groupSheet(b.dataset.group, b.dataset.date);
 
@@ -71,7 +71,7 @@ export function nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared
       <p class="muted">${esc(spoken(date))}. ${of ? micro?.limit ? over ? `${show(sum - of)} ${unit} over the limit.` : `${show(of - sum)} ${unit} below the limit.` : sum >= of ? key === 'kcal' && sum > of ? `${show(sum - of)} ${unit} over.` : 'Goal reached.' : `${show(of - sum)} ${unit} to go.` : `No daily target set, so each part is of what you ate.`}</p>
       <h3>Where it comes from</h3>${gave.length ? `<ul class="micros sources">${gave.map(row).join('')}</ul>` : `<p class="nothing">${foods.length ? `Nothing with ${name.toLowerCase() === 'energy' ? 'energy' : esc(name)} yet.` : 'Nothing logged or planned for this day.'}</p>`}
       ${nothing.length ? `<p class="muted small">None from: ${esc(nothing.join(', '))}.</p>` : ''}${micro ? notCounted(foods.flatMap((x) => x.unknown)) : counted.some((x) => !x.known) ? `<p class="muted small">Not counted, as ${LABEL[key].toLowerCase()} is not filled in: ${esc(counted.filter((x) => !x.known).map((x) => x.name).join(', '))}.</p>` : ''}
-      ${micro ? `<details class="own-goal"><summary>Change my ${micro.limit ? 'limit' : 'goal'}</summary><form data-form="micro-goal" novalidate><label><span>${micro.limit ? 'Limit' : 'Goal'} a day, ${unit}</span><input class="field short" name="goal" inputmode="decimal" autocomplete="off" value="${of}"></label><small class="muted">The usual ${micro.limit ? 'limit' : 'goal'} is ${amount(micro.goal)} ${unit}. Yours is kept in your Macro Goals note.</small><p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${mine ? '<button type="button" class="btn" data-act="micro-usual">Use the usual one</button>' : ''}</div></form></details>` : `<button class="btn" data-act="goals">${of ? 'Change' : 'Set'} targets</button>`}</div>`);
+      ${micro ? `<details class="own-goal"><summary>Change my ${micro.limit ? 'limit' : 'goal'}</summary><form data-form="micro-goal" novalidate><label><span>${micro.limit ? 'Limit' : 'Goal'} a day, ${unit}</span><input class="field short" name="goal" inputmode="decimal" autocomplete="off" value="${of}"></label><small class="muted">The usual ${micro.limit ? 'limit' : 'goal'} is ${amount(goalsWith({}, needs())[micro.key])} ${unit}${needs() && !micro.limit && micro.key !== 'potassium' ? ' for your age and gender' : ''}. Yours is kept in your Macro Goals note.</small><p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${mine ? '<button type="button" class="btn" data-act="micro-usual">Use the usual one</button>' : ''}</div></form></details>` : `<button class="btn" data-act="goals">${of ? 'Change' : 'Set'} targets</button>`}</div>`);
   }
   acts.nutrient = (b) => sourceSheet(b.dataset.key, b.dataset.date, b.dataset.from);
   const save = (to) => { const m = MICROS.find((x) => x.key === at.key); store.add({ doc: store.goals, do: 'micro', date: m.name, to: to && { goal: to, unit: m.unit } }); sourceSheet(at.key, at.date, at.from); };

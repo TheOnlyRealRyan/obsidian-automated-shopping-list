@@ -1,8 +1,9 @@
-// Everyone's diet, allergies and dislikes: the questions, asked at the first sign-in and kept under Preferences in the person menu,
+// Everyone's diet, allergies, dislikes and nutrition goal: the questions, asked at the first sign-in and kept under Preferences in the person menu,
 // and what the rest of the site shows with the answers. diet.js decides what is in a dish; people.js has the note.
 import { norm } from './vault.js';
 import { ALLERGENS, DIETS, EMPTY, checkEach, checkLine, checkRecipe, dislikesIn, labels, linesOf, swapped, swapsFor } from './diet.js';
 import { MATCHERS, dayOf, eatersOf, readPrefs, readSwaps, sameLine } from './people.js';
+import { bodyQuestions } from './body.js';
 import { allItems, matching } from './have.js';
 import { svg } from './lean.js';
 
@@ -104,7 +105,9 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
     ['allergies', 'Are you allergic or intolerant to anything?', 'Choose as many as you need. Recipes with these are marked clearly and never suggested.', 'No allergies', ALLERGENS],
     ['dislikes', 'Which ingredients do you not like?', 'Auto suggest picks dinners with these less often, but does not leave them out.', 'I like everything', []],
   ];
-  let form = null; // { step: null for all questions at once, diet, allergies, other, dislikes, none: Set of the questions answered with nothing }
+  const body = bodyQuestions({ $, esc, store, person, press: (...a) => choice(...a) }); // the questions about nutrition, behind these three
+  const choice = (k, v, on, label, note = '') => `<button type="button" class="chip one" data-act="body" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${TICK}<span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span></button>`;
+  let form = null; // { step: null for all questions at once, else its key, steps: the keys to ask, diet, allergies, other, dislikes, none: Set of the questions answered with nothing }
   const answered = (k) => form.none.has(k) || form[k].length > 0 || (k === 'allergies' && form.other.length > 0);
   const boxOf = (k) => (k === 'allergies' ? 'other' : k); // where typed answers of a question go
   function question([k, title, hint, none, options]) {
@@ -113,18 +116,25 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
     const own = k === 'diet' ? '' : form[typed].map((v) => `<button type="button" class="chip" data-act="pref-off" data-k="${typed}" data-v="${esc(v)}" aria-pressed="true" aria-label="Take off ${esc(v)}">${esc(cap(v))}<span aria-hidden="true">×</span></button>`).join('');
     return `<section class="query" data-ask="${k}"><h3 id="ask-${k}">${title}</h3><p class="muted">${hint}</p><div class="row" role="group" aria-labelledby="ask-${k}">${options.map(([v, label, note]) => press('pref', v, form[k].includes(v), label, k === 'allergies' ? note : '')).join('')}${own}${press('pref-none', '', form.none.has(k), none)}</div>${box}<p class="problem" role="alert"></p></section>`;
   }
+  const steps = () => [...form.steps, ...body.steps()]; // the next ones follow from the answer about nutrition
+  const asks = (k) => (ASK.some(([x]) => x === k) ? question(ASK.find(([x]) => x === k)) : body.html(k));
   function draw() {
-    const { step } = form, body = $('#sheet [data-prefs]'), key = document.activeElement?.dataset?.act && JSON.stringify(document.activeElement.dataset);
-    if (!body) return;
-    body.innerHTML = step === null ? `${ASK.map(question).join('')}<div class="row turn"><button type="button" class="btn main" data-act="pref-save">Save</button></div>`
-      : `<p class="muted">Question ${step + 1} of ${ASK.length}</p><progress max="${ASK.length}" value="${step + 1}" aria-hidden="true"></progress>${question(ASK[step])}<div class="row turn">${step ? '<button type="button" class="btn" data-act="pref-back">Back</button>' : ''}<button type="button" class="btn main" data-act="${step === ASK.length - 1 ? 'pref-save' : 'pref-next'}">${step === ASK.length - 1 ? 'Save' : 'Next'}</button></div>`;
-    if (key) [...body.querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
+    const { step } = form, at = $('#sheet [data-prefs]'), key = document.activeElement?.dataset?.act && JSON.stringify(document.activeElement.dataset);
+    if (!at) return;
+    const all = steps(), i = all.indexOf(step), last = i === all.length - 1;
+    at.innerHTML = step === null ? `${all.map(asks).join('')}<div class="row turn"><button type="button" class="btn main" data-act="pref-save">Save</button></div>`
+      : `${all.length > 1 ? `<p class="muted">Question ${i + 1} of ${all.length}</p><progress max="${all.length}" value="${i + 1}" aria-hidden="true"></progress>` : ''}${asks(step)}<div class="row turn">${i ? '<button type="button" class="btn" data-act="pref-back">Back</button>' : ''}<button type="button" class="btn main" data-act="${last ? 'pref-save' : 'pref-next'}">${last ? 'Save' : 'Next'}</button></div>`;
+    if (step !== null) $('#sheet h2').textContent = ASK.some(([k]) => k === step) ? `What do you eat, ${person.me()}?` : `Your nutrition, ${person.me()}`;
+    if (key) [...at.querySelectorAll('[data-act]')].find((x) => JSON.stringify(x.dataset) === key)?.focus({ preventScroll: true });
   }
-  function open(first) {
-    const was = readPrefs(store.view().people, person.me()), p = was ?? EMPTY;
-    form = { step: first ? 0 : null, diet: [...p.diet], allergies: [...p.allergies], other: [...p.other], dislikes: [...p.dislikes], none: new Set(was ? ASK.map(([k]) => k).filter((k) => !p[k].length && !(k === 'allergies' && p.other.length)) : []) };
-    sheet(`<div class="shut"><h2>${first ? `What do you eat, ${esc(person.me())}?` : 'Preferences'}</h2><button class="btn" data-act="close">${first ? 'Later' : 'Close'}</button></div><div class="in stack prefs" data-prefs></div>`, first ? '' : 'tall', () => { form = null; });
+  function open(first, to = '') { // first: one at a time, and only what this person was not asked yet
+    const was = readPrefs(store.view().people, person.me()), p = was ?? EMPTY, keys = ASK.map(([k]) => k);
+    form = { step: null, steps: first && was ? [] : keys, diet: [...p.diet], allergies: [...p.allergies], other: [...p.other], dislikes: [...p.dislikes], none: new Set(was ? keys.filter((k) => !p[k].length && !(k === 'allergies' && p.other.length)) : []) };
+    body.start(first);
+    if (first) form.step = steps()[0];
+    sheet(`<div class="shut"><h2>${!first ? 'Preferences' : was ? `Your nutrition, ${esc(person.me())}` : `What do you eat, ${esc(person.me())}?`}</h2><button class="btn" data-act="close">${first ? 'Later' : 'Close'}</button></div><div class="in stack prefs" data-prefs></div>`, first ? '' : 'tall', () => { form = null; });
     draw();
+    if (to) $(`#sheet [data-ask="${to}"]`)?.scrollIntoView({ block: 'start' });
   }
   const set = (k, v, on) => { form[k] = on ? [...form[k].filter((x) => norm(x) !== norm(v)), v] : form[k].filter((x) => norm(x) !== norm(v)); };
   function take(k) { // what is in the box of a question joins the answers. A diet or an allergy from the list is ticked there
@@ -140,20 +150,27 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
     const at = $(`#sheet [data-ask="${k}"]`); $('.problem', at).textContent = `Choose at least one, or “${ASK.find(([x]) => x === k)[3]}”.`; at.scrollIntoView({ block: 'nearest' });
     return false;
   }
-  acts.prefs = () => open(false);
+  // An answer to any of the questions, wherever it is kept: true when it is complete, else it says so there
+  const done = (k) => (ASK.some(([x]) => x === k) ? complete(k) : body.complete(k));
+  const go = (by) => { const all = steps(); form.step = all[all.indexOf(form.step) + by]; draw(); $('#sheet').scrollTop = 0; };
+  acts.prefs = (b) => open(false, b?.dataset?.at);
+  acts.body = (b) => { body.choose(b.dataset.k, b.dataset.v); if (form.step === null) form.steps.forEach(take); draw(); };
   acts.pref = (b) => { const { k, v } = b.dataset; take(k); set(k, v, !form[k].includes(v)); form.none.delete(k); draw(); };
   acts['pref-none'] = (b) => { const { k } = b.dataset, on = !form.none.has(k); if (on) { form.none.add(k); form[k] = []; form[boxOf(k)] = []; } else form.none.delete(k); draw(); };
   acts['pref-add'] = (b) => { const { k } = b.dataset; take(k); draw(); $(`#sheet [data-pref="${boxOf(k)}"]`)?.focus(); };
   acts['pref-off'] = (b) => { set(b.dataset.k, b.dataset.v, false); draw(); };
-  acts['pref-back'] = () => { take(ASK[form.step][0]); form.step--; draw(); $('#sheet').scrollTop = 0; };
-  acts['pref-next'] = () => { if (complete(ASK[form.step][0])) { form.step++; draw(); $('#sheet').scrollTop = 0; } };
-  acts['pref-save'] = () => {
-    const open = form.step === null ? ASK.map(([k]) => k) : [ASK[form.step][0]];
-    open.forEach(take);
-    if (!open.every(complete)) return;
+  const keepFood = () => {
     const { diet, allergies, other, dislikes } = form;
     store.add({ doc: 'people', do: 'prefs', who: person.me(), prefs: { diet, allergies: ALLERGENS.map(([k]) => k).filter((k) => allergies.includes(k)), other, dislikes }, at: dayOf(new Date()) });
-    $('#sheet').close(); refresh();
+  };
+  acts['pref-back'] = () => { if (ASK.some(([k]) => k === form.step)) take(form.step); go(-1); };
+  acts['pref-next'] = () => { const { step } = form; if (!done(step)) return; if (step === ASK.at(-1)[0]) keepFood(); go(1); }; // kept from here on, also for who stops at the questions about nutrition
+  acts['pref-save'] = () => {
+    const { step } = form, all = step === null ? steps() : [step];
+    if (step === null) form.steps.forEach(take);
+    if (!all.every(done)) return;
+    if (step === null) keepFood();
+    body.save(); $('#sheet').close(); refresh();
   };
   document.addEventListener('input', (e) => { // ingredients the recipes use, as they are typed
     const k = e.target.dataset?.pref, q = e.target.value;
@@ -164,8 +181,9 @@ export function preferences({ $, esc, cap, store, person, recipes, recipe, link,
 
   let later = false; // closed without an answer: asked again the next time the site opens
   function begin() { // once the notes are as Drive has them, so that nobody is asked twice
-    if (later || !person.me() || !store.s.synced || $('dialog[open]') || readPrefs(store.view().people, person.me())) return;
-    later = true; open(true);
+    if (later || !person.me() || !store.s.synced || $('dialog[open]')) return;
+    later = true;
+    if (!readPrefs(store.view().people, person.me()) || body.open()) open(true);
   }
 
   // The filter "Without" of the recipe lists: a dish that has one of the allergens goes, one that may have it stays and says so

@@ -15,7 +15,7 @@ test('the note: targets by date and weights, and the rest of it stays', () => {
   let t = setGoal(GOALS, { do: 'goal', date: '2026-12-28', to: { ...T, kcal: 2200 } });
   t = setGoal(t, { do: 'goal', date: '2026-12-27', to: T });
   t = setGoal(t, { do: 'weigh', date: '2026-12-27', to: { weight: 80.5 } });
-  assert.deepEqual(readGoals(t), { targets: [{ date: '2026-12-27', ...T }, { date: '2026-12-28', ...T, kcal: 2200 }], weights: [{ date: '2026-12-27', kg: 80.5 }], micros: {} });
+  assert.deepEqual(readGoals(t), { targets: [{ date: '2026-12-27', ...T }, { date: '2026-12-28', ...T, kcal: 2200 }], weights: [{ date: '2026-12-27', kg: 80.5 }], micros: {}, about: null });
   assert.match(t, /## Weight/);
   assert.deepEqual(readGoals(setGoal(t, { do: 'weigh', date: '2026-12-27', to: null })).weights, []);
   assert.equal(readGoals(setGoal('My words', { do: 'weigh', date: '2026-12-27', to: { weight: 80 } })).weights[0].kg, 80);

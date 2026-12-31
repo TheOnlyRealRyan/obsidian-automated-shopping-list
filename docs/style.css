@@ -871,3 +871,6 @@ body:has(.hero) { background: var(--ground); } .hero { min-height: calc(100dvh -
 .share li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
 .share .grow { flex: 1; min-width: 0; } .share b { font-weight: 600; } .share small { display: block; font-size: .875rem; line-height: 1.35; color: var(--muted); }
 .share .sent { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); } .share .sent svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.chip.one .tick { border-radius: 50%; } .chip.one > span { display: grid; gap: 2px; font-size: inherit; } .query .chip.one { padding-block: 7px; border-radius: 21px; } .prefs h4 { margin: 18px 0 8px; font-size: 1rem; } .query .four { margin-bottom: 4px; }
+.plan-kcal { font-size: 1.125rem; } .plan-kcal b { font-size: 2.25rem; line-height: 1.2; } .plan-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; } .plan-macros div { padding: 10px 12px; border-radius: 12px; background: var(--raise); } .plan-macros dt { color: var(--muted); font-size: .875rem; } .plan-macros dd { margin: 0; font-size: 1.25rem; font-weight: 650; }
+[data-plan] > * + * { margin-top: 8px; }

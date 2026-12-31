@@ -8,6 +8,7 @@ import { confetti } from './confetti.js';
 import { isSold } from './meals.js';
 import { iso, plus, spoken } from './dates.js';
 import { nutrients } from './nutrients.js';
+import { ageOn, needsFor } from './nutrition.js';
 
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const kg = (n) => (Math.round(n * 10) / 10).toFixed(1) + ' kg';
@@ -43,7 +44,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
   function ringsHtml() { // for the day that the Macros page is on
     if (!mine()) return '';
     const now = today(), date = meal.shown(), [first] = note().targets, early = !!first && date < first.date, t = early ? targetOn([first], first.date) : on(date), sum = date > now ? meal.sumOn(date) : days().get(date)?.sum;
-    if (!t) return `<div class="goals">${nuts.cards(date, null, sum)}<p class="said muted">Set your kcal and protein for the day to see what is left, fill the rings and start a protein streak.</p><div class="row"><button class="btn" data-act="goals">Set targets</button></div></div>`;
+    if (!t) return `<div class="goals">${nuts.cards(date, null, sum)}<p class="said muted">Set your kcal and protein for the day to see what is left, fill the rings and start a protein streak.</p><div class="row"><button class="btn main" data-act="prefs" data-at="track">Work out my targets</button><button class="btn" data-act="goals">Set them myself</button></div></div>`;
     if (date !== now) return cardHtml(date, t, sum, [date > now && sum ? 'Counts what is planned for this day' : '', early ? `Your targets start on ${esc(spoken(first.date))}. This day is held against those` : '']);
     const s = proteinStreak(days(), note().targets, now), start = monday(now), was = title(plus(start, -7)), so = title(start);
     setTimeout(() => cheer(now, rings(t, sum), s.now));
@@ -55,7 +56,8 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
   }
   // The target that a day is held against: one before the first target has that one, as on the cards
   const against = (date) => { const [first] = note().targets, t = mine() ? on(date) ?? (first && date < first.date ? targetOn([first], first.date) : null) : null; return t && filled(t); };
-  const nuts = nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared }, { targetOn: against, own: () => note().micros ?? {} });
+  function needs() { const a = mine() && note().about; return a ? needsFor({ age: ageOn(a, today()), gender: a.gender, kcal: on(today())?.kcal }) : null; } // vitamins and minerals for who gave an age and a gender
+  const nuts = nutrients({ $, esc, cap, store, meal, acts, forms, sheet, shared }, { targetOn: against, own: () => note().micros ?? {}, needs });
   shared.rings = ringsHtml;
 
   function cheer(date, list, streak) { // once a day for each: the protein target, and all three rings
@@ -79,7 +81,7 @@ export function goals({ $, esc, cap, keep, store, recipe, meal, acts, forms, she
       <div class="four">${field('kcal', 'kcal')}${field('protein', 'Protein, g')}</div>
       <div class="four">${field('carbs', 'Carbs, g', rest.carbs ?? '')}${field('fat', 'Fat, g', rest.fat ?? '')}</div>
       <small class="muted">Carbs and fat can stay empty. They then follow from the kcal: 30% of the energy from fat, and the rest from carbs. New targets count from today, and earlier days keep the ones they had.</small>
-      <p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${t ? '<button type="button" class="btn" data-act="goals-off">Stop using targets</button>' : ''}</div></form></div>`);
+      <p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button><button type="button" class="btn" data-act="prefs" data-at="track">Work them out from my goal</button>${t ? '<button type="button" class="btn" data-act="goals-off">Stop using targets</button>' : ''}</div></form></div>`);
   };
   const saveTarget = (to) => store.add({ doc: store.goals, do: 'goal', date: today(), to });
   forms.goals = (f, d, wrong) => {

@@ -80,12 +80,13 @@ export function setVote(text, { who, name, yes, at }) {
 export const clearSwipes = (text, { who }) => edit(edit(text, 'Votes', (b) => VOTE.test(b) && (!who || norm(b.match(VOTE)[2]) === norm(who))), 'Matches', (b) => MATCH.test(b));
 
 const SWITCH = /^(.+?):\s+(on|off)$/i;
-export const wantsMacros = (text, who) => { // whether the site shows this person the macros. Ryan has them until switched off, the others once switched on
-  if (!MEMBERS.includes(who)) return false;
+export function saidMacros(text, who) { // what this person chose: true, false, or null when never asked
   const m = bullets(text.split(/\r?\n/), 'Macros').map((l) => l.match(SWITCH)).filter((x) => x && norm(x[1]) === norm(who)).at(-1);
-  return m ? norm(m[2]) === 'on' : who === OWNER;
-};
-export const setMacros = (text, { who, on }) => (wantsMacros(text, who) === on ? text : edit(text, 'Macros', (b) => norm(b.match(SWITCH)?.[1] ?? '') === norm(who), `${who}: ${on ? 'on' : 'off'}`));
+  return m ? norm(m[2]) === 'on' : null;
+}
+// Whether the site shows this person the macros. Ryan has them until switched off, the others once switched on
+export const wantsMacros = (text, who) => MEMBERS.includes(who) && (saidMacros(text, who) ?? who === OWNER);
+export const setMacros = (text, { who, on }) => (saidMacros(text, who) === on ? text : edit(text, 'Macros', (b) => norm(b.match(SWITCH)?.[1] ?? '') === norm(who), `${who}: ${on ? 'on' : 'off'}`));
 
 // Diet, allergies and dislikes. Someone without a line has not been asked yet: null
 const PARTS = [['diet', 'diet'], ['allergies', 'allergies'], ['other', 'also allergic to'], ['dislikes', 'dislikes']], PREFERS = /^([^:]+):\s+(.*\basked \d{4}-\d{2}-\d{2})$/i;

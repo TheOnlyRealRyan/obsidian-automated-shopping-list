@@ -92,7 +92,8 @@ export function lineMicros(line, ctx) {
 // ---------- sums ----------
 
 export const sumMicros = (parts) => parts.reduce((all, p) => all.map((n, i) => n + (p.f[i] ?? 0)), none());
-export const goalsWith = (own) => Object.fromEntries(MICROS.map((m) => [m.key, own?.[norm(m.name)] ?? m.goal])); // own: { name in small letters: goal } of the goals note
+// own: { name in small letters: goal } of the goals note. needs: { key: goal } for someone's age, gender and kcal (nutrition.js), in place of the label values
+export const goalsWith = (own, needs = null) => Object.fromEntries(MICROS.map((m) => [m.key, own?.[norm(m.name)] ?? needs?.[m.key] ?? m.goal]));
 // How full a group is, in whole percent: the average of its nutrients, where more than the goal of one makes up for no other
 export function score(sum, group, goals) {
   const list = MICROS.filter((m) => m.group === group && !m.limit);
