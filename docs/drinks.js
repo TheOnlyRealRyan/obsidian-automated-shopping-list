@@ -87,10 +87,10 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan 
   function doHtml() {
     const { date } = at(), of = (kind) => { const c = date && lastCup(kind, log(), date); return c ? cupText(c) : 'Set milk and sugar'; };
     const tile = (kind, icon) => `<div class="cup-tile">
-      <button type="button" class="fun ${kind}" data-act="cup" data-kind="${kind}" aria-label="Add ${kind}, ${esc(of(kind))}">${icon}<b>Add ${kind}</b><small>${esc(of(kind))}</small></button>
+      <button type="button" class="fun ${kind}" data-act="cup" data-kind="${kind}" aria-label="Add ${kind}, ${esc(of(kind))}">${icon}<b>Add ${kind}</b></button>
       <button type="button" class="icon cup-edit" data-act="cup-edit" data-kind="${kind}" aria-label="Edit ${kind} amounts" title="Edit ${kind} amounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
     </div>`;
-    return `<div class="games drinks">${tile('coffee', COFFEE)}${tile('tea', TEA)}<button type="button" class="fun other" data-act="drinks" aria-label="Add another drink, from your list or a new one">${GLASS}<b>Add drink</b><small>Your list or a new one</small></button></div>`;
+    return `<div class="games drinks">${tile('coffee', COFFEE)}${tile('tea', TEA)}<button type="button" class="fun other" data-act="drinks" aria-label="Add another drink, from your list or a new one">${GLASS}<b>Add drink</b></button></div>`;
   }
   acts['cup-edit'] = acts.cup = (b) => {
     const to = at(), kind = b.dataset.kind, last = lastCup(kind, log(), to.date);
