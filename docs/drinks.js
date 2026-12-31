@@ -14,7 +14,7 @@ const COMMON = ['Cappuccino', 'Flat white', 'Latte', 'Americano', 'Espresso', 'I
   'Beer', 'Castle Lite', 'Cider', 'Savanna', 'Red wine', 'White wine', 'Gin and tonic', 'Whisky', 'Brandy', 'Rum', 'Vodka'];
 const WORDS = /\b(?:drinks?|cool ?drinks?|coffee|cappuccino|latte|mocha|cocoa|tea|rooibos|juice|smoothie|milkshake|shake|soda|cola|coke|beer|lager|ale|cider|wine)\b/i;
 
-export const LABEL = 'Drink label'; // the source of what was saved with New drink
+export const LABEL = 'Drink label'; // the source of what was saved with New drink from a label
 export const isDrink = (f) => f.liquid || f.source === LABEL || WORDS.test(f.name); // a food of My foods: sold by the ml, saved as a drink, or one by its name, such as a powder
 
 // ---------- a cup of coffee or tea ----------
@@ -76,10 +76,10 @@ export function findDrinks(q, { mine, common, lineOf }, ctx) {
 
 // ---------- on the page ----------
 
-const COFFEE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1.500 13h-9zM5 8l1-3h12l1 3zM6.700 13h10.600M7.200 17h9.600"/></svg>'; // a cup to go
-const TEA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h14v4a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 10.500h1.500a2.500 2.500 0 0 1 0 5H16.500M4 22h12M8 3c-1 1 1 2 0 3.500M12 3c-1 1 1 2 0 3.500M10 9v3.500M8.500 12.500h3v3h-3z"/></svg>'; // a teacup with steam and the label of its bag
-const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11l-1.300 13H5.300zM4.500 13h10M10 8l1.500-6H15"/></svg>'; // a glass with a straw
-const NEW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h4v4l2 3v11H7V10l2-3zM7 13h8M19.500 3v6M16.500 6h6"/></svg>'; // a bottle and a plus
+// each viewBox has the drawing in its middle, so that it sits in the middle of its circle
+const COFFEE = '<svg viewBox="0 1 24 24" aria-hidden="true"><path d="M6 8h12l-1.500 13h-9zM5 8l1-3h12l1 3zM6.700 13h10.600M7.200 17h9.600"/></svg>'; // a cup to go
+const TEA = '<svg viewBox="0 .5 24 24" aria-hidden="true"><path d="M3 9h14v4a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 10.500h1.500a2.500 2.500 0 0 1 0 5H16.500M4 22h12M8 3c-1 1 1 2 0 3.500M12 3c-1 1 1 2 0 3.500M10 9v3.500M8.500 12.500h3v3h-3z"/></svg>'; // a teacup with steam and the label of its bag
+const GLASS = '<svg viewBox="-2.5 -.5 24 24" aria-hidden="true"><path d="M4 8h11l-1.300 13H5.300zM4.500 13h10M10 8l1.500-6H15"/></svg>'; // a glass with a straw
 
 export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan }, { at, log, recipes, ctx, add, change, remove, ask, editFood, head, shut, say, macrosOf, amountOf }) {
   let cup = null, q = '', now = []; // the cup in the sheet, the search, and what the list shows
@@ -90,7 +90,7 @@ export function drinks({ $, esc, cap, acts, forms, shared, sheet, refresh, scan 
       <button type="button" class="fun ${kind}" data-act="cup" data-kind="${kind}" aria-label="Add ${kind}, ${esc(of(kind))}">${icon}<b>Add ${kind}</b><small>${esc(of(kind))}</small></button>
       <button type="button" class="icon cup-edit" data-act="cup-edit" data-kind="${kind}" aria-label="Edit ${kind} amounts" title="Edit ${kind} amounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
     </div>`;
-    return `<div class="games drinks">${tile('coffee', COFFEE)}${tile('tea', TEA)}<button type="button" class="fun other" data-act="drinks" aria-label="Add another drink from your list">${GLASS}<b>Add drink</b><small>From your list</small></button><button type="button" class="fun new" data-act="drink-new" aria-label="New drink, from its label">${NEW}<b>New drink</b><small>From its label</small></button></div>`;
+    return `<div class="games drinks">${tile('coffee', COFFEE)}${tile('tea', TEA)}<button type="button" class="fun other" data-act="drinks" aria-label="Add another drink, from your list or a new one">${GLASS}<b>Add drink</b><small>Your list or a new one</small></button></div>`;
   }
   acts['cup-edit'] = acts.cup = (b) => {
     const to = at(), kind = b.dataset.kind, last = lastCup(kind, log(), to.date);
