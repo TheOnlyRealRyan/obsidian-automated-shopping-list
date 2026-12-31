@@ -102,5 +102,5 @@ export function tooltips() {
     e.preventDefault(); lineAt(el, (at.get(el) ?? 0) + by * (e.shiftKey ? 30 : 7));
   });
   for (const gone of ['focusout', 'pointerleave', 'click']) document.addEventListener(gone, hide);
-  addEventListener('scroll', hide, { passive: true }); addEventListener('hashchange', hide);
+  addEventListener('scroll', hide, { passive: true, capture: true }); addEventListener('hashchange', hide);
 }

@@ -159,7 +159,7 @@ select.field { width: auto; min-height: 40px; padding: 0 12px; }
 @media (hover: hover) { .chip:hover { background: color-mix(in srgb, var(--accent) 14%, var(--btn)); } }
 .chip[aria-pressed=true] { background: var(--accent); color: var(--on-accent); font-weight: 600; } .chip[aria-pressed=true] :is(small, .muted) { color: inherit; }
 .count { font-size: .875rem; color: var(--muted); }
-.filters.lean { margin-bottom: 0; gap: 0; } .find { display: flex; flex-wrap: wrap; gap: 8px; } .find input { flex: 1 1 150px; min-width: 0; width: auto; text-overflow: ellipsis; } .find .row { flex-wrap: nowrap; } .find .btn { min-height: 42px; gap: 7px; padding: 0 12px; }
+.filters.lean { margin-bottom: 0; gap: 0; } .find { display: flex; min-width: 0; flex-wrap: wrap; gap: 8px; } .find input { flex: 1 1 150px; min-width: 0; width: auto; text-overflow: ellipsis; } .find .row { flex-wrap: nowrap; } .find .btn { min-height: 42px; gap: 7px; padding: 0 12px; }
 .find .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .find .btn.on { background: var(--accent); color: var(--on-accent); } .find .btn.on b { background: var(--on-accent); color: var(--accent); } .find .btn b { min-width: 20px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: .8125rem; line-height: 20px; }
 .drawer:not(:empty) { display: grid; gap: 10px; margin-top: 10px; padding: 16px; border-radius: 18px; background: var(--page); box-shadow: var(--lift); } .drawer .btn.on { background: var(--accent); color: var(--on-accent); } .drawer .add .problem { grid-column: 1 / -1; margin: 0; } .drawer .muted { font-size: .875rem; }
 .tally { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 4px 0; } .tally .count { margin-right: 6px; } .tally .chip { min-height: 30px; padding: 0 10px; font-size: .875rem; color: var(--muted); } .tally .chip span { font-size: 1rem; }
@@ -552,20 +552,22 @@ dialog form { gap: 14px; }
 
 body:has(.save) #toasts { bottom: 84px; }
 @media (max-width: 860px) {
-  body { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
-  body.out { padding-bottom: 0; }
+  /* The page fills the screen and only #main scrolls. A browser that hides its address bar while a page scrolls would move the menu at the bottom */
+  html, body { height: 100%; overflow: hidden; } body { height: 100dvh; min-height: 0; } #tabs, #nav { flex: none; }
+  #main { position: relative; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 60px 0 40px; background-attachment: local !important; } html:has(dialog[open]) #main { overflow-y: hidden; }
+  #main .hero { min-height: 100%; }
   #tabs { height: 48px; padding: 0 8px 0 16px; align-items: center; }
   #tabs .tab { display: none; } #tabs .open { display: none; }
   #tabs .status { margin: 0; min-height: 44px; }
   .crumb { display: flex; align-items: center; min-width: 0; font-weight: 650; }
   .crumb a { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -14px; text-decoration: none; }
   .crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: fixed; z-index: 6; inset: auto 0 0; background: var(--rail); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  #nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: relative; z-index: 6; background: var(--rail); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   #nav:empty { display: none; }
   #nav a { display: grid; justify-items: center; align-content: center; gap: 2px; height: 60px; color: var(--muted); text-decoration: none; font-size: .8125rem; font-weight: 550; }
   #nav a[aria-current] { color: var(--accent); }
   #nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-  .pad, .stock { padding: 20px 16px 40px; } .fridge { display: block; } .hunt { top: 48px; }
+  .pad, .stock { padding: 20px 16px 40px; } .fridge { display: block; } .hunt { top: 6px; } .recipe .halves { top: 6px; }
   .plan { display: block; }
   .week { padding: 20px 8px 32px; } .week > :not(ol) { margin-left: 8px; margin-right: 8px; }
   .panel { display: none; }
@@ -573,8 +575,7 @@ body:has(.save) #toasts { bottom: 84px; }
   .pad .filters .line.scroll { margin: 0 -16px; padding: 2px 16px; }
   .btn, .field, .check, input[type=search], select.field { min-height: 44px; } .chip, .seg button { min-height: 42px; }
   .find .row { flex: 1; } .find .row .btn { flex: 1; } .drawer.drawer .line.scroll { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; } .tally .chip { min-height: 36px; }
-  html { scroll-padding: 64px 0 150px; }
-  .save { bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .save { bottom: 0; }
   .timer { flex-wrap: wrap; } .timer span { flex: 1 0 60%; } .timer b { min-width: 0; } .timer .btn { flex: 1; }
   .three { grid-template-columns: 1fr 1fr; } .three > :last-child { grid-column: 1 / -1; }
   dialog { width: 100vw; max-width: none; margin: 0; max-height: 90dvh; }
@@ -759,7 +760,7 @@ button.col { cursor: pointer; }
 @media (max-width: 860px) {
   .hero { padding: 12px 16px 24px; } #tabs { border-color: transparent; background: var(--glow); } #tabs :is(.status, .icon) { color: var(--text); } .hero .fits { background: var(--block); }
   .day-cols, .add-cols { grid-template-columns: minmax(0, 1fr); gap: 20px; } .week-strip { gap: 0; margin: 4px 0 16px; } .week-strip > .icon { width: 30px; } .week-strip > .icon:first-child { margin-left: -10px; } .flame { padding-left: 8px; } .in-meal { display: none; } .add-view { padding-bottom: 90px; } .add-top { margin-inline: -8px; }
-  .fab-at { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .fab-at { bottom: 16px; }
   .find-bar { position: fixed; z-index: 5; inset: auto 0 calc(60px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--block); } .find-bar button { display: grid; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; line-height: 1.3; } .find-bar small { color: var(--accent); } .find-bar .btn { border-radius: 22px; padding: 0 24px; } body:has(.find-bar) #toasts { bottom: calc(136px + env(safe-area-inset-bottom)); }
 }
 /* What fits tonight, on the Dinner page of the Macros tab */
@@ -920,3 +921,22 @@ button.col { cursor: pointer; }
 .hunt.find { padding: 6px; border-radius: 28px; background: var(--page); box-shadow: var(--lift); } .hunt.find input[type=search] { box-shadow: none; }
 .hunt.find { box-shadow: 0 4px 16px rgb(40 20 100 / .2); } .empty-list { color: light-dark(#8f2a14, var(--warn)); }
 @media (max-width: 360px) { #sheet .in > .pickers { padding-inline: 12px; } .pickers .find .btn { padding: 0 8px; } .pickers .find .btn svg { display: none; } }
+
+/* The top of a recipe. Wide: the photo beside the facts, as tall as they are. Narrow: play, with the servings and two equal buttons beside it */
+@container recipe (min-width: 700px) {
+  .lead:has(.photo:not([hidden])) { grid-template: "title title" "begin begin" "facts photo" / minmax(0, 1fr) min(44%, 440px); gap: 16px 20px; align-items: stretch; }
+  .lead:has(.photo:not([hidden])) .about { display: contents; } .lead .titled { grid-area: title; } .lead:has(.photo:not([hidden])) :is(.begin, .props) { margin: 0; } .lead .begin { grid-area: begin; } .lead .props { grid-area: facts; align-content: start; }
+  .lead .photo { grid-area: photo; order: 0; aspect-ratio: auto; min-height: 280px; } .lead .photo img { position: absolute; inset: 0; } .lead + .cook, .lead + .callout { margin-top: 20px; }
+}
+@container recipe (max-width: 699.9px) {
+  .begin { margin-top: 20px; gap: 16px; } .begin .does { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; } .begin .sizes { display: contents; } .begin .serves { grid-column: 1 / -1; justify-content: space-between; } .begin .does .btn { min-width: 0; padding: 0 8px; }
+  .props { margin-top: 22px; }
+}
+
+/* The recipes page: the title with its count, one line to search, and the list. What is needed less often is in the menu */
+.recipes .top { flex-wrap: nowrap; align-items: center; margin-bottom: 14px; } .recipes .top .row { flex-wrap: nowrap; } .recipes .top .count { margin-top: 2px; } .book-more { position: relative; } .book-more > .icon { width: 44px; height: 44px; color: var(--text); } .book-more .dots { stroke-width: 3.5; } .book-more .pop { top: calc(100% + 4px); right: 0; min-width: 260px; }
+.pop .photo-size { justify-content: space-between; padding-right: 12px; } .photo-size .size button { min-height: 36px; } .photo-size .seg { box-shadow: none; }
+.recipes .find { flex-wrap: nowrap; } .recipes .drawer:not(:empty) { margin-bottom: 4px; } .recipes [data-part=book] { margin-top: 12px; } .recipes .tally { min-height: 0; padding: 0 0 10px; }
+.book:is(.small, .medium) .pick { grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; } .book:is(.small, .medium) .thumb { grid-row: 1 / span 2; } .book:is(.small, .medium) .what { align-self: end; } .book:is(.small, .medium) .end { grid-column: 2; grid-row: 2; align-self: start; font-size: .8125rem; }
+@media (max-width: 860px) { .recipes .add-recipe { display: none; } .recipes .find .row { flex: none; } .recipes .find .btn { width: 44px; padding: 0; font-size: 0; position: relative; } .recipes .find .btn b { position: absolute; top: -4px; right: -4px; } .recipes .book { gap: 8px; } }
+@media (min-width: 861px) { .props button.link { padding: 0; } }

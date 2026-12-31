@@ -55,6 +55,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const changes = (n) => (n === 1 ? '1 change' : n + ' changes');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const wide = matchMedia('(min-width: 861px)');
+// On a phone the page scrolls inside #main and not as a whole, so that the browser's own bars stay put and the menu under it never moves
+const scroller = () => (wide.matches ? document.scrollingElement : $('#main'));
 const keep = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem('site:' + k)) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem('site:' + k, JSON.stringify(v)); } catch { /* private window */ } },
@@ -211,7 +213,7 @@ const freeing = (where, k) => `data-act="free" data-where="${where}" data-v="${k
 // A list of recipes shows only its search. The filters, and beside the plan the dinners without a recipe, open from a button
 const tool = { plan: '', book: '', shop: '', fridge: '' }; // 'filters', 'none' or ''
 const BOWL = '<path d="M5 11.500h14a7 7 0 0 1-14 0zM8 20h8M9 8c0-1.500 1.500-1.500 1.500-3M13.500 8c0-1.500 1.500-1.500 1.500-3"/>';
-const toolsHtml = (where) => filtersButton(where, tool[where] === 'filters', active(where).length + free(where).length) + (where === 'plan' ? toolButton(where, 'none', 'No recipe', BOWL, tool.plan === 'none') : '');
+const toolsHtml = (where) => filtersButton(where, tool[where] === 'filters', active(where).filter(([k]) => k !== 'all').length + free(where).length) + (where === 'plan' ? toolButton(where, 'none', 'No recipe', BOWL, tool.plan === 'none') : '');
 const SORTS = { oldest: 'Not had lately', shared: 'Shares items', protein: 'Most protein', light: 'Fewest kcal', name: 'A to Z' }, PLAIN = { plan: 'oldest', book: 'name' };
 function active(where) { // the filters that are on: [key, the value that takes it off, label]
   const f = find[where];
@@ -223,8 +225,9 @@ const barHtml = (where) => (tool[where] === 'filters' ? filterBar(where) : tool[
 const finder = (where) => `<div class="filters lean"><div class="find"><input type="search" data-search="${where}" value="${esc(find[where].q)}" placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients" autocomplete="off" enterkeyhint="search"><div class="row" data-part="tools">${toolsHtml(where)}</div></div><div class="drawer" data-bar="${where}">${barHtml(where)}</div></div>`;
 const sizes = photoSizes(keep); // of the photos in the list of recipes and in the one beside the plan
 function tallyHtml(where, text) { // how many there are, and the filters that are on
-  const left = tool[where] === 'filters' ? '' : free(where).map((k) => offChip(`No ${prefs.allergen(k).toLowerCase()}`, freeing(where, k))).join('');
-  const chips = left + (find[where].q || tool[where] === 'filters' ? '' : active(where).map(([k, v, label]) => offChip(esc(label), `data-act="filter" data-where="${where}" data-k="${k}" data-v="${v}"`)).join('')); // the search looks through everything, and the open filters show themselves
+  const book = where === 'book', left = tool[where] === 'filters' ? '' : free(where).map((k) => offChip(`No ${prefs.allergen(k).toLowerCase()}`, freeing(where, k))).join('');
+  const chips = left + (find[where].q || tool[where] === 'filters' ? '' : active(where).filter(([k]) => k !== 'all').map(([k, v, label]) => offChip(esc(label), `data-act="filter" data-where="${where}" data-k="${k}" data-v="${v}"`)).join('')); // the search looks through everything, and the open filters show themselves
+  if (book) return text || chips ? `<div class="tally">${text ? `<p class="count">${text}</p>` : ''}${chips}</div>` : ''; // its count is under the title and the photo size in its menu
   return `<div class="tally sized"><div class="tally"><p class="count">${text}</p>${chips}</div>${sizes.html(where)}</div>`;
 }
 
@@ -339,13 +342,22 @@ const bookHtml = () => {
   if (find.book.group && !group) return '<p class="muted">Nothing is in this group any more. <a href="#/recipes">Show all recipes</a></p>';
   if (group && !group.list.length) return '<p class="muted">No favourites yet. Star a recipe in the list or on its page. <a href="#/recipes">Show all recipes</a></p>';
   const about = (r) => [['protein', 'light'].includes(find.book.sort) && food.brief(r)];
-  return `${tallyHtml('book', !list.length ? (find.book.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.') : list.length === recipes().length ? list.length + (list.length === 1 ? ' recipe' : ' recipes') : list.length + ' of ' + recipes().length + ' recipes')}
+  return `${tallyHtml('book', list.length ? '' : find.book.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}
   <ul class="book slim ${sizes.of('book')}">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${slim(r, about(r), free('book'))}</a>${tag.star(r)}</li>`).join('')}</ul>`;
 };
+const bookCount = () => {
+  const n = recipes().length, list = n ? search('book').length : 0, plain = !find.book.q && !active('book').some(([k]) => k !== 'all') && !free('book').length;
+  return !n ? '' : list === n ? n + (n === 1 ? ' recipe' : ' recipes') : plain && dinners('book') ? `${list} ${list === 1 ? 'dinner' : 'dinners'}, ${n} recipes in all` : `${list} of ${n} recipes`;
+};
+let bookMenu = false; // what is needed less often: the size of the photos and the check of all recipes
+const bookMenuHtml = () => `<button type="button" class="icon" data-act="book-menu" aria-expanded="${bookMenu}" title="More" aria-label="More">${svg('<path class="dots" d="M6 12h.01M12 12h.01M18 12h.01"/>')}</button>${bookMenu ? `<div class="pop"><div class="photo-size"><span>Photos</span>${sizes.html('book')}</div><a href="#/analytics/check">${CHECK}Check recipes</a></div>` : ''}`;
+const shutBookMenu = () => { if (bookMenu) { bookMenu = false; refresh(); } };
+document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-act=book-menu], [data-act=size]')) shutBookMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bookMenu) { shutBookMenu(); $('[data-act=book-menu]')?.focus(); } });
 pages.recipes = {
   title: 'Recipes',
-  html: (group = '') => (find.book.group = group, `<div class="pad"><div class="top"><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><div class="row">${group ? '<a class="btn" href="#/recipes">Show all recipes</a>' : '<a class="btn" href="#/analytics/check">Check recipes</a>'}<a class="btn main" href="#/new">Add recipe</a></div></div>${finder('book')}<div data-part="book">${bookHtml()}</div></div>`),
-  after: showImages, parts: { tools: () => toolsHtml('book'), book: bookHtml },
+  html: (group = '') => (find.book.group = group, `<div class="pad recipes"><div class="top"><div><h1>${esc(groupOf(recipes(), group)?.label ?? 'Recipes')}</h1><p class="count" data-part="book-count">${bookCount()}</p></div><div class="row">${group ? '<a class="btn" href="#/recipes">Show all</a>' : ''}<a class="btn main add-recipe" href="#/new">Add recipe</a><div class="book-more" data-part="book-menu">${bookMenuHtml()}</div></div></div>${finder('book')}<div data-part="book">${bookHtml()}</div></div>`),
+  after: showImages, parts: { tools: () => toolsHtml('book'), book: bookHtml, 'book-count': bookCount, 'book-menu': bookMenuHtml },
 };
 
 // ---------- one recipe ----------
@@ -724,11 +736,17 @@ function start() {
   for (const el of document.querySelectorAll('#side [data-part]')) { el.was = shared.side(); el.innerHTML = el.was; }
   const form = $('[data-form=recipe]');
   if (form?.dataset.name) form.was = own(form.dataset.name);
-  if (last !== null && last !== location.hash) { scrollTo(0, 0); if (page !== 'new') $('#main').focus({ preventScroll: true }); }
+  if (last !== location.hash) { arrivedAt(); if (last !== null) scroller().scrollTop = wide.matches ? 0 : places.get(place) ?? 0; } if (last !== null && last !== location.hash) { if (page !== 'new') $('#main').focus({ preventScroll: true }); }
   last = location.hash;
   pages[page].after?.();
   diary.paint();
 }
+
+// Where each page was scrolled to, for the way back. The browser does this itself only for a page that scrolls as a whole
+const places = new Map();
+let place = '';
+function arrivedAt() { place = history.state?.place ?? ''; if (!place) { place = String(Date.now() + Math.random()); history.replaceState({ place }, ''); } }
+$('#main').addEventListener('scroll', () => places.set(place, $('#main').scrollTop), { passive: true });
 
 // After any change: redraw the parts that show data, and leave forms and the search box alone
 function refreshStatus() {
@@ -759,6 +777,7 @@ function refresh() {
 // ---------- events ----------
 
 const acts = {
+  'book-menu': () => { bookMenu = !bookMenu; refresh(); },
   size: (b) => { sizes.set(b.dataset.where, b.dataset.v); refresh(); },
   day: (b) => openDay(Number(b.dataset.row)),
   choose(b) { // asks which meal it is for. A plan without dates only has dinners
@@ -769,14 +788,14 @@ const acts = {
   other: () => { other = !other; filtered('plan'); $('[data-form=other] input')?.focus(); },
   filter: (b) => { const { where, k, v } = b.dataset, f = find[where]; f[k] = f[k] === v && k !== 'season' ? '' : v; f.q = ''; filtered(where); },
   free: (b) => { const { where, v } = b.dataset, f = find[where]; f.free = free(where).includes(v) ? free(where).filter((k) => k !== v) : [...free(where), v]; filtered(where); },
-  tool: (b) => { const { where, v } = b.dataset; other = false; tool[where] = tool[where] === v ? '' : v; if (find[where]) return filtered(where); refresh(); if (where === 'fridge' && tool.fridge && $('.stock .drawer').getBoundingClientRect().top < 100) scrollTo(0, 0); },
+  tool: (b) => { const { where, v } = b.dataset; other = false; tool[where] = tool[where] === v ? '' : v; if (find[where]) return filtered(where); refresh(); if (where === 'fridge' && tool.fridge && $('.stock .drawer').getBoundingClientRect().top < 100) scroller().scrollTop = 0; },
   went: (b) => { location.hash = link(b.dataset.name); },
   half: (b) => { // slides, as only an attribute changes. Further down the page, the start of the other half comes into view
     side = { name: b.dataset.name, v: b.dataset.v };
     const box = $('.cook[data-half]'), bar = $('.halves'); box.dataset.half = side.v;
     for (const x of bar.children) x.setAttribute('aria-pressed', x.dataset.v === side.v);
     const over = bar.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
-    if (over > 0) scrollBy(0, -over);
+    if (over > 0) scroller().scrollBy(0, -over);
   },
   shut: (b) => { const [page, arg] = route(); open = open.filter((n) => n !== b.dataset.name); keep.set('open', open); if (page === 'recipe' && V.norm(arg) === V.norm(b.dataset.name)) location.hash = open.length ? link(open.at(-1)) : '#/recipes'; else frame(page, arg); },
   cook: (b) => openCook(recipe(b.dataset.name)),
@@ -928,7 +947,7 @@ for (const event of ['pointerdown', 'keydown', 'scroll']) document.addEventListe
   const idle = Date.now() - lastActivity;
   lastActivity = Date.now();
   if (idle >= 120000 && !store.busy) pull();
-}, { passive: true });
+}, { passive: true, capture: event === 'scroll' });
 document.addEventListener('visibilitychange', pull);
 addEventListener('online', pull);
 schedule();
