@@ -372,7 +372,7 @@ form > .problem { margin-top: -12px; } .door .problem, dialog .problem { margin-
 .buy .amount { grid-column: 3; grid-row: 1 / span 2; text-align: right; }
 .buy input { grid-row: 1 / span 2; }
 .fridge { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); min-height: calc(100dvh - var(--bar)); }
-.stock { padding: 32px 28px 72px; min-width: 0; } .stock .buys { columns: 2 300px; column-gap: 40px; }
+.stock { padding: 32px 28px 72px; min-width: 0; } .stock .buys { columns: 2 300px; column-gap: 40px; } .stock .buys.one { columns: auto; }
 .stock .buy li { grid-template-columns: minmax(0, 1fr); } .stock .buy label { align-content: center; min-height: 44px; padding: 6px 4px; } .stock .buy .in b { color: var(--accent); }
 .fridge .count + .list { margin-top: 8px; }
 .stock .drawer:not(:empty) { margin: 10px 0 6px; } .stock .hunt.find { margin-top: 12px; } .stock .tally { min-height: 56px; margin-bottom: 10px; gap: 8px; }
