@@ -5,7 +5,7 @@ import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
 import { AISLES, aisle, byAisle } from './aisles.js';
 import { atHome, readSections } from './shop.js';
-import { filtersButton, offChip } from './lean.js';
+import { filtersButton, offChip, svg } from './lean.js';
 
 // Assumed to be in every kitchen, so they neither count nor show as missing
 const STAPLE = /^(?:salt|(?:fine |coarse |sea |kosher )?salt|(?:ground |black |white )*pepper|water|ice|sugar|flour|cornflour|(?:olive|sunflower|vegetable|canola|avocado|cooking|coconut) oil|oil|(?:cooking )?spray|bay leaf|bay leaves|baking powder|bicarbonate of soda)$/;
@@ -115,18 +115,18 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
 
   const MORE = { planned: 'For planned dinners', often: `In ${OFTEN} or more recipes`, lacking: 'Not in my fridge' };
   const on = () => Object.entries(only).filter(([k, v]) => v && (k !== 'lacking' || shown() === 'all')); // the filters that are on
-  const tools = () => filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
+  const ORDERS = { section: 'Shop section', most: 'Most recipes' };
+  const order = () => { // a button of its own beside the filters, as it hides nothing; the select lies over it
+    const at = most ? 'most' : 'section';
+    return `<label class="btn order-by${most ? ' set' : ''}" title="Order by">${svg('<path d="M7 5v14M3.500 15.500L7 19l3.500-3.500M17 19V5M13.500 8.500L17 5l3.500 3.500"/>')}<span aria-hidden="true">${ORDERS[at]}</span><select data-have-order aria-label="Order by"${shown() === 'makes' ? ' disabled' : ''}>${Object.entries(ORDERS).map(([v, l]) => `<option value="${v}"${v === at ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  };
+  const tools = () => order() + filtersButton('fridge', tool.fridge === 'filters' && shown() !== 'makes', shown() === 'makes' ? 0 : on().length, shown() === 'makes' ? ' disabled' : '');
 
   function views() { // what to show, and the filters that are on, unless the text box is in use or the open filters show themselves
     load(); read();
     const seg = (v, label) => `<button type="button" data-act="have-view" data-v="${v}" aria-pressed="${shown() === v}">${label}</button>`;
     const chips = typed() || tool.fridge || shown() === 'makes' ? '' : on().map(([k, v]) => offChip(k === 'section' ? v : MORE[k], `data-act="have-only" data-k="${k}" data-v="${v}"`)).join('');
-    return `<div class="seg" role="group" aria-label="Show">${seg('all', 'All')}${seg('mine', `In my fridge (${mine.length})`)}${wide.matches ? '' : seg('makes', `Recipes (${rankByHave(list, mine).length})`)}</div>${chips}${order()}`;
-  }
-
-  function order() { // apart from the filters, as it hides nothing
-    const by = (v, label) => `<button type="button" data-act="have-order" data-v="${v}" aria-pressed="${most === (v === 'most')}">${label}</button>`;
-    return shown() === 'makes' ? '' : `<div class="order-by"><span aria-hidden="true">Order by</span><div class="seg" role="group" aria-label="Order by">${by('section', 'Shop section')}${by('most', 'Most recipes')}</div></div>`;
+    return `<div class="seg" role="group" aria-label="Show">${seg('all', 'All')}${seg('mine', `In my fridge (${mine.length})`)}${wide.matches ? '' : seg('makes', `Recipes (${rankByHave(list, mine).length})`)}</div>${chips}`;
   }
 
   function filters() { // typing looks through everything, so no filter shows as on meanwhile
@@ -141,7 +141,7 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     const at = shown(), q = typed();
     if (at === 'makes') return makes();
     const pool = inView(), out = q ? matching(pool, q) : sift(pool, at === 'mine' ? { ...only, lacking: '' } : only, { needed: needed(), kept });
-    const row = (i) => `<li><label${i.stored ? ' class="in"' : ''}><input type="checkbox" data-act="have" data-key="${esc(i.key)}"${i.stored ? ' checked' : ''}><b>${esc(cap(i.name))}</b><span class="sub">${[i.uses ? i.uses + (i.uses === 1 ? ' recipe' : ' recipes') : 'Added by you', i.by && 'covered by ' + esc(i.by)].filter(Boolean).join(', ')}</span></label></li>`;
+    const row = (i) => `<li><label${i.stored ? ' class="in"' : ''}><input type="checkbox" data-act="have" data-key="${esc(i.key)}"${i.stored ? ' checked' : ''}><b>${esc(cap(i.name))}</b><span class="amount">${i.uses ? i.uses + (i.uses === 1 ? ' recipe' : ' recipes') : 'Added by you'}</span>${i.by ? `<span class="sub">covered by ${esc(i.by)}</span>` : ''}</label></li>`;
     const add = q && !out.some((i) => i.key === itemKey(q)) ? `<div class="row" style="margin-bottom:18px"><button type="button" class="btn" data-act="have-add">Add “${esc(q)}”</button></div>` : '';
     if (!out.length) return q ? `<p class="muted" style="margin-bottom:12px">${at === 'mine' ? 'Not in your fridge' : 'No recipe uses'}: “${esc(q)}”.</p>${add}` : pool.length ? '<p class="muted" style="margin-bottom:12px">Nothing fits these filters.</p><button type="button" class="btn" data-act="have-clear">Clear filters</button>' : '<p class="muted">Nothing is ticked yet. Choose All and tick what you have.</p>';
     const clear = at === 'mine' && !q && mine.length > 1 ? `<div class="row">${sure ? '<button type="button" class="btn main" data-act="have-none">Untick everything</button><button type="button" class="btn" data-act="have-keep">Keep them</button>' : '<button type="button" class="btn" data-act="have-ask">Empty the fridge</button>'}</div>` : '';
@@ -165,7 +165,7 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
 
   pages.have = {
     title: 'In my fridge',
-    html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
+    html: () => `<div class="fridge"><section class="stock"><h1>Currently in my fridge</h1><p class="muted hint" style="margin:6px 0 4px">What you tick also comes off the shopping list.</p>
       <form data-form="have" class="hunt find"><input type="search" data-have aria-label="Search ingredients" placeholder="Search ingredients" autocomplete="off" autocapitalize="none" enterkeyhint="done"><div class="row" data-part="have-tools">${tools()}</div></form>
       <div class="drawer" data-part="have-filters">${filters()}</div><div class="tally" data-part="have-views">${views()}</div><div class="shelves"><div data-part="have-rows">${rows()}</div>
       <section class="panel" aria-label="What can I make"><div class="inner"><h2 style="margin-bottom:8px">What can I make</h2><div data-part="makes">${makes()}</div></div></section></div></section></div>`,
@@ -195,10 +195,10 @@ export function have({ $, esc, cap, keep, store, recipes, recipe, plan, node, ti
     $('[data-have]').value = '';
     show(view); refresh();
   };
-  acts['have-order'] = (b) => { most = b.dataset.v === 'most'; refresh(); }; // an order hides nothing, so what is typed stays
   acts['have-clear'] = () => { only = {}; show(view); refresh(); };
   acts['have-ask'] = () => { sure = true; refresh(); };
   acts['have-keep'] = () => { sure = false; refresh(); };
   acts['have-none'] = () => { show('all'); put(mine, false); refresh(); };
+  document.addEventListener('change', (e) => { if (e.target.dataset.haveOrder === undefined) return; most = e.target.value === 'most'; e.target.blur(); refresh(); }); // what is typed stays
   document.addEventListener('input', (e) => { if (e.target.dataset.have === undefined) return; if (shown() === 'makes') show('all'); refresh(); });
 }
