@@ -35,6 +35,7 @@ export function servings({ $, esc, keep, store, person, recipe, recipeDoc, acts,
 
   const face = (r, n) => (sizeOf(r).word ? `<b>${n}</b><small>${esc(words(r, n))}</small>` : `${PERSON}<b>${n}</b>`);
   function stepper(r) {
+    if (r.lent && !store.own) return ''; // the recipe is someone else's, and so is its size
     const n = countOf(r), step = (by, icon, label) => `<button type="button" data-act="scale" data-name="${esc(r.name)}" data-by="${by}" aria-label="${label}"${n + by < 1 ? ' disabled' : ''}>${icon}</button>`;
     return `<div class="serves" role="group" aria-label="Servings">${step(-1, LESS, 'Fewer')}<span role="status" aria-label="${n} ${esc(words(r, n))}">${face(r, n)}</span>${step(1, MORE, 'More')}</div>`;
   }

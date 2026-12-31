@@ -23,6 +23,7 @@ export function check({ $, esc, cap, store, recipes, recipe, recipeDoc, node, li
   function html() {
     const all = unhealthy(recipes()), total = recipes().length;
     if (only && !all.some((x) => x.gaps.includes(only))) only = ''; // the last one was just filled in
+    if (!total) return '<p>You have no recipes yet.</p>';
     if (!all.length) return `<p>All ${total} recipes have a season, a time, servings and ingredients.</p>`;
     const chip = (k, label, n) => (n ? `<button type="button" class="chip" data-act="check-only" data-k="${k}" aria-pressed="${only === k}">${label} (${n})</button>` : '');
     return `<p class="count">${total - all.length} of ${total} recipes are complete</p>

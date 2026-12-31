@@ -120,6 +120,21 @@ export function mealplan({ prefs, $, esc, keep, store, person, wide, when, misse
   const ownDinner = (date) => slots().find((s) => s.date === date && s.meal === 'dinner' && s.who.includes(me()) && norm(s.name) !== norm(SAME));
   const joined = (date) => (date && joinOf(date) ? theirs(date) || SAME : ''); // for Abby: a day that needs no dinner of their own
 
+  // Whose recipe a meal can be, when it is not in the book of `me`: a dinner that Abby joins, or any meal that is shared. { name: [people] }
+  let lent = {};
+  function lenders() {
+    const v = store.view();
+    if (lent.v === v) return lent.by;
+    const by = new Map(), put = (name, who) => { if (name) by.set(norm(name), [...new Set([...(by.get(norm(name)) ?? []), ...who.filter((p) => p !== me())])]); };
+    for (const s of slots()) {
+      if (norm(s.name) !== norm(SAME)) { if (s.who.length > 1 && s.who.includes(me())) put(s.name, s.who); }
+      else if (!pair()) { if (s.who.includes(me())) put(theirs(s.date), MATCHERS); }
+      else put(planOn(s.date)?.name, s.who);
+    }
+    lent = { v, by };
+    return by;
+  }
+
   // The filter: only the dinners, in the week and beside it, until it is taken off on this device. Everything stays on the plan
   let only = keep.get('dinners', false) === true;
   const seen = (m) => !only || m.meal === 'dinner', none = () => (only ? 'No dinner planned' : 'Nothing planned');
@@ -177,7 +192,7 @@ export function mealplan({ prefs, $, esc, keep, store, person, wide, when, misse
 
   const slotOp = (was, to) => [{ doc: 'mealplan', do: 'slot', was, to }, { doc: 'mealplan', do: 'slot', was: to, to: was }];
   const linked = (name) => !!recipe(name);
-  const dayOp = (d, to, more = {}) => { const op = (a, z) => ({ doc: 'plan', do: 'plan', row: d.row, day: d.day, from: a, to: z, link: linked(z), ...more }); return [op(d.name, to), op(to, d.name)]; };
+  const dayOp = (d, to, more = {}) => { const op = (a, z) => ({ doc: 'plan', do: 'plan', row: d.row, day: d.day, from: a, to: z, link: more.ours ? store.view().books.recipe.has(norm(z)) : linked(z), ...more }); return [op(d.name, to), op(to, d.name)]; };
   const planOn = (date) => { for (const k of [0, 1, when.at]) { const row = when.days(k).findIndex((d) => d.date === date); if (row >= 0) return { ...when.days(k)[row], row, k }; } return null; };
 
   // [change, undo] pairs that put a meal on a day. `was`: the row that it comes from, when one is being changed
@@ -322,5 +337,5 @@ export function mealplan({ prefs, $, esc, keep, store, person, wide, when, misse
   const mealDates = () => slots().filter((s) => eats(s) || (norm(s.name) === norm(SAME) && s.who.includes(me()))).map((s) => s.date);
   const joinedDinner = (date) => { const name = joinOf(date) ? theirs(date) : ''; return name ? { name, made: shared().cooked.some((c) => c.day === date && norm(c.name) === norm(name)) } : null; };
 
-  return { offer, seen, none, only: () => only, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && seen(m) && (m.name || m.same)).length };
+  return { lenders, offer, seen, none, only: () => only, dayOf, own, indexOf: (m) => slots().indexOf(m.slot), ownDates, mealsFor, mealDates, joinedDinner, html, week, days, clearing, left, text, joined, joinOf, ownDinner, count: (k) => days(k).flatMap((x) => x.meals).filter((m) => !m.other && seen(m) && (m.name || m.same)).length };
 }

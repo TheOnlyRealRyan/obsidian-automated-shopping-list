@@ -30,12 +30,17 @@ function unchanged(s, files, kinds) {
   });
 }
 const empty = () => ({ url: '', key: '', files: {}, ops: [], synced: 0 });
-const docOf = (f) => (f.kind === 'recipe' ? 'recipe/' + V.norm(f.name) : f.kind);
+// Ryan and Micaela share one book of recipes, "recipe". Abby and Leandre each have their own, such as "recipe-abby", in which the same
+// name can be another version. The rest of the site asks for "recipe/lasagna" and gets the one of whoever uses the device, see mine()
+const isRecipe = (doc) => /^recipe(-\w+)?\//.test(doc), bookIn = (doc) => doc.slice(0, doc.indexOf('/')), nameIn = (doc) => doc.slice(doc.indexOf('/') + 1);
+export const bookOf = (who) => (P.PLANNERS[who] ? 'recipe-' + P.PLANNERS[who] : 'recipe');
+const BOOKS = [...new Set(P.MEMBERS.map(bookOf))];
+export const docOf = (f) => (BOOKS.includes(f.kind) ? f.kind + '/' + V.norm(f.name) : f.kind);
 export const recipeDoc = (name) => 'recipe/' + V.norm(name);
 // Someone with a plan of their own has their own copy of these notes, such as "Dinner Plan Abby" with the kind "plan-abby".
-// The rest of the site asks for "plan" and gets the right one. Recipes are everyone's
+// The rest of the site asks for "plan" and gets the right one
 const OWN = ['plan', 'weeks', 'shop', 'kitchen', 'history', 'meals'];
-const base = (doc) => (/^recipe\//.test(doc) ? doc : doc.split('-')[0]);
+const base = (doc) => (isRecipe(doc) ? doc : doc.split('-')[0]);
 const PLAN = '# Dinner Plan\n\n| Day | Dinner |\n| --- | --- |\n| Mon |  |\n| Tue |  |\n| Wed |  |\n| Thu |  |\n| Fri |  |\n| Sat |  |\n| Sun |  |\n';
 // What someone ate and aims for is their own: Ryan's is in Meals and Macro Goals, and the others have notes such as "Meals Micaela".
 // Abby's and Leandre's Meals notes are theirs alone already, see OWN
@@ -44,9 +49,9 @@ export const goalsOf = (who) => (who && who !== P.OWNER ? 'goals-' + who.toLower
 const PORTIONS = 'portions of ';
 const STARTS = { ideas: V.IDEAS, history: history.EMPTY, kitchen: V.KITCHEN, people: P.PEOPLE, weeks: WEEKS, meals: MEAL_NOTE, foods: FOOD_NOTE, goals: GOALS, mealplan: MEAL_PLAN };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const startOf = (doc) => STARTS[doc] ?? (doc.startsWith('recipe/') ? undefined : ['meals', 'goals'].includes(base(doc)) && doc.includes('-') ? STARTS[base(doc)].replace(/Ryan's/g, cap(doc.split('-')[1]) + "'s").replace('what Ryan had', `what ${cap(doc.split('-')[1])} had`) : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
+const startOf = (doc) => STARTS[doc] ?? (isRecipe(doc) ? undefined : ['meals', 'goals'].includes(base(doc)) && doc.includes('-') ? STARTS[base(doc)].replace(/Ryan's/g, cap(doc.split('-')[1]) + "'s").replace('what Ryan had', `what ${cap(doc.split('-')[1])} had`) : { ...STARTS, plan: PLAN, shop: '# Shopping list\n' }[doc.split('-')[1] && base(doc)]); // notes the vault may not have yet, and what they start as
 // An older backend/Code.gs does not know these notes. Changes to them wait, and nothing else waits for them
-const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals', 'mealplan'].includes(op.doc) || base(op.doc) !== op.doc) && !s.kinds?.includes(op.doc);
+const held = (s, op) => (['history', 'kitchen', 'people', 'weeks', 'meals', 'foods', 'goals', 'mealplan'].includes(op.doc) || base(op.doc) !== op.doc || (isRecipe(op.doc) && bookIn(op.doc) !== 'recipe')) && !s.kinds?.includes(isRecipe(op.doc) ? bookIn(op.doc) : op.doc);
 const newId = () => crypto.randomUUID();
 
 // Applies one change to a note's text: { text } or { refused: why }
@@ -99,7 +104,7 @@ const equal = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 
 export class Store {
   constructor({ storage, post, notice = () => {}, changed = () => {} }) {
-    Object.assign(this, { storage, post, notice, changed, busy: null, error: '', mayChange: () => true, own: '', log: 'meals', goals: 'goals', private: false }); // private: true for Ryan's goals, else the kind of the goals note that goes only to its own person
+    Object.assign(this, { storage, post, notice, changed, busy: null, error: '', mayChange: () => true, own: '', all: false, log: 'meals', goals: 'goals', private: false }); // all: true for a guest, who sees everyone's recipes.  private: true for Ryan's goals, else the kind of the goals note that goes only to its own person
     this.events = [];
     this.failures = 0;
     this.read();
@@ -143,28 +148,33 @@ export class Store {
   get connected() { return !!(this.s.url && this.s.key); }
   get waiting() { return this.s.ops.length; }
   get held() { return this.s.ops.filter((op) => held(this.s, op)).length; }
-  mine(doc) { return this.own && OWN.includes(doc) ? doc + '-' + this.own : doc; } // the note that this person has for it
+  mine(doc) { return !this.own ? doc : OWN.includes(doc) || doc === 'recipe' ? doc + '-' + this.own : doc.startsWith('recipe/') ? this.mine('recipe') + doc.slice(6) : doc; } // the note that this person has for it
   knows(kind) { return !!this.s.kinds?.includes(this.mine(kind)); }
   file(doc) { return Object.values(this.s.files).find((f) => docOf(f) === doc); }
 
   portions(name) { return Number(V.getProp(this.view().weeks, PORTIONS + V.norm(name))) || 0; } // for someone with a plan of their own, 0 when never chosen
 
-  view() { // { recipes: Map(lower name -> { id, name, text }), plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros, mealplan, log: the note with what this person ate }, and for someone with a plan of their own `ours`: { plan, weeks, history } that the others share
+  view() { // { recipes: Map(lower name -> { name, text, whose }), books: the same for everyone's recipes, by kind, plan, shop, ideas, history, kitchen, people, weeks, meals, foods, goals, macros, mealplan, log: the note with what this person ate }, and for someone with a plan of their own `ours`: { plan, weeks, history } that the others share
     if (this.shown) return this.shown;
-    const v = { recipes: new Map(), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '', mealplan: '', log: '' };
+    const v = { books: Object.fromEntries(BOOKS.map((k) => [k, new Map()])), plan: '', shop: '', ideas: '', history: '', kitchen: '', people: '', weeks: '', meals: '', foods: '', goals: '', macros: '', mealplan: '', log: '' };
     const shown = (kind) => (kind === this.goals ? 'goals' : base(kind) === 'goals' ? '' : kind === this.log && kind !== 'meals' ? 'log' : this.mine(base(kind)) === kind ? base(kind) : ''); // '' for the notes of someone else
     if (this.own) for (const k of OWN) v[k] = startOf(this.mine(k));
     for (const f of Object.values(this.s.files)) {
-      if (f.kind === 'recipe') v.recipes.set(V.norm(f.name), { name: f.name, text: f.text });
+      if (v.books[f.kind]) v.books[f.kind].set(V.norm(f.name), { name: f.name, text: f.text, whose: f.kind });
       else if (shown(f.kind)) v[shown(f.kind)] = f.text;
     }
     for (const op of this.s.ops) {
-      if (op.do === 'new') { v.recipes.set(V.norm(op.name), { name: op.name, text: op.text }); continue; }
-      const r = op.doc.startsWith('recipe/') ? v.recipes.get(op.doc.slice(7)) : null, doc = r ? op.doc : shown(op.doc);
+      if (op.do === 'new') { v.books[bookIn(op.doc)].set(V.norm(op.name), { name: op.name, text: op.text, whose: bookIn(op.doc) }); continue; }
+      const r = isRecipe(op.doc) ? v.books[bookIn(op.doc)].get(nameIn(op.doc)) : null, doc = r ? op.doc : shown(op.doc);
       if (!r && !(doc in v)) continue;
       const out = apply(op, r ? r.text : v[doc]);
       if (out.text === undefined) continue;
       if (r) r.text = out.text; else v[doc] = out.text;
+    }
+    v.recipes = v.books[this.mine('recipe')];
+    if (this.all) { // a name that two people have gets the owner behind it
+      v.recipes = new Map(v.recipes);
+      for (const k of BOOKS.slice(1)) for (const r of v.books[k].values()) { const name = v.recipes.has(V.norm(r.name)) ? `${r.name} (${cap(k.split('-')[1])})` : r.name; v.recipes.set(V.norm(name), { ...r, name, file: r.name }); }
     }
     if (this.log === 'meals') v.log = v.meals;
     if (this.own) v.ours = Object.fromEntries(['plan', 'weeks', 'history'].map((k) => [k, this.s.ops.filter((op) => op.doc === k).reduce((t, op) => apply(op, t).text ?? t, this.file(k)?.text ?? '')]));
@@ -175,15 +185,17 @@ export class Store {
     if (!this.mayChange()) return;
     ops = ops.map((op) => (op.doc === 'plan' && isDate(op.day) ? { ...op, doc: 'weeks' } : op)); // a day of another week
     if (!this.own && this.along) ops = [...ops, ...ops.flatMap((op) => (op.do === 'plan' && op.link && op.to ? this.along(op.to) : []))]; // see servings.js
-    if (this.own) ops = ops.flatMap((op) => { // what a recipe says about being cooked and its portions is about the shared plan
-      if (op.ours) return [op]; // about the plan of the others
-      if (op.do !== 'prop' || !op.doc.startsWith('recipe/') || !['last made', 'scale'].includes(op.key)) return [{ ...op, doc: this.mine(op.doc) }];
-      return op.key === 'scale' ? [{ ...op, doc: this.mine('weeks'), key: PORTIONS + op.doc.slice(7) }] : [];
+    if (!this.own) ops = ops.filter((op) => op.do !== 'prop' || !op.doc.startsWith('recipe/') || this.view().recipes.has(nameIn(op.doc))); // a dinner from someone else's recipe leaves that recipe alone
+    if (this.own) ops = ops.flatMap((op) => { // the dates and the portions of someone with a plan of their own are in their own history and weeks
+      if (op.ours) return [op]; // about what the others have
+      if (op.do !== 'prop' || !op.doc.startsWith('recipe/')) return [{ ...op, doc: this.mine(op.doc) }];
+      if (!['last made', 'scale'].includes(op.key)) return this.view().recipes.has(nameIn(op.doc)) ? [{ ...op, doc: this.mine(op.doc) }] : [];
+      return op.key === 'scale' ? [{ ...op, doc: this.mine('weeks'), key: PORTIONS + nameIn(op.doc) }] : [];
     });
     if (!ops.length) return;
     for (const op of ops) {
       if (op.do === 'edit' && !op.before) {
-        const r = this.view().recipes.get(op.doc.slice(7));
+        const r = this.view().books[bookIn(op.doc)]?.get(nameIn(op.doc));
         if (r) op.before = originalFields(V.readRecipe(r.name, r.text), op.fields);
       }
     }
@@ -289,9 +301,9 @@ export class Store {
   async trash(name) {
     if (!this.mayChange()) throw new Error('A guest cannot delete a recipe.');
     await this.sync({ pull: false });
-    const file = this.file(recipeDoc(name));
+    const doc = this.mine(recipeDoc(name)), file = this.file(doc);
     if (!file) throw new Error('It is not in Google Drive any more.');
-    if (this.s.ops.some(o => o.doc === recipeDoc(name))) throw Error('Resolve waiting edits first.');
+    if (this.s.ops.some(o => o.doc === doc)) throw Error('Resolve waiting edits first.');
     await this.backup(file);
     const r = await this.ask('trash', { id: file.id, ver: file.ver });
     if (r.conflict) { await this.sync(); throw new Error('It was just changed in Obsidian. Have a look, and delete it again if you still want to.'); }
@@ -375,7 +387,7 @@ export class Store {
         this.change((s) => { s.files[r.id] = { id: r.id, name: r.name, kind, ver: r.ver, text: r.text }; });
         continue;
       }
-      if (!file) { drop(); this.notice(`${first.doc.replace('recipe/', '')} is no longer in Google Drive, so the change to it was not saved.`); continue; }
+      if (!file) { drop(); this.notice(`${first.doc.replace(/^recipe(-\w+)?\//, '')} is no longer in Google Drive, so the change to it was not saved.`); continue; }
 
       let text = file.text;
       const refused = [];
@@ -408,19 +420,20 @@ export class Store {
   }
 
   async pushNew(op) {
-    const r = await this.ask('create', { name: op.name, text: op.text, once: op.id });
+    const kind = bookIn(op.doc), r = await this.ask('create', { name: op.name, text: op.text, once: op.id, ...(kind === 'recipe' ? {} : { kind }) });
     const renamed = V.norm(r.name) !== V.norm(op.name);
     this.change((s) => {
       s.ops = s.ops.filter((o) => o.id !== op.id);
-      s.files[r.id] = { id: r.id, name: r.name, kind: 'recipe', ver: r.ver, text: op.text };
+      s.files[r.id] = { id: r.id, name: r.name, kind, ver: r.ver, text: op.text };
       if (renamed) for (const o of s.ops) {
-        if (o.doc === op.doc) o.doc = recipeDoc(r.name);
+        if (o.doc === op.doc) o.doc = kind + '/' + V.norm(r.name);
+        if (kind !== this.mine('recipe')) continue; // a copy for someone else: the plan here is about one's own
         if ((o.do === 'cook' || o.do === 'rate') && V.norm(o.name) === V.norm(op.name)) o.name = r.name;
         if (o.do === 'plan' || o.do === 'swap') for (const k of ['from', 'to']) if (V.norm(o[k]) === V.norm(op.name)) o[k] = r.name;
         if (o.do === 'slot') for (const k of ['was', 'to']) if (o[k] && V.norm(o[k].name) === V.norm(op.name)) o[k] = { ...o[k], name: r.name };
       }
     });
-    if (renamed) this.notice(`Google Drive already had a recipe called ${op.name}, so this one was saved as ${r.name}.`);
+    if (renamed) this.notice(`Google Drive already had a recipe called ${op.name}, so ${kind === this.mine('recipe') ? 'this one' : 'the shared copy'} was saved as ${r.name}.`);
   }
 }
 

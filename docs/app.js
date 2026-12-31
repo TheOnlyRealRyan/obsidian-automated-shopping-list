@@ -1,6 +1,6 @@
 import * as V from './vault.js';
 import { openDatabase, persistence, backups, delayFor } from './persistence.js';
-import { Store, post, recipeDoc, originalFields } from './store.js';
+import { Store, bookOf, docOf, post, recipeDoc, originalFields } from './store.js';
 import { lib, filters, cooked, history as past } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL } from './config.js';
 import { offline } from './offline.js';
@@ -28,6 +28,7 @@ import { setupCook, openCook, begun } from './cook.js';
 import { importing } from './import.js';
 import { photos } from './photo.js';
 import { remove } from './remove.js';
+import { ownerOf, sharing as shareable } from './share.js';
 import { exporting } from './export.js';
 import { analytics } from './analytics.js';
 import { costs } from './costs.js';
@@ -79,11 +80,12 @@ function recipes() {
   if (listed.from === from) return listed.all;
   const last = new Map(store.own ? past.read(store.view().history).map((c) => [V.norm(c.name), c.day + (c.time ? 'T' + c.time : '')]) : []); // when someone with a plan of their own last had each
   const me = person.me(), likes = new Set(me === OWNER ? [] : readPeople(store.view().people).liked.filter((l) => l.who.some((p) => V.norm(p) === V.norm(me))).map((l) => V.norm(l.name)));
-  const all = [...from.values()].map(({ name, text }) => {
+  const all = [...from.values()].map(({ name, text, whose, file = name }) => {
     let r = parsed.get(text);
     if (!r || r.name !== name) { r = V.readRecipe(name, text); r.minutes = filters.minutes(r.time); r.madeAt = cooked.parse(r.made); if (!r.sized) r.scale = usual(r); parsed.set(text, r); }
     if (store.own) { r.made = last.get(V.norm(name)) ?? ''; r.madeAt = cooked.parse(r.made); r.scale = store.portions(name) || usual(r); }
     r.liked = me === OWNER ? r.tags.some((t) => V.norm(t) === V.FAVOURITE) : likes.has(V.norm(name));
+    Object.assign(r, { whose, file });
     return r;
   });
   if (parsed.size > 600) parsed.clear();
@@ -91,7 +93,24 @@ function recipes() {
   listed = { from, all, by: new Map(all.map((r) => [V.norm(r.name), r])) };
   return all;
 }
-const recipe = (name) => { recipes(); return listed.by.get(V.norm(name)); };
+const own = (name) => { recipes(); return listed.by.get(V.norm(name)); }; // from the book of whoever uses the device
+let lent = {};
+function borrowed(name) { // someone else's recipe, for a meal that is shared with them. It is in no list, and cannot be changed
+  if (!name || !person.me()) return undefined;
+  const v = store.view(), key = V.norm(name);
+  if (lent.v !== v) lent = { v, by: new Map() };
+  if (!lent.by.has(key)) {
+    const [book, found] = (slots.lenders().get(key) ?? []).map((who) => [bookOf(who), v.books[bookOf(who)].get(key)]).find(([, x]) => x) ?? [];
+    const r = found && V.readRecipe(found.name, found.text);
+    if (r) {
+      Object.assign(r, { lent: book, whose: book, file: r.name, note: found.text, minutes: filters.minutes(r.time), made: '', madeAt: null, liked: false, sized: true });
+      r.scale = (store.own && store.portions(r.name)) || usual(r);
+    }
+    lent.by.set(key, r);
+  }
+  return lent.by.get(key);
+}
+const recipe = (name) => own(name) ?? borrowed(name);
 const dish = (name) => recipe(name) ?? (isDish(name) ? { name, bare: true, made: '', madeAt: null } : null); // a dinner without a recipe can be cooked too
 const plan0 = () => V.readPlan(store.view().plan) ?? []; // the Dinner Plan note
 // The days of the week in view: the plan page can show any week, and the rest is about this one
@@ -257,6 +276,7 @@ function choicesHtml() {
   const when = (r) => days.filter((d) => V.norm(d.name) === V.norm(r.name)).map(shortDay).join(', ');
   const same = (r) => { const s = f.sort === 'shared' && !f.q ? shares()(r) : []; return s.length ? 'shares ' + s.join(', ') : ''; };
   const rows = list.map((r) => `<li><button class="pick" data-act="choose" data-name="${esc(r.name)}" data-peek="${esc(r.name)}">${slim(r, [when(r) && 'planned for ' + when(r), same(r), ['protein', 'light'].includes(f.sort) && food.brief(r)], free('plan'))}</button></li>`).join('');
+  if (!recipes().length && !f.q) return NO_BOOK();
   const own = name && !recipe(name) ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="choose" data-name="${esc(name)}">Plan “${esc(name)}” without a recipe</button><a class="btn" href="#/new/${encodeURIComponent(name)}">Write this recipe</a></div>` : '';
   return `${tallyHtml('plan', list.length ? `${list.length} ${list.length === 1 ? 'recipe' : 'recipes'}${f.q ? ' match your search' : ''}` : f.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.')}<ul class="list slim ${sizes.of('plan')}">${rows}</ul>${own}`;
 }
@@ -312,12 +332,14 @@ pages.plan = {
 
 // ---------- recipes ----------
 
+const NO_BOOK = () => `<div class="stack" style="margin-top:14px"><p>You have no recipes yet.</p><p class="muted">Add your first one, or ask someone to share one of theirs with you.</p>${route()[0] === 'plan' ? '<div><a class="btn" href="#/new">Add recipe</a></div>' : ''}</div>`;
 const bookHtml = () => {
+  if (!recipes().length) return NO_BOOK();
   const list = search('book'), group = groupOf(recipes(), find.book.group);
   if (find.book.group && !group) return '<p class="muted">Nothing is in this group any more. <a href="#/recipes">Show all recipes</a></p>';
   if (group && !group.list.length) return '<p class="muted">No favourites yet. Star a recipe in the list or on its page. <a href="#/recipes">Show all recipes</a></p>';
   const about = (r) => [['protein', 'light'].includes(find.book.sort) && food.brief(r)];
-  return `${tallyHtml('book', !list.length ? (find.book.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.') : list.length === recipes().length ? list.length + ' recipes' : list.length + ' of ' + recipes().length + ' recipes')}
+  return `${tallyHtml('book', !list.length ? (find.book.q ? 'No recipe matches your search.' : 'No recipe matches. Take a filter off.') : list.length === recipes().length ? list.length + (list.length === 1 ? ' recipe' : ' recipes') : list.length + ' of ' + recipes().length + ' recipes')}
   <ul class="book slim ${sizes.of('book')}">${list.map((r) => `<li><a class="pick" href="${link(r.name)}">${slim(r, about(r), free('book'))}</a>${tag.star(r)}</li>`).join('')}</ul>`;
 };
 pages.recipes = {
@@ -352,27 +374,28 @@ function ingredientsHtml(r) {
 }
 
 const PLAY = svg('<path d="M8 5.500v13l10.500-6.500z"/>');
-const obsidian = (r) => 'obsidian://open?vault=' + encodeURIComponent('Obsidian Vault') + '&file=' + encodeURIComponent('Personal/Food/Recipes/' + r.name);
+const obsidian = (r) => 'obsidian://open?vault=' + encodeURIComponent('Obsidian Vault') + '&file=' + encodeURIComponent('Personal/Food/' + (r.whose === 'recipe' ? `Recipes/${r.file}` : `Recipes ${ownerOf(r.whose)}/${r.file} (${ownerOf(r.whose)})`));
 
 const plannedOn = (r, weeks = [0]) => weeks.flatMap((k) => slots.days(k)).flatMap((d) => d.meals.filter((m) => V.norm(m.name) === V.norm(r.name) && !m.other).map((m) => shortDay(d.d) + (m.meal === 'dinner' ? '' : ' ' + m.meal))).join(', ');
 let side = {}; // on a narrow screen: the half that is in view, { name, v }
 
 function recipeHtml(name) {
   const r = recipe(name);
-  if (!r) return `<h1>${esc(name)}</h1><p class="muted" style="margin:10px 0 18px">There is no recipe with this name. It may have been renamed or removed in Obsidian.</p><a class="btn" href="#/recipes">All recipes</a>`;
+  if (!r) return `<h1>${esc(name)}</h1><p class="muted" style="margin:10px 0 18px">There is no recipe with this name. It may have been renamed or removed, or it is not one of yours.</p><a class="btn" href="#/recipes">All recipes</a>`;
   let host = ''; try { host = new URL(r.source).hostname.replace(/^www\./, ''); } catch { /* not a link */ }
   const planned = plannedOn(r);
   const props = [
     ['Type', r.types.length ? `<span class="row" style="gap:4px 14px">${r.types.map((t) => `<span class="row"><span class="node" style="--c:var(--${t})"></span>${cap(t)}</span>`).join('')}</span>` : ''],
     ['Season', r.season.map(cap).join(', ')], ['Time', esc(r.time)],
     ['Servings', esc(r.scale === 1 ? r.servings : r.servings && `${r.servings}, shown ${serve.say(r)}`)],
-    ['Cost', price.line(r)], ['Macros', person.macros() ? food.line(r) : ''], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
+    [r.lent ? 'Recipe of' : person.guest() ? 'Belongs to' : '', esc(ownerOf(r.whose))], ['Shared by', r.lent ? '' : esc(r.from)],
+    ['Cost', r.lent ? '' : price.line(r)], ['Macros', !person.macros() ? '' : r.lent ? esc(food.brief(r)) : food.line(r)], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
-    ['Tags', person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
-  ].filter(([, v]) => v);
+    ['Tags', r.lent ? '' : person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
+  ].filter(([k, v]) => k && v);
   const steps = r.directions.split('\n').filter((l) => l.trim()), go = begun(r.name) ? 'Carry on cooking' : 'Start cooking', half = V.norm(side.name) === V.norm(r.name) ? side.v : 'ingredients';
-  return `${prefs.banner(r)}<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${photo.button(r)}${exporter.button(r)}<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}</div>
-    <div class="begin">${steps.length ? `<button class="go-cook" data-act="cook" data-name="${esc(r.name)}" title="${go}" aria-label="${go}">${PLAY}</button>` : ''}<div class="does">${serve.control(r)}<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan this</button></div></div>
+  return `${prefs.banner(r)}<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${r.lent ? '' : photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${r.lent ? '' : photo.button(r)}${r.lent ? '' : share.button(r)}${exporter.button(r)}${r.lent ? '' : `<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}`}</div>
+    <div class="begin">${steps.length ? `<button class="go-cook" data-act="cook" data-name="${esc(r.name)}" title="${go}" aria-label="${go}">${PLAY}</button>` : ''}<div class="does">${serve.control(r)}<button class="btn" data-act="planit" data-name="${esc(r.name)}">Plan this</button>${r.lent ? share.keepButton(r) : ''}</div></div>
     <dl class="props">${props.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div></div>
     ${r.notes ? `<div class="callout"><h2>Notes</h2>${paras(r.notes)}</div>` : ''}${diary.notes(r)}
     <div class="halves seg" role="group" aria-label="Show">${[['ingredients', 'Ingredients'], ['directions', 'Directions']].map(([v, t]) => `<button type="button" data-act="half" data-v="${v}" data-name="${esc(r.name)}" aria-pressed="${half === v}">${t}</button>`).join('')}</div>
@@ -417,7 +440,7 @@ function formHtml(r, isNew) {
 }
 const BLANK = { name: '', season: [], types: [], time: '', servings: '', cuisine: '', source: '', ingredients: '', directions: '', notes: '' };
 pages.new = { title: 'Add recipe', html: (name) => formHtml({ ...BLANK, ...idea.fill(name), name: name ?? '', season: [DEFAULTS.season] }, true), after: () => $('[name=name]').focus() };
-pages.edit = { title: (name) => 'Edit ' + name, html: (name) => (recipe(name) ? formHtml(recipe(name)) : pages.recipe.html(name)) };
+pages.edit = { title: (name) => 'Edit ' + name, html: (name) => (own(name) ? formHtml(own(name)) : pages.recipe.html(name)) };
 
 let dirty = false;
 function saveRecipe(form) {
@@ -427,13 +450,13 @@ function saveRecipe(form) {
   fields.season = d.getAll('season'); fields.types = d.getAll('types');
   let name = form.dataset.name;
   if (name) { // only what changed goes along, so an edit made in Obsidian to another part is kept
-    const now = recipe(name);
+    const now = own(name);
     for (const k in fields) if (String(fields[k]).trim() === String(form.was[k]).trim()) delete fields[k];
     if (!now) { $('.problem', form).textContent = 'This recipe was removed in Obsidian. Copy what you need and add it as a new recipe.'; return; }
     if (Object.keys(fields).length) store.add({ doc: recipeDoc(name), do: 'edit', fields, before: originalFields(form.was, fields) });
   } else {
     name = V.cleanName(d.get('name'));
-    const bad = !name ? 'Give the recipe a name.' : recipe(name) ? `There is already a recipe called ${recipe(name).name}. Use another name, or edit that one.` : '';
+    const bad = !name ? 'Give the recipe a name.' : own(name) ? `There is already a recipe called ${own(name).name}. Use another name, or edit that one.` : '';
     if (bad) { $('.problem', form).textContent = bad; const el = $('[name=name]', form); el.setAttribute('aria-invalid', 'true'); el.focus(); return; }
     store.add({ doc: recipeDoc(name), do: 'new', name, text: V.newRecipe(name, fields) });
     const image = fromLink.selectedPhoto();
@@ -480,7 +503,7 @@ function frame(page, arg) {
   const at = (n) => page === 'recipe' && V.norm(arg) === V.norm(n), title = typeof pages[page].title === 'string' ? pages[page].title : pages[page].title(arg);
   const icon = (act, label, path, cls = '') => `<button class="icon ${cls}" data-act="${act}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
   $('#tabs').innerHTML = icon('side', 'Show sidebar', '<path d="M4 5h16v14H4zM9.5 5v14"/>') + tabs().slice(0, -1).map(([id, label]) => tab('#/' + id, label, page === id)).join('') +
-    `<div class="open">${open.map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
+    `<div class="open">${open.filter((n) => recipe(n)).map((n) => tab(link(n), n, at(n), n)).join('')}${['new', 'edit', 'match'].includes(page) ? tab(location.hash, title, true) : ''}</div>` +
     `<div class="crumb">${['recipe', 'edit', 'new', 'match'].includes(page) ? `<a href="${esc(page === 'match' ? '#/plan' : page === 'edit' ? link(arg) : page === 'recipe' && fromHave ? '#/have' : bookAt)}" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<span>${esc(title)}</span></div>${icon('switcher', 'Search (Ctrl+K)', '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 'go')}${statusHtml()}${person.button()}`;
   $('#nav').innerHTML = tabs().map(([id, , label, path]) => `<a href="#/${id}"${page === id || (id === 'plan' && page === 'match') || (id === 'recipes' && ['recipe', 'edit'].includes(page)) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${path}</svg>${label}</a>`).join('');
   bar.show();
@@ -657,7 +680,7 @@ async function signIn({ who, password }) {
     else r = await post(store.s.url, { action: 'login', password, user: who });
     if (r.error) throw new Error(WHY[r.error] ?? r.error);
     const was = person.user();
-    keep.set('person', who);
+    keep.set('person', who); if (was !== who) keep.set('open', []);
     store.change((s) => { s.key = r.key; delete s.resume; });
     arriving.set(true);
     if (was !== who) return location.reload(); // the page is set up for one person
@@ -700,7 +723,7 @@ function start() {
   $('#main').innerHTML = pages[page].html(arg);
   for (const el of document.querySelectorAll('#side [data-part]')) { el.was = shared.side(); el.innerHTML = el.was; }
   const form = $('[data-form=recipe]');
-  if (form?.dataset.name) form.was = recipe(form.dataset.name);
+  if (form?.dataset.name) form.was = own(form.dataset.name);
   if (last !== null && last !== location.hash) { scrollTo(0, 0); if (page !== 'new') $('#main').focus({ preventScroll: true }); }
   last = location.hash;
   pages[page].after?.();
@@ -809,7 +832,7 @@ const acts = {
     try {
       await store.sync();
       if (store.waiting) throw Error('Resolve pending changes first.');
-      if (!store.s.files[r.id] && r.kind === 'recipe') await store.untrash(r);
+      if (!store.s.files[r.id] && /^recipe/.test(r.kind)) await store.untrash(r);
       const file = store.s.files[r.id];
       if (!file || file.kind !== r.kind || file.name !== r.name) throw Error('The original note is unavailable.');
       if (r.pair) {
@@ -817,7 +840,7 @@ const acts = {
         return await store.rollWeek([], null, pair);
       }
       if (/^(plan|weeks)(-|$)/.test(r.kind)) throw Error('Copy the needed rows from the preview. Restoring one week file alone could change dates.');
-      store.add({ doc: file.kind === 'recipe' ? recipeDoc(file.name) : file.kind, do: 'restore', was: file.text, text: r.text, ours: true });
+      store.add({ doc: docOf(file), do: 'restore', was: file.text, text: r.text, ours: true });
     } catch (e) { toast(e.message, null, 8000); }
   },
 };
@@ -934,6 +957,7 @@ fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const list = shopping({ ...app, tool, plannedMeals, thumb });
 const fromLink = importing(app), photo = photos({ ...app, pictures }), exporter = exporting({ ...app, pictures, copy: (...a) => copy(...a) });
+const share = shareable(app);
 const removing = remove({ ...app, ask, plannedOn: (r) => plannedOn(r, [0, 1]), cooks: (name) => past.read(store.view().history).filter((x) => V.norm(x.name) === V.norm(name)).length,
   left: (name) => { dirty = false; open = open.filter((n) => V.norm(n) !== V.norm(name)); keep.set('open', open); location.replace(bookAt); } });
 

@@ -32,7 +32,7 @@ The diagram shows the live configuration. With an empty DRIVE_URL, [testdb.js](d
 | --- | --- |
 | Current shared dinners | Dinner Plan.md holds a Monday-to-Sunday table. Dinner Weeks.md supplies its start date and stores past and future weeks. The client computes rollover and Apps Script checks both versions, journals the update and pauses Calendar until the pair is consistent. |
 | Individual meals | Meal Plan.md records dated meals by person, separate from the shared dinners consumed by Calendar. |
-| Recipes and nutrition | Recipe notes hold ingredients, scaling and overrides. Ingredient Macros.md supplies nutrition data. [macros.js](docs/macros.js) and [costs.js](docs/costs.js) calculate values in the browser. |
+| Recipes and nutrition | Ryan and Micaela share the Recipes folder. Abby and Leandre have a folder each, with the kinds `recipe-abby` and `recipe-leandre`, and sharing copies a note between them. Recipe notes hold ingredients, scaling and overrides. Ingredient Macros.md supplies nutrition data. [macros.js](docs/macros.js) and [costs.js](docs/costs.js) calculate values in the browser. |
 | Photos, exports and imports | Code.gs handles Drive images, PDF storage and fetching recipe pages. The browser handles recipe extraction and PDF layout. |
 | App availability | [sw.js](docs/sw.js) caches complete releases separately from note data. [offline.js](docs/offline.js) offers updates to open pages. |
 

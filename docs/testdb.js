@@ -6,6 +6,7 @@ import * as V from './vault.js';
 export const TEST = 'test';
 const KEY = 'testdb';
 const NAMES = { ideas: 'Dinner ideas', history: 'Cooking History', kitchen: 'In the kitchen', people: 'Dinner People', weeks: 'Dinner Weeks', meals: 'Meals', foods: 'My Foods', goals: 'Macro Goals', mealplan: 'Meal Plan', 'plan-abby': 'Dinner Plan Abby', 'weeks-abby': 'Dinner Weeks Abby', 'shop-abby': 'Shopping List Abby', 'kitchen-abby': 'In the kitchen Abby', 'history-abby': 'Cooking History Abby', 'meals-abby': 'Meals Abby', 'meals-micaela': 'Meals Micaela', 'goals-micaela': 'Macro Goals Micaela', 'goals-abby': 'Macro Goals Abby', 'plan-leandre': 'Dinner Plan Leandre', 'weeks-leandre': 'Dinner Weeks Leandre', 'shop-leandre': 'Shopping List Leandre', 'kitchen-leandre': 'In the kitchen Leandre', 'history-leandre': 'Cooking History Leandre', 'meals-leandre': 'Meals Leandre', 'goals-leandre': 'Macro Goals Leandre' }; // notes made when first needed
+const OWN = ['recipe-abby', 'recipe-leandre']; // the recipes of who has their own
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = (db) => localStorage.setItem(KEY, JSON.stringify(db));
 const ver = (text) => { let a = 5381, b = 52711; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length; };
@@ -20,7 +21,7 @@ export async function testPost(q) {
   if (!db) return { error: 'key' };
   const out = (n) => ({ id: n.id, name: n.name, kind: n.kind, ver: ver(n.text) });
   if (q.action === 'guest') return { key: TEST };
-  if (q.action === 'sync') return { kinds: ['plan', 'shop', ...Object.keys(NAMES)], files: db.notes.filter((n) => !n.kind.startsWith('goals') || n.kind === (q.private === true ? 'goals' : q.private)).map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
+  if (q.action === 'sync') return { kinds: ['plan', 'shop', ...Object.keys(NAMES), ...OWN], files: db.notes.filter((n) => !n.kind.startsWith('goals') || n.kind === (q.private === true ? 'goals' : q.private)).map((n) => { const f = out(n); return q.have?.[n.id] === f.ver ? f : { ...f, text: n.text }; }) };
   const picture = (name) => { const m = db.images?.[name]?.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: m[1], data: m[2] } : { missing: true }; };
   if (q.action === 'image') return picture(q.name);
   if (q.action === 'images') return { images: Object.fromEntries(q.names.map((n) => [n, picture(n)])) };
@@ -53,10 +54,10 @@ export async function testPost(q) {
   }
   if (q.action === 'create') {
     if (db.made[q.once]) return db.made[q.once];
-    const taken = new Set(db.notes.filter((n) => n.kind === 'recipe').map((n) => V.norm(n.name)));
+    const kind = OWN.includes(q.kind) ? q.kind : 'recipe', taken = new Set(db.notes.filter((n) => n.kind === kind).map((n) => V.norm(n.name)));
     let name = V.cleanName(q.name);
     for (let i = 2; taken.has(V.norm(name)); i++) name = V.cleanName(q.name) + ' ' + i;
-    const note = { id: 't' + ++db.n, name, kind: 'recipe', text: q.text };
+    const note = { id: 't' + ++db.n, name, kind, text: q.text };
     db.notes.push(note);
     const r = { id: note.id, name, ver: ver(note.text) };
     db.made[q.once] = r; write(db);

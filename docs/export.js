@@ -93,7 +93,7 @@ export function exporting({ $, esc, store, person, serve, recipe, acts, sheet, p
     b.disabled = true; say('Saving to Google Drive');
     let done;
     try {
-      const { id } = await store.ask('pdf', { name: mine.content.name, data: btoa(Array.from(mine.bytes, (c) => String.fromCharCode(c)).join('')) });
+      const { id } = await store.ask('pdf', { name: mine.content.name + (store.own ? ` (${person.me()})` : ''), data: btoa(Array.from(mine.bytes, (c) => String.fromCharCode(c)).join('')) });
       done = person.user() === OWNER ? `Saved in the folder Recipe PDFs. <a href="https://drive.google.com/file/d/${encodeURIComponent(id)}/view" target="_blank" rel="noopener">Open in Drive</a>` : `Saved in the folder Recipe PDFs in ${OWNER}’s Google Drive.`;
     } catch (e) { done = esc(e.message === 'unknown request' ? 'Google Drive does not take PDFs from the site yet, because its script is older.' : e.offline ? 'No connection. Save the PDF to this device, or try again later.' : `Not saved: ${e.message}`); }
     if (mine !== now) return;

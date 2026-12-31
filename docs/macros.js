@@ -25,7 +25,7 @@ export function macros({ $, esc, cap, store, energy, plan, recipes, recipe, reci
   const of = (r) => {
     const note = store.view().macros ?? '';
     if (!list || note !== from) { list = listFrom(note); from = note; known = new Map(); }
-    const text = store.view().recipes.get(norm(r.name))?.text ?? '';
+    const text = store.view().recipes.get(norm(r.name))?.text ?? r.note ?? '';
     if (known.size > 300) known.clear();
     if (!known.has(text)) known.set(text, macrosOf(r, text, list));
     return known.get(text);

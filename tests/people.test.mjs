@@ -71,7 +71,7 @@ test('clearing swipes: one person’s or everyone’s, and the matches go with t
   assert.deepEqual([none.votes.length, none.matches.length], [0, 0]);
 });
 
-test('Abby has her own plan, list and history, and the recipes are shared', async () => {
+test('Abby has her own plan, list, history and recipes', async () => {
   const w = world(), ryan = await w.browser(), abby = await w.browser();
   abby.own = 'abby'; abby.change(() => {});
   assert.deepEqual(V.readPlan(abby.view().plan).map((d) => d.name), ['', '', '', '', '', '', '']);
@@ -89,7 +89,7 @@ test('Abby has her own plan, list and history, and the recipes are shared', asyn
   await ryan.sync();
   assert.deepEqual([V.readPlan(ryan.view().plan).map((d) => d.name), V.readTicks(ryan.view().shop).size, ryan.view().kitchen, ryan.view().weeks], [['Lasagna', ''], 0, '', '']);
   abby.add({ doc: 'recipe/curry', do: 'new', name: 'Curry', text: V.newRecipe('Curry', { ingredients: '1 onion' }) }); await settle(abby); await ryan.sync();
-  assert.ok(ryan.view().recipes.has('curry'));
+  assert.deepEqual([ryan.view().recipes.has('curry'), abby.view().recipes.has('curry'), abby.view().recipes.has('lasagna')], [false, true, false]);
 });
 
 test('Leandre has a plan apart from Abby and from the shared one', async () => {

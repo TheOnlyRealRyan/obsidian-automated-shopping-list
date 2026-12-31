@@ -1,7 +1,7 @@
 /**
  * Connects the recipe site to the Obsidian vault in Google Drive.
  * Runs in the vault owner's own Google account and answers only to the site's password.
- * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's and Leandre's own copies of six of them, the meals and goals of Micaela, Abby and Leandre, and nothing else in Drive.
+ * It can read and write the notes in the Recipes folder, "Dinner Plan", "Master Shopping List", "Dinner ideas", "Cooking History", "In the kitchen", "Dinner People", "Dinner Weeks", "Meals", "My Foods", "Macro Goals", "Ingredient Macros" and "Meal Plan", Abby's and Leandre's own copies of six of them, the meals and goals of Micaela, Abby and Leandre, the recipes of Abby and Leandre in folders of their own, and nothing else in Drive.
  * A deleted recipe goes to the trash of Drive.
  * It adds photos of recipes to Media/Images, saves recipes as PDF in a folder "Recipe PDFs" in My Drive, and reads the web page of a recipe when the site asks for it.
  *
@@ -20,6 +20,10 @@ const LISTS_USED = { plan: 'Dinner Plan.md', shop: 'Master Shopping List.md', id
 const MADE_LATER = { ideas: 'made when the first idea is added', history: 'made when the first dinner is marked as cooked', kitchen: 'made when the first ingredient is added', people: 'made with the first swipe or favourite', weeks: 'made when the site is first opened', meals: 'made with the first breakfast, lunch or details of a dinner', goals: 'made with the first target or weight', foods: 'made with the first food saved from a label', mealplan: 'made with the first breakfast, lunch, snack or separate dinner that is planned',
   'plan-abby': 'made when Abby first uses it', 'weeks-abby': 'made when Abby first uses it', 'shop-abby': 'made when Abby first uses it', 'kitchen-abby': 'made when Abby first uses it', 'history-abby': 'made when Abby first uses it', 'meals-abby': 'made when Abby first uses it', 'meals-micaela': 'made when Micaela first logs a meal', 'goals-micaela': 'made with the first target or weight', 'goals-abby': 'made with the first target or weight',
   'plan-leandre': 'made when Leandre first uses it', 'weeks-leandre': 'made when Leandre first uses it', 'shop-leandre': 'made when Leandre first uses it', 'kitchen-leandre': 'made when Leandre first uses it', 'history-leandre': 'made when Leandre first uses it', 'meals-leandre': 'made when Leandre first uses it', 'goals-leandre': 'made with the first target or weight' };
+
+// Whose recipes are not in the Recipes folder but in one of their own beside it, "Recipes Abby", made with the first recipe.
+// The notes there end in the name, "Lasagna (Abby).md", so that a link to Lasagna in the vault always means the shared one. The site sees "Lasagna"
+const OWN_RECIPES = { 'recipe-abby': 'Abby', 'recipe-leandre': 'Leandre' };
 
 const PRIVATE = ['goals', 'goals-micaela', 'goals-abby', 'goals-leandre']; // notes that go only to the profile that asks for its own, and never to a guest
 const GUEST_MAY = ['sync', 'image', 'images']; // the requests that change nothing
@@ -49,6 +53,7 @@ function doGet() { return ContentService.createTextOutput('The recipe site talks
 function test() {
   const files = list_();
   console.log(files.filter(f => f.kind === 'recipe').length + ' recipes found');
+  for (const kind in OWN_RECIPES) console.log(OWN_RECIPES[kind] + ': ' + files.filter(f => f.kind === kind).length + ' recipes');
   for (const kind in LISTS_USED) console.log(LISTS_USED[kind] + ': ' + (files.some(f => f.kind === kind) ? 'found' : MADE_LATER[kind] || 'NOT FOUND'));
 }
 
@@ -110,19 +115,55 @@ const query_ = o => '?' + Object.keys(o).map(k => k + '=' + encodeURIComponent(o
 function kind_(f) { // which note this is, or '' for one the site has nothing to do with
   if (f.trashed || !/\.md$/i.test(f.name) || / \(conflict \d{4}-[\d-]+\)\.md$/i.test(f.name)) return '';
   if ((f.parents || []).includes(CONFIG.RECIPES)) return 'recipe';
+  const own = Object.keys(OWN_RECIPES).find(k => (f.parents || []).includes(folders_()[k]));
+  if (own) return own;
   if ((f.parents || []).includes(CONFIG.LISTS)) return Object.keys(LISTS_USED).find(k => LISTS_USED[k].toLowerCase() === f.name.toLowerCase()) || '';
   return '';
 }
 
+let known_ = null; // read once for each request
+function folders_() { // { kind: folder ID } of the people whose own folder was made
+  if (!known_) { known_ = {}; for (const k in OWN_RECIPES) { const id = props_().getProperty('FOLDER_' + k); if (id) known_[k] = id; } }
+  return known_;
+}
+
+function there_(id) { // whether a folder exists and is not in the trash
+  const r = UrlFetchApp.fetch(API + '/' + encodeURIComponent(id) + '?fields=id,trashed', { muteHttpExceptions: true, headers: request_('').headers });
+  return r.getResponseCode() !== 404 && !JSON.parse(check_(r).getContentText()).trashed;
+}
+
+function folderFor_(kind) { // where a new recipe goes. Someone's own folder is found or made beside Recipes
+  if (kind === 'recipe') return CONFIG.RECIPES;
+  const has = folders_()[kind];
+  if (has && there_(has)) return has;
+  const name = 'Recipes ' + OWN_RECIPES[kind], type = 'application/vnd.google-apps.folder', parent = JSON.parse(call_(API + '/' + CONFIG.RECIPES + '?fields=id,parents').getContentText()).parents[0];
+  const old = JSON.parse(call_(API + query_({ q: "'" + parent + "' in parents and name = '" + name + "' and mimeType = '" + type + "' and trashed = false", fields: 'files(id)' })).getContentText()).files[0];
+  const id = (old || JSON.parse(call_(API + '?fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name, parents: [parent], mimeType: type }) }).getContentText())).id;
+  props_().setProperty('FOLDER_' + kind, id); folders_()[kind] = id;
+  return id;
+}
+
+const ending_ = kind => (OWN_RECIPES[kind] ? ' (' + OWN_RECIPES[kind] + ')' : '');
+function title_(f, kind) { // the name of a note as the site shows it
+  const name = f.name.replace(/\.md$/i, ''), end = ending_(kind);
+  return end && name.toLowerCase().endsWith(end.toLowerCase()) ? name.slice(0, -end.length) : name;
+}
+
 function list_() { // the newest first, so that of two notes with one name the newest counts
-  const q = "('" + CONFIG.RECIPES + "' in parents or '" + CONFIG.LISTS + "' in parents) and trashed = false";
+  const inside = () => [CONFIG.RECIPES, CONFIG.LISTS].concat(Object.keys(folders_()).map(k => folders_()[k]));
+  const q = '(' + inside().map(id => "'" + id + "' in parents").join(' or ') + ') and trashed = false';
   const out = [], seen = {};
   let page = '';
   do {
     const o = { q, pageSize: 1000, orderBy: 'modifiedTime desc', fields: 'nextPageToken,files(id,name,parents,md5Checksum)' }; if (page) o.pageToken = page;
-    const r = JSON.parse(call_(API + query_(o)).getContentText());
+    const got = UrlFetchApp.fetch(API + query_(o), { muteHttpExceptions: true, headers: request_('').headers });
+    if (got.getResponseCode() === 404 && Object.keys(folders_()).some(k => !there_(folders_()[k]))) { // someone's folder was deleted for good
+      for (const k of Object.keys(folders_())) if (!there_(folders_()[k])) { props_().setProperty('FOLDER_' + k, ''); delete folders_()[k]; }
+      return list_();
+    }
+    const r = JSON.parse(check_(got).getContentText());
     for (const f of r.files) {
-      const kind = kind_(f), name = f.name.replace(/\.md$/i, ''), id = kind + '/' + name.toLowerCase();
+      const kind = kind_(f), name = title_(f, kind), id = kind + '/' + name.toLowerCase();
       if (!kind || !f.md5Checksum || seen[id]) continue;
       seen[id] = true; out.push({ id: f.id, name, kind, ver: f.md5Checksum });
     }
@@ -132,6 +173,8 @@ function list_() { // the newest first, so that of two notes with one name the n
 }
 
 const text_ = id => call_(API + '/' + id + '?alt=media').getContentText('UTF-8');
+
+const kinds_ = () => Object.keys(LISTS_USED).concat(Object.keys(OWN_RECIPES));
 
 /** Everything the site shows. The text is sent only for notes that differ from what the browser has: q.have is { id: version }. */
 function sync_(q, role) {
@@ -143,7 +186,7 @@ function sync_(q, role) {
   const epoch = props_().getProperty('ROLL_EPOCH');
   const mine = q.private === true ? 'goals' : q.private; // Ryan's browsers send true
   const have = q.have || {}, files = list_().filter(f => !PRIVATE.includes(f.kind) || (f.kind === mine && role === 'member')), need = files.filter(f => have[f.id] !== f.ver);
-  const manifest = hash_('', JSON.stringify([Object.keys(LISTS_USED), files.map(f => [f.id, f.ver, f.name, f.kind]).sort()]));
+  const manifest = hash_('', JSON.stringify([kinds_(), files.map(f => [f.id, f.ver, f.name, f.kind]).sort()]));
   if (q.manifest === manifest && !props_().getProperty('ROLL') && epoch === props_().getProperty('ROLL_EPOCH')) return { unchanged: true };
   if (q.manifest) return { changed: true };
   for (let i = 0; i < need.length; i += 100) {
@@ -152,7 +195,7 @@ function sync_(q, role) {
       .forEach((r, n) => { part[n].text = check_(r).getContentText('UTF-8'); });
   }
   if (props_().getProperty('ROLL') || epoch !== props_().getProperty('ROLL_EPOCH')) throw Error('Week changing. Sync again.');
-  return { files, manifest, kinds: Object.keys(LISTS_USED) };
+  return { files, manifest, kinds: kinds_() };
 }
 
 /** Saves a note only if it is still the version the browser changed. Otherwise the current one goes back and the browser tries again. */
@@ -224,11 +267,11 @@ function trash_(q) {
   try {
     const r = UrlFetchApp.fetch(API + '/' + encodeURIComponent(q.id) + '?fields=id,name,parents,trashed,md5Checksum', { muteHttpExceptions: true, headers: request_('').headers });
     if (r.getResponseCode() === 404) return { gone: true };
-    const f = JSON.parse(check_(r).getContentText()), back = q.back === true;
-    if (kind_({ name: f.name, parents: f.parents }) !== 'recipe') return { error: 'Only recipes can be deleted.' };
+    const f = JSON.parse(check_(r).getContentText()), back = q.back === true, kind = kind_({ name: f.name, parents: f.parents });
+    if (kind !== 'recipe' && !OWN_RECIPES[kind]) return { error: 'Only recipes can be deleted.' };
     if (!!f.trashed === !back) return { done: true };
     if (!back && f.md5Checksum !== q.ver) return { conflict: true };
-    if (back && list_().some(x => x.kind === 'recipe' && x.name.toLowerCase() === f.name.replace(/\.md$/i, '').toLowerCase())) return { error: 'There is a new recipe with this name.' };
+    if (back && list_().some(x => x.kind === kind && x.name.toLowerCase() === title_(f, kind).toLowerCase())) return { error: 'There is a new recipe with this name.' };
     call_(API + '/' + f.id + '?fields=id', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ trashed: !back }) });
     return { done: true };
   } finally { lock.releaseLock(); }
@@ -252,13 +295,15 @@ function listNote_(kind, text) {
   return Object.assign(make_(LISTS_USED[kind].replace(/\.md$/, ''), CONFIG.LISTS, text), { text });
 }
 
-/** Adds a recipe note. If the name is taken it becomes "Name 2", so an existing recipe is never replaced. */
+/** Adds a recipe note, to the shared ones or with q.kind to someone's own. If the name is taken there it becomes "Name 2", so an existing recipe is never replaced. */
 function create_(q) {
   if (Object.keys(MADE_LATER).includes(q.kind)) {
     if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
     try { return listNote_(q.kind, q.text); } finally { lock.releaseLock(); }
   }
+  const kind = q.kind || 'recipe';
+  if (kind !== 'recipe' && !OWN_RECIPES[kind]) return { error: 'unknown request' };
   const wanted = String(q.name || '').replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/\s+/g, ' ').trim();
   if (!wanted || wanted.length > 120) return { error: 'The recipe needs a name.' };
   if (typeof q.text !== 'string' || !q.text.trim() || q.text.length > 500000) return { error: 'The note is empty or too large.' };
@@ -267,10 +312,10 @@ function create_(q) {
     // A request that is sent twice, because the first answer got lost on the way, must not make two notes
     const cache = CacheService.getScriptCache(), before = q.once && cache.get('made ' + q.once);
     if (before) return JSON.parse(before);
-    const taken = list_().filter(f => f.kind === 'recipe').map(f => f.name.toLowerCase());
+    const taken = list_().filter(f => f.kind === kind).map(f => f.name.toLowerCase());
     let name = wanted;
     for (let n = 2; taken.includes(name.toLowerCase()); n++) name = wanted + ' ' + n;
-    const out = make_(name, CONFIG.RECIPES, q.text);
+    const out = Object.assign(make_(name + ending_(kind), folderFor_(kind), q.text), { name });
     if (q.once) cache.put('made ' + q.once, JSON.stringify(out), 21600);
     return out;
   } finally { lock.releaseLock(); }

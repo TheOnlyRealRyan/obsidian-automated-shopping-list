@@ -42,6 +42,7 @@ export function world({ old = false } = {}) {
       return name === 'a.png' ? [{ name, thumbnailLink: 'https://lh3.example/x=s220' }] : name === 'png.png' ? [{ name, thumbnailLink: 'https://lh3.example/pngonly=s220' }] : name === 'broken.png' ? [{ name, thumbnailLink: 'https://lh3.example/broken=s220' }] : f ? [{ id: f.id, name, size: '9', mimeType: 'image/jpeg' }] : [];
     }) });
     const parents = [...q.matchAll(/'(\w+)' in parents/g)].map((m) => m[1]);
+    if (parents.some((id) => /^id/.test(id) && !drive.has(id))) return answer(404, {}); // as Drive does for a folder that was deleted for good
     return answer(200, { files: [...drive.values()].filter((f) => !f.trashed && parents.includes(f.parents[0])).sort((a, b) => b.t - a.t).map(meta) });
   };
   const ctx = vm.createContext({
@@ -58,8 +59,8 @@ export function world({ old = false } = {}) {
     .replace("RECIPES: ''", "RECIPES: 'R'").replace("LISTS: ''", "LISTS: 'L'").replace("IMAGES: ''", "IMAGES: 'I'")
     .replace("FIRST_PASSWORD: ''", `FIRST_PASSWORD: 'salt:${sha('saltletmein-1')}'`)
     .replace("GUEST_PASSWORD: ''", `GUEST_PASSWORD: 'salt:${sha('saltlook-only')}'`);
-  if (old) assert.ok(code.includes(", history: 'Cooking History.md'") && code.includes(', kinds: Object.keys(LISTS_USED)'));
-  const drop = (c) => c.replace(", history: 'Cooking History.md'", '').replace(', kinds: Object.keys(LISTS_USED)', ''); // the script from before the history
+  if (old) assert.ok(code.includes(", history: 'Cooking History.md'") && code.includes(', kinds: kinds_()'));
+  const drop = (c) => c.replace(", history: 'Cooking History.md'", '').replace(', kinds: kinds_()', ''); // the script from before the history
   const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);
   start(old ? drop(code) : code);
   const server = { down: false, log: [], lose: 0 };
@@ -81,6 +82,7 @@ export function world({ old = false } = {}) {
     return s;
   };
   const obsidian = { edit: (name, fn) => { const f = [...drive.values()].find((x) => x.name === name + '.md' && !x.trashed); f.text = fn(f.text); f.t = ++n; }, text: (name) => [...drive.values()].find((x) => x.name === name + '.md' && !x.trashed)?.text, add, drive };
+  drive.set('R', { id: 'R', name: 'Recipes', parents: ['F'], text: '', trashed: false, t: 0 });
   add('Lasagna.md', 'R', V.newRecipe('Lasagna', { ingredients: '1 egg', directions: 'Bake.', servings: '4' }));
   add('Lasagna (conflict 2026-12-25-22-23-29).md', 'R', 'old');
   add('Dinner Plan.md', 'L', PLAN); add('Master Shopping List.md', 'L', '# Full List\n'); add('Wine List.md', 'L', 'private');

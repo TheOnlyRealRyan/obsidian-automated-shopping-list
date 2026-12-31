@@ -833,3 +833,8 @@ main:has(.swiping) { overflow-x: clip; } /* a card that leaves to the right must
 .slim.large .pick { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; padding: 0 0 4px; border-radius: 14px; } .slim.large .thumb { grid-column: 1 / -1; width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 14px; } .slim.large .thumb svg { width: 120px; }
 .slim.large .what { padding-left: 4px; } .slim.large .what b { font-size: 1.0625rem; } .slim.large .end { grid-column: 2; padding-right: 4px; line-height: 1.5; } .slim.large .star { position: absolute; top: 8px; right: 8px; border-radius: 50%; background: var(--page); }
 @media (max-width: 860px) { .size button { min-height: 42px; } .size { margin: 1px 0; } .tally.sized { margin-top: 6px; } }
+
+/* Sharing a recipe */
+.share li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
+.share .grow { flex: 1; min-width: 0; } .share b { font-weight: 600; } .share small { display: block; font-size: .875rem; line-height: 1.35; color: var(--muted); }
+.share .sent { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); } .share .sent svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }

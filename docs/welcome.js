@@ -54,7 +54,7 @@ export const greeting = (hour) => (hour >= 5 && hour < 12 ? 'Good morning' : hou
 // about: { recipes: how many, tonight, next: { name, day }, favourites: how many }
 export function lines(who, { recipes, tonight, next, favourites }) {
   return [
-    `${recipes} ${recipes === 1 ? 'recipe' : 'recipes'}, fresh off the shelf`,
+    !recipes ? 'A fresh recipe book, ready to fill' : `${recipes} ${recipes === 1 ? 'recipe' : 'recipes'}, fresh off the shelf`,
     who ? `Setting your place at the table, ${who}` : 'Setting an extra place at the table',
     tonight ? `${tonight} tonight? Good choice` : next ? `Peeking at the menu: ${next.name} on ${next.day}` : 'The menu is wide open this week',
     favourites ? `Adding a generous pinch of your ${favourites === 1 ? 'favourite' : favourites + ' favourites'}` : 'Tasting everything, just to be sure',

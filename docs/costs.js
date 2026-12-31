@@ -57,7 +57,7 @@ const rand = (n) => 'R' + String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u0
 export function costs({ $, esc, cap, store, recipes, recipe, recipeDoc, acts, forms, sheet, serve }) {
   const known = new Map(); // ingredients -> estimate, so that a redraw does not work out the week again
   const guess = (r) => { if (known.size > 300) known.clear(); if (!known.has(r.ingredients)) known.set(r.ingredients, estimate(r.ingredients)); return known.get(r.ingredients); };
-  const textOf = (r) => store.view().recipes.get(norm(r.name))?.text ?? '';
+  const textOf = (r) => store.view().recipes.get(norm(r.name))?.text ?? r.note ?? '';
 
   function of(r) { // the cost at the portions it is set to: { n, own } or null when there is nothing to go by
     const own = ownCost(textOf(r)), n = own ?? guess(r).total;
