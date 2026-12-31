@@ -5,7 +5,7 @@ import { MEMBERS } from './people.js';
 
 const COLOUR = { Ryan: 'accent', Micaela: 'dessert', Abby: 'seafood', Leandre: 'spice' };
 const MORE = ['chicken', 'vegetarian', 'drink', 'pork', 'beef', 'side']; // for who signed up, in turn
-const colour = (who) => COLOUR[who] ?? (MEMBERS.includes(who) ? MORE[(MEMBERS.indexOf(who) - Object.keys(COLOUR).length) % MORE.length] : '');
+export const colour = (who) => COLOUR[who] ?? (MEMBERS.includes(who) ? MORE[(MEMBERS.indexOf(who) - Object.keys(COLOUR).length) % MORE.length] : '');
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>';
 const PHOTOS = 6000, SLOW = 9000, LAST = 800; // ms: the longest it waits for photos, when it says that Google is slow, and how long the end stays
 
@@ -55,7 +55,7 @@ export function names({ users, esc, other = '' }) { // other: what the last line
 export const greeting = (hour) => (hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening');
 
 // What the chef says at each step. The screen does not speak of photos: to who signs in, it is their recipes and their setup that load.
-// about: { recipes: how many, tonight, next: { name, day }, favourites: how many }
+// about: { recipes: how many, tonight, next: { name, day }, favourites: how many, gear: { hat, tool } of the chef, or null }
 export function lines(who, { recipes, tonight, next, favourites }) {
   return [
     !recipes ? 'A fresh recipe book, ready to fill' : `${recipes} ${recipes === 1 ? 'recipe' : 'recipes'}, fresh off the shelf`,
@@ -79,14 +79,16 @@ export async function welcome({ box, esc, who, read, about, photos, now = () => 
   const pause = (ms) => new Promise((done) => setTimeout(done, ms)), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   box.innerHTML = `<div class="hello"><div class="plate"><svg class="round" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="108"/>${DOTS.map(part).join('')}${DOTS.map(spot).join('')}</svg><div class="stage">${chef(colour(who) || 'side')}</div><div class="burst" aria-hidden="true"></div></div>
     <h1>${greeting(now().getHours())}${who ? ', ' + esc(who) : ''}</h1><p class="telling" role="status">Dusting off the recipe book</p><p class="while">Loading your recipes and personal setup</p></div>`;
-  const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], arcs = all('.arc'), spots = all('.spot'), foods = all('.food'), says = $('.telling');
+  const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], arcs = all('.arc'), spots = all('.spot'), says = $('.telling');
   const say = (t) => { says.textContent = t; if (!still) says.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); };
   const fill = (i, share, ms) => { const a = arcs[i]; if (!a) return; a.style.transitionDuration = ms + 'ms'; a.style.strokeDasharray = `${(100 / STEPS) * share} 100`; a.style.opacity = 1; };
   $('.plate').getBoundingClientRect(); fill(0, 0.75, 5000); // how long a step takes is not known, so the ring creeps towards its end
   const slow = setTimeout(() => say('Google Drive is slow today. Keeping things warm'), SLOW);
   try { await read(); } finally { clearTimeout(slow); }
 
-  const said = lines(who, about()), here = new Set();
+  const known = about(), said = lines(who, known), here = new Set();
+  if (known.gear) $('.stage').innerHTML = chef(colour(who) || 'side', known.gear); // what the chef earned is known once the notes are here
+  const foods = all('.food');
   let step = 0, reached = 1, settle = null;
   const complete = new Promise((done) => { settle = done; });
   const tell = (names, of) => {

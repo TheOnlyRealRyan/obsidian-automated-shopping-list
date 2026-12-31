@@ -42,6 +42,7 @@ import { makeit } from './makeit.js';
 import { servings, usual } from './servings.js';
 import { convertLine, convertStep, neat } from './units.js';
 import { journal } from './journal.js';
+import { collecting } from './collection.js';
 import { meals } from './meals.js';
 import { energy } from './energy.js';
 import { goals } from './goals.js';
@@ -680,7 +681,7 @@ let greeting = false;
 const ahead = () => plan(0).filter((d) => d.name && d.date && !gone(d)); // the dinners of this week that are still to come
 function about() { // what the welcome says about the person's own things
   const [d] = ahead(), tonight = d?.date === iso(new Date());
-  return { recipes: recipes().length, tonight: tonight ? d.name : '', next: d && !tonight ? { name: d.name, day: spoken(d.date).split(' ')[0] } : null, favourites: person.me() ? recipes().filter((r) => r.liked).length : 0 };
+  return { recipes: recipes().length, tonight: tonight ? d.name : '', next: d && !tonight ? { name: d.name, day: spoken(d.date).split(' ')[0] } : null, favourites: person.me() ? recipes().filter((r) => r.liked).length : 0, gear: collection.gear() };
 }
 async function arrive() {
   if (greeting) return;
@@ -688,7 +689,7 @@ async function arrive() {
   document.body.classList.add('out'); $('#side').hidden = true; $('#tabs').innerHTML = $('#nav').innerHTML = '';
   try {
     await welcome({ box: $('#main'), esc, who: person.me(), about, photos: (tell) => warm(ahead().map((d) => recipe(d.name)?.image).filter(Boolean), tell),
-      read: async () => { if (!store.s.synced) await store.sync().catch((e) => { if (!store.s.synced) throw e; }); } });
+      read: async () => { if (!store.s.synced) await store.sync().catch((e) => { if (!store.s.synced) throw e; }); await collection.dress(); } });
     greeting = false; arriving.set(false);
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(start).ready.catch(() => {}); else start(); // turning the phone at that moment ends the fade, and nothing else
     pull();
@@ -1018,7 +1019,7 @@ app.energy = energy(app);
 const serve = app.serve = servings(app), price = costs(app), food = macros(app), meal = meals({ ...app, when, price, food, separate: Object.assign((date) => slots.ownDinner(date), { dates: () => slots.ownDates(), meals: (date, kind) => slots.mealsFor(date, kind), mealDates: () => slots.mealDates(), joined: (date) => slots.joinedDinner(date) }) }), goal = goals({ ...app, meal, food });
 const missed = missing({ ...app, meal, dish, ask, chosen, when, plan0, markCooked, redrawPlan: () => { if (route()[0] === 'plan' && wide.matches && plan()[sel]) openDay(sel); else refresh(); } });
 const slots = mealplan({ ...app, atHand, keep, ask, when, missed, plan0, meal, redrawPlan: () => redrawPlan(), isSel: (row) => sel === row });
-const idea = ideas(app), tag = tags(app), diary = journal({ ...app, pictures }), stats = analytics({ ...app, journal: diary, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
+const idea = ideas(app), tag = tags(app), diary = journal({ ...app, pictures }), collection = collecting({ ...app, meal }), stats = analytics({ ...app, journal: diary, collection, past: pastlog({ ...app, price, meal }), tracker: tracker({ ...app, price, food, meal, goal }), check: check(app), value: value({ ...app, food, price }) }), bar = sidebar({ ...app, pages: () => tabs().map(([id, label, , icon]) => ({ href: '#/' + id, label: label || 'Add recipe', icon, on: onTab(id, route()[0]) })) }), swipes = match({ ...app, ask, draw: pictures.draw, mainOf });
 fits({ ...app, food, goal, when });
 const factsHtml = facts({ ...app, when, missed, price, food, meal });
 const fresh = freshness({ ...app, plannedMeals });

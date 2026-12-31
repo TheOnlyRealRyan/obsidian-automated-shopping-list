@@ -16,8 +16,11 @@ t = re.sub(r'<link rel="modulepreload"[^>]*>\n?', '', t)
 t = re.sub(r"script-src 'self'(?: 'sha256-[^']+')*", f"script-src 'self' 'sha256-{digest}'", t)
 t = re.sub(r'href="style\.css[^"]*"', f'href="style.css?v={version("style.css")}"', t)
 t = re.sub(r'src="app\.js[^"]*"', f'src="app.js?v={version("app.js")}"', t)
-first = [m for m in mods if m != 'app.js' and re.search(rf"""from '\./{re.escape(m)}'""", ''.join((docs / x).read_text(encoding='utf8') for x in mods))]
-links = f'<script type="importmap">{names}</script>\n' + ''.join(f'<link rel="modulepreload" href="{m}?v={version(m)}">\n' for m in ['app.js', *first])
+first, todo = set(), ['app.js']  # what the page needs at the start. A module that is only reached through import() waits until it is asked for
+while todo:
+    for m in re.findall(r"""from '\./([\w-]+\.js)'""", (docs / todo.pop()).read_text(encoding='utf8')):
+        if m in mods and m != 'app.js' and m not in first: first.add(m); todo.append(m)
+links = f'<script type="importmap">{names}</script>\n' + ''.join(f'<link rel="modulepreload" href="{m}?v={version(m)}">\n' for m in ['app.js', *sorted(first)])
 t = t.replace('</head>', links + '</head>', 1)
 page.write_text(t, encoding='utf8', newline='\n')
 print('stamped', len(mods), 'scripts')

@@ -68,7 +68,7 @@ export function example(recipes, today) {
 
 const SECTIONS = [['', 'Overview'], ['time', 'Over time'], ['dishes', 'Dishes'], ['book', 'Recipe book']];
 
-export function analytics({ person, journal, past, tracker, value, check, esc, keep, store, recipes, recipe, node, link, pages, acts, sheet, toast, refresh, $ }) {
+export function analytics({ person, journal, collection, past, tracker, value, check, esc, keep, store, recipes, recipe, node, link, pages, acts, sheet, toast, refresh, $ }) {
   const today = () => dayOf(new Date()), thisYear = () => today().slice(0, 4);
   let range = null, saved = {}, made = null, sort = 'most', more = false; // made: the example dates while they are shown
   const own = () => { const text = store.view().history; if (saved.text !== text) saved = { text, rows: readCooks(text) }; return saved.rows; };
@@ -183,7 +183,7 @@ export function analytics({ person, journal, past, tracker, value, check, esc, k
   // ---------- the page ----------
 
   function html(section = '') {
-    const extras = [past, ...(person.macros() ? [tracker, value] : []), ...journal.sections], extra = extras.find((s) => s.id === section); // the sections of pastlog.js, tracker.js, value.js and journal.js, which pick their own period
+    const extras = [past, ...(person.macros() ? [tracker, value] : []), ...journal.sections, ...collection.sections], extra = extras.find((s) => s.id === section); // the sections of pastlog.js, tracker.js, value.js, journal.js and collection.js, which pick their own period
     const health = section === check.id; // about the notes, so without a period or the cooking dates
     if (!draw[section] && !extra && !health) section = '';
     const f = facts(), waits = store.held, few = own().length < 10;
