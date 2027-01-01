@@ -2,6 +2,8 @@
 
 Dinners is a static web app with a Google Apps Script backend. The browser handles planning, shopping calculations and editing. The shared record is an Obsidian vault in Google Drive. Both the website and Obsidian can change the same Markdown files.
 
+> Since 1 January 2027 the shared record is a Cloudflare D1 database behind the Worker in `backend/cloudflare`, and the site no longer syncs with Google Drive or Obsidian. The data is still one Markdown note per recipe or list, and the browser side described here is the same. Read Worker for Code.gs, database for Drive, and CloudCalendar.gs for the calendar job. The Worker saves both week files in one transaction, so there is no rollover journal any more. See the README.
+
 ## Runtime
 
 ```mermaid

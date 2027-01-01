@@ -62,7 +62,7 @@ export function world({ old = false } = {}) {
     .replace("ACCESS_PASSWORD: ''", `ACCESS_PASSWORD: 'salt:${sha('saltlet-me-join')}'`);
   if (old) assert.ok(code.includes(", history: 'Cooking History.md'") && code.includes(', kinds: kinds_()'));
   const drop = (c) => c.replace(", history: 'Cooking History.md'", '').replace(', kinds: kinds_()', ''); // the script from before the history
-  const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|FIRST_PEOPLE|slug_|signedUp_|one_|names_|OWN_RECIPES|PRIVATE|GUEST_MAY|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);
+  const start = (c) => vm.runInContext(`{${c.replace(/^const (CONFIG|LISTS_USED|MADE_LATER|FIRST_PEOPLE|slug_|signedUp_|one_|names_|kinds_|OWN_RECIPES|PRIVATE|GUEST_MAY|API|UPLOAD|props_|random_|hash_|query_|text_) /gm, 'var $1 ')}}`, ctx);
   start(old ? drop(code) : code);
   const server = { down: false, log: [], lose: 0 };
   const post = async (url, body) => {
@@ -87,7 +87,7 @@ export function world({ old = false } = {}) {
   add('Lasagna.md', 'R', V.newRecipe('Lasagna', { ingredients: '1 egg', directions: 'Bake.', servings: '4' }));
   add('Lasagna (conflict 2026-12-25-22-23-29).md', 'R', 'old');
   add('Dinner Plan.md', 'L', PLAN); add('Master Shopping List.md', 'L', '# Full List\n'); add('Wine List.md', 'L', 'private');
-  return { post, server, browser, obsidian, props, web, answer, update: () => start(code) };
+  return { post, server, browser, obsidian, props, web, answer, ctx, update: () => start(code) };
 }
 const settle = async (s) => { while (s.busy) await s.busy.catch(() => {}); };
 const plan = (row, day, from, to) => ({ doc: 'plan', do: 'plan', row, day, from, to, link: true });
@@ -155,7 +155,7 @@ test('both sides planned the same day: Obsidian is kept and the site says so', a
   s.add(plan(0, 'Fri', 'Lasagna', 'Fish Tacos'), plan(1, 'Sat', '', 'Lasagna'));
   await settle(s);
   assert.deepEqual(V.readPlan(w.obsidian.text('Dinner Plan')).map((r) => r.name), ['Burgers', 'Lasagna']);
-  assert.match(s.notes[0], /Fri was changed in Obsidian to Burgers, so Fish Tacos was not planned/);
+  assert.match(s.notes[0], /Fri was changed on another device to Burgers, so Fish Tacos was not planned/);
 });
 
 test('offline changes wait, survive a reload and are sent once', async () => {
@@ -189,7 +189,7 @@ test('a recipe removed in Obsidian drops its waiting edit with a message', async
   s.add({ doc: recipeDoc('Lasagna'), do: 'prop', key: 'scale', value: 2 });
   await settle(s);
   assert.equal(s.waiting, 0);
-  assert.match(s.notes[0], /no longer in Google Drive/);
+  assert.match(s.notes[0], /not there any more/);
 });
 
 test('pictures', async () => {
@@ -219,7 +219,7 @@ test('deleting a recipe: to the trash with its last change saved, back again, an
   await s.untrash(file); await s.sync();
   assert.deepEqual([of('Lasagna').trashed, s.view().recipes.size], [false, 1]);
   w.obsidian.edit('Lasagna', (t) => t + '\nmore');
-  await assert.rejects(s.trash('Lasagna'), /just changed in Obsidian/);
+  await assert.rejects(s.trash('Lasagna'), /just changed on another device/);
   assert.equal(of('Lasagna').trashed, false);
   await s.trash('Lasagna'); w.obsidian.add('Lasagna.md', 'R', 'new');
   await assert.rejects(s.untrash(file), /new recipe with this name/);

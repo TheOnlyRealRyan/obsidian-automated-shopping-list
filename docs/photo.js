@@ -32,13 +32,13 @@ export function photos({ esc, store, recipe, recipeDoc, acts, sheet, toast, refr
     try {
       const data = typeof file === 'string' ? file : await shrink(file), r = await store.ask('photo', { name, data: data.slice(data.indexOf(',') + 1) });
       const was = recipe(name)?.image;
-      if (was === undefined) throw new Error('This recipe was removed in Obsidian, so the photo was not added.');
+      if (was === undefined) throw new Error('This recipe was removed meanwhile, so the photo was not added.');
       pictures.put(r.name, data); // shown at once, without reading it back
       const link = (to) => store.add({ doc: recipeDoc(name), do: 'photo', file: to });
       saving.delete(name); link(r.name);
       if (was) toast('Photo changed.', ['Undo', () => link(was)], 8000);
     } catch (e) {
-      toast(e.message === 'unknown request' ? 'Photos need the newest script in Google Apps Script.' : e.offline ? 'The photo was not saved, because Google Drive cannot be reached. Try again with a connection.' : 'The photo was not saved. ' + e.message, null, 9000);
+      toast(e.offline ? 'The photo was not saved, because the server cannot be reached. Try again with a connection.' : 'The photo was not saved. ' + e.message, null, 9000);
     } finally { saving.delete(name); refresh(); }
   }
 

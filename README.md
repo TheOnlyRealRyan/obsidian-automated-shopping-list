@@ -1,9 +1,9 @@
 # Dinners
 
-Recipe book and dinner planner on top of an Obsidian vault in Google Drive.
+Recipe book and dinner planner, with its data on a Cloudflare Worker with a D1 database.
 Live at https://theonlyrealryan.github.io/obsidian-automated-shopping-list/
 
-The notes in Drive are the only store, so there is no database. While the site is active it checks Drive every 30 seconds. Site edits appear immediately and queue locally until Drive accepts them.
+Since 1 January 2027 the database is the only store. Before that it was an Obsidian vault in Google Drive, and the data is still kept as the same notes: one row of text per recipe or list, under the names in the table below. The notes in Drive stay as they were on that day and the site no longer reads or writes them. Where this file still says vault, script or Drive, read the database and `backend/cloudflare`. Site edits appear immediately and queue locally until the server accepts them.
 
 | Site | Note in the vault |
 | --- | --- |
@@ -44,7 +44,9 @@ The notes in Drive are the only store, so there is no database. While the site i
 
 - `docs/` is the site: plain HTML, CSS and JavaScript with no build step. GitHub Pages serves it from `master`.
 - `docs/cook.js` is the cooking view with its timers. `docs/amounts.js` puts the amount of each ingredient into the step that first uses it, and nothing where it is not clear which one is meant. `docs/aisles.js` decides where in the shop an item is; an item moved in the vault's "Shop sections" stays there. `docs/shop.js` reads and writes the shopping note: the meals on the list, the extra items, the moved ones and the kitchen. `docs/shopping.js` is the page.
-- `backend/` is a Google Apps Script that runs in the vault owner's Google account. The site talks only to that, and it answers only after signing in. It can reach the Recipes folder, the two of Abby and Leandre beside it, and the notes above from the Lists folder, nothing else in Drive except adding photos to `Media/Images` and PDFs to `Recipe PDFs`. For a recipe from a link it also reads that web page.
+- `backend/cloudflare/` is the server, a Cloudflare Worker: `worker.src.js` answers the requests of `docs/store.js`, `extra.src.js` does live changes, alerts on a locked phone, password resets, snapshots and what the calendar needs, `schema.sql` is the database and `build.mjs` makes the one file to upload. Which notes exist and who may see them is in `LISTS`, `TITLES`, `OWNED` and `access()` there.
+- `docs/cloud.js` is the browser's side of it: passwords are stretched before they leave the browser, everyone has their own, and it adds Phone alerts, People and Download everything (`docs/download.js`) to the menu under the name.
+- `backend/Code.gs` is the Google Apps Script from before the move. It answers nobody any more (property `MOVED`), is kept because `tests/` run the sync code against it, and `backend/Move.gs` is what brought the data over. `backend/CloudCalendar.gs` still runs, see below.
 - `docs/suggest.js` is Auto suggest, which picks dinners for the empty days. Quick on weekdays goes by the average of the last three times on the cooking clock, and by the recipe's time until there is one. `docs/weights.js` holds the points it goes by: every option adds to a dinner's chances and none of them filters, and the week is judged as a whole, with an average protein goal. All options are on each time it opens. `docs/reasons.js` puts the points in words, behind one icon a dinner. `docs/fits.js` is What fits tonight on the Macros tab, and `docs/value.js` is Best value in Analytics, the protein a dinner gives per rand.
 - `docs/useby.js` holds how long foods keep and reads and writes the use-by dates. `docs/freshness.js` shows them, has the window to change one, and asks on Sundays only what is finished. Auto suggest gives points for what has to go within a week, on days it is still good; something past its date no longer counts as at home there.
 - `docs/surprise.js` keeps a planned dinner from the others until the evening: `store.cover` turns changes to the plan into what the notes hold, and `show` turns the notes into what this person may see. Anything new that reads the plan must use `when.days()` or `plan()`, never the notes themselves. `docs/scrapbook.js` has the photos per cooked date.
@@ -54,7 +56,7 @@ The notes in Drive are the only store, so there is no database. While the site i
 - `python tools/prices.py` reads the newest NAMC and Household Affordability Index reports and writes `docs/price-book.js`. GitHub does this on the 3rd and 14th of each month (`.github/workflows/prices.yml`, also by hand under Actions) and publishes when a price changed. A report that fails, is older or looks wrong leaves the old prices in place. Only sources that allow programs to read them belong there; the reasons for leaving out the supermarkets are at the top of the file.
 - `docs/cheaper.js` is the Cheaper card of "Make it...": its `SWAPS` list says what can replace what, and a swap shows only when it saves at least R2 at today's prices.
 - `docs/macros.js` shows a recipe's macros per serving, worked out from its ingredients. The values per 100 g are in the vault note `Personal/Food/Lists/Ingredient Macros.md`; `docs/macro-list.js` is a copy of it for when the script does not send the note. The sums are in the vault's own `macros.js`. In a recipe, `kcal`, `protein`, `carbs` and `fat` hold the result for Obsidian; they win over the estimate when `macros` is anything but `estimated ...`.
-- `docs/import.js` finds the recipe in a web page and fills in the form. `docs/photo.js` makes a photo smaller and saves it. `docs/remove.js` deletes a recipe from its edit page: the note goes to the trash of Google Drive.
+- `docs/import.js` finds the recipe in a web page and fills in the form. `docs/photo.js` makes a photo smaller and saves it. `docs/remove.js` deletes a recipe from its edit page: the server hides the note and keeps it.
 - `docs/export.js` is the Export window of a recipe: a preview, and saving, sending or copying it. `docs/pdf.js` lays the pages out and writes the PDF, without a library; the preview is drawn from the same layout. A phone sends the file through its own share sheet. On a computer Gmail opens with the recipe as text and the PDF in the downloads, because a page cannot attach a file.
 - `docs/pictures.js` keeps the recipes' photos in the browser and fetches the missing ones in the background after a sync.
 - `docs/peek.js` is the floating card with a recipe's photo and main facts. Anything with `data-peek="recipe name"` gets it; the roulette, Auto suggest and the recipes beside the plan use it.
@@ -89,8 +91,8 @@ The notes in Drive are the only store, so there is no database. While the site i
 - `docs/nutrients.js` has the ring cards and their windows, `docs/micros.js` the sums for vitamins and minerals, and `docs/micro-list.js` their figures per 100 g. That list is made by `tools/micros.py` from USDA SR28 (public domain) and `tools/micro-foods.json`, which says which USDA food each ingredient is. Add a row there with every new ingredient; `tests/micros.test.mjs` fails for an everyday food without one. Goals are the South African label values (R146 of 2010), with WHO figures for potassium and sodium, unless someone gave an age and gender (see `docs/nutrition.js`) or sets their own in `Macro Goals`.
 - `docs/body.js` asks about nutrition in the intro and under Preferences: whether to follow it, age, gender, height, weight, activity, goal and maintenance calories. `docs/nutrition.js` works out the rest: maintenance from Mifflin-St Jeor and the activity unless someone knows it, calories and macros for the goal, and vitamins and minerals from the US and Canadian reference intakes by age and gender, with B1 and B3 following the calories (EFSA). The answers are under "About me" in the person's own `Macro Goals` note and the result is a normal row under Targets. Logging a new weight does not change the targets.
 - `docs/goals.js` has Ryan's daily targets: the rings on the Macros tab, for the day that is chosen there, with the calories over the target in red, the protein streak, the weekly title, the weight, and the macros in the monthly report. `docs/goalnote.js` reads and writes the note, `docs/goalsums.js` does the sums. Averages count complete days only: breakfast, lunch and dinner all have macros, or were marked as skipped.
-- `backend/Calendar.gs` puts the coming dinners in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
-- `docs/config.js` holds the address of the script, so every device uses the same one and only asks for a name and the password.
+- `backend/CloudCalendar.gs` with the rules of `backend/Calendar.gs` puts the coming dinners from the server in a Google Calendar called Dinners, with reminders to start cooking and to defrost. It runs every ten minutes. The settings are on the site under the status button, kept as properties of `Dinner Weeks`.
+- `docs/config.js` holds the address of the server, so every device uses the same one and only asks for a name and the password.
 - `docs/sw.js` keeps a copy of the site's files in the browser, so it opens without a signal. With a signal the newest version always comes first. It follows the stamps in `index.html`, so a release needs no change to it.
 - `docs/makeit.js` has the buttons "Make it..." and "Add to" on a recipe, and `docs/lighter.js` the swaps for a lighter or high-protein version, each weighed with the macros list before it is offered. What is saved are the reader's own swaps in `Dinner People`, so the recipe, its note and Obsidian keep the original; the site's macros follow the reader's swaps. The card Cheaper is `docs/cheaper.js`.
 - `docs/testdb.js` stands in for Drive when `DRIVE_URL` is empty. It starts from `docs/copy.json`, an encrypted copy of the vault made with `tools/make_copy.py`, and keeps its changes in the browser. They never reach the vault.
@@ -98,18 +100,13 @@ The notes in Drive are the only store, so there is no database. While the site i
 
 This repository is public. Keep passwords, folder IDs and email addresses out of it; they belong in the installed copy of the script.
 
-## Connect Google Drive
+## The server
 
-1. Open [Apps Script](https://script.google.com), make a project, paste in `backend/Code.gs` and, after turning on "Show appsscript.json" in Project Settings, `backend/appsscript.json`.
-2. Fill in `CONFIG` in that copy: the three folder IDs (the last part of each folder's address in Drive) and `FIRST_PASSWORD`, made with
-   `python3 -c "import hashlib,base64,getpass,secrets;s=secrets.token_hex(8);print(s+':'+base64.b64encode(hashlib.sha256((s+getpass.getpass()).encode()).digest()).decode())"`
-3. Run `test` once and allow access. The log should list the number of recipes.
-   To let people sign up on the site, fill in `ACCESS_PASSWORD` the same way.
-   For the calendar, add `backend/Calendar.gs` as a second file called Calendar, run `startCalendar` once and allow access.
-4. Deploy, New deployment, Web app, run as you, access for anyone. "Anyone" is what lets the site reach it; the script itself asks for the password.
-5. Put the address in `DRIVE_URL` in `docs/config.js`, delete `docs/copy.json`, and push. To try it in one browser first, paste it under the status at the top right of the site.
-
-After changing the script, use Manage deployments and a new version, so the address stays the same. Until a version that knows the cooking history and the kitchen list is deployed, changes to those wait in the browser and everything else saves as usual.
+- Worker `dinners` at https://dinners.dinners-table.workers.dev, D1 database `dinners` in the EU. Bindings: `DB`, `HUB` (Durable Object `Hub`, SQLite), `PAGE` (the address of this site), `SITE` (its own address), `PLACE` (`eu`); a cron trigger every ten minutes for the defrost alerts. It answers only requests from the site's address.
+- `node backend/cloudflare/build.mjs` makes `worker.js`. Upload that as the module `worker.js`. A change to the notes' format or a new kind of note needs the server first, then the site.
+- Tests against the real Worker on your own computer: `npm i --no-save miniflare playwright-core ws http_ece`, then `node backend/cloudflare/tests/api.mjs`, and the same for `extra`, `calendar` and `pages`.
+- Calendar: `Calendar.gs` and `CloudCalendar.gs` are files in an Apps Script project of the calendar's owner. `cloudCalendarKey` logs the hash that goes in the table `readers`, and `startCloudCalendar` starts the timer. The timer runs the saved code, so there is nothing to deploy.
+- Backups: D1 can go back to any minute of the last seven days. Download everything in the menu makes a copy to keep.
 
 ## Sync and recovery
 
@@ -125,9 +122,7 @@ Signing out clears the login key and cached notes. Pending edits remain on this 
 
 ## Releasing
 
-Deploy Code.gs and Calendar.gs together first, retaining the installed configuration. Use a new version of the existing deployment. Refresh all clients before the next rollover. Older scripts cannot complete the new rollover request. No new calendar trigger is needed if one already runs.
-
-The script saves a ROLL record before writing the archive and current plan. Calendar skips that interval. The next member sync checks the actual contents and completes an interrupted write. If a competing edit prevents recovery, preserve copies of both notes and the ROLL property. Compare the intended plan in the property with Drive history and the archive start date. Reconcile both notes before clearing ROLL in Script Properties, then sync again. Never clear it while the notes disagree.
+A push to `master` publishes the site. Upload a changed Worker first.
 
 Run `python tools/release.py` to verify generated vault scripts, stamp assets, syntax-check JavaScript and run the tests. Use Python 3.10+ and Node 24. The Windows helper also looks for the Codex runtime. To enable automatic checks on commit in another clone, use `git config --local core.hooksPath .githooks` and ensure pre-commit is executable. The hook works on the staged files and only adds the generated index.html if it has no unstaged changes. GitHub Actions checks stamps, tests and the isolated Chrome smoke test on pushes and pull requests. These checks do not deploy Apps Script or change GitHub Pages settings.
 

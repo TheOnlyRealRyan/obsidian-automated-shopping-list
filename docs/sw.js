@@ -64,8 +64,25 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('message', (e) => { if (e.data === 'check') e.waitUntil(newest().then(save).catch(() => {})); });
 self.addEventListener('fetch', (e) => {
   const { method, mode, url } = e.request, u = new URL(url);
-  if (method !== 'GET' || !url.startsWith(PAGE)) return; // Google Drive and everything else goes straight to the network
+  if (method !== 'GET' || !url.startsWith(PAGE)) return; // the server and everything else goes straight to the network
   if (mode === 'navigate') { if ([PAGE, PAGE + 'index.html'].includes(u.origin + u.pathname)) e.respondWith(page(e)); }
   else if (/^[0-9a-f]{10}$/.test(stamped(url))) e.respondWith(file(url).then((f) => f.r));
   else if (PLAIN.includes(url)) e.respondWith(plain(e.request));
+});
+
+// Alerts on a locked phone: timers and defrosting, sent by backend/cloudflare
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data.json(); } catch { /* shown without words */ }
+  e.waitUntil((async () => {
+    const seen = (await self.clients.matchAll({ type: 'window' })).some((c) => c.visibilityState === 'visible'); // the open page rings by itself
+    await self.registration.showNotification(d.title || 'Dinners', { body: d.body || '', tag: d.tag || 'dinners', renotify: !seen, silent: seen, ...(seen ? {} : { vibrate: [300, 150, 300, 150, 300] }), requireInteraction: true, icon: 'icon.png', data: { url: d.url || '' } });
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: 'window' });
+    if (open) return open.focus();
+    return self.clients.openWindow('./' + e.notification.data.url);
+  })());
 });

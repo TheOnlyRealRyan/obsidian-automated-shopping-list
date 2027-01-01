@@ -21,7 +21,7 @@ export function setPeople(list) {
   for (const p of MEMBERS.splice(FIRST.length)) delete PLANNERS[p];
   for (const { name, slug } of Array.isArray(list) ? list : []) if (name && /^[a-z0-9]+$/.test(slug) && !MEMBERS.some((p) => norm(p) === norm(name))) { MEMBERS.push(name); PLANNERS[name] = slug; }
 }
-export const hasOwnPassword = (who) => MEMBERS.indexOf(who) >= FIRST.length;
+export const hasOwnPassword = (who) => MEMBERS.includes(who); // everyone but a guest
 export const GUEST = 'Guest';
 export const users = () => [...MEMBERS, GUEST]; // the names on the sign-in screen
 export const nameOf = (slug) => MEMBERS.find((p) => PLANNERS[p] === slug) ?? slug.charAt(0).toUpperCase() + slug.slice(1); // of "plan-abby": Abby

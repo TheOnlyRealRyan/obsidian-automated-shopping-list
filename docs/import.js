@@ -274,7 +274,7 @@ export function importing({ $, esc, store, forms, acts }) {
       ].filter(Boolean).join(' ');
     } catch (e) {
       done.textContent = '';
-      say(e.message === 'unknown request' ? 'Reading links needs the newest script in Google Apps Script.' : e.message);
+      say(e.message);
     } finally {
       for (const button of controls) button.disabled = false;
       source.readOnly = false; f.ariaBusy = 'false';

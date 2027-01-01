@@ -43,7 +43,7 @@ test('each signs in with their own password, and changing one leaves the others 
 
 test('a new person has their own plan, lists, recipes and meals, and other browsers hear of them', async () => {
   const w = world(), ryan = await as(w, 'Ryan', (await ask(w, 'login', { password: 'letmein-1' })).key), r = await join(w, 'Zoë');
-  P.setPeople(r.people); assert.equal(P.PLANNERS['Zoë'], 'zoe'); assert.equal(P.hasOwnPassword('Zoë'), true); assert.equal(P.hasOwnPassword('Ryan'), false);
+  P.setPeople(r.people); assert.equal(P.PLANNERS['Zoë'], 'zoe'); assert.equal(P.hasOwnPassword('Zoë'), true); assert.equal(P.hasOwnPassword('Ryan'), true);
   const zoe = await as(w, 'Zoë', r.key); assert.deepEqual([...zoe.view().recipes.keys()], []);
   zoe.add({ doc: 'plan', do: 'plan', row: 1, day: 'Tue', from: '', to: 'Pap', link: true }, { doc: 'kitchen', do: 'kitchen', item: 'egg', on: true }, { doc: 'recipe/pap', do: 'new', name: 'Pap', text: V.newRecipe('Pap', { ingredients: 'maize meal' }) });
   await settle(zoe);

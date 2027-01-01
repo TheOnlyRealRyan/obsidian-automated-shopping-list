@@ -67,7 +67,7 @@ export function scrapbook({ $, esc, store, person, recipe, link, acts, sheet, to
       pictures.put(r.name, data);
       link_(x, r.name);
     } catch (e) {
-      toast(`The photo of ${x.name} was not saved. ${e.offline ? 'Google Drive cannot be reached.' : e.message}`, ['Try again', () => send(x, data)], 60000);
+      toast(`The photo of ${x.name} was not saved. ${e.offline ? 'The server cannot be reached.' : e.message}`, ['Try again', () => send(x, data)], 60000);
     } finally { saving.delete(key(x)); refresh(); }
   }
 

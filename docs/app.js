@@ -2,7 +2,7 @@ import * as V from './vault.js';
 import { openDatabase, persistence, backups, delayFor } from './persistence.js';
 import { Store, bookOf, docOf, post, recipeDoc, originalFields } from './store.js';
 import { lib, filters, cooked, history as past } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
-import { DRIVE_URL } from './config.js';
+import { DRIVE_URL } from './config.js'; import './cloud.js'; // before the first request
 import { offline } from './offline.js';
 import { sidebar, groupOf, isFavourite } from './sidebar.js';
 import { tags } from './tags.js';
@@ -422,7 +422,6 @@ function ingredientsHtml(r) {
 }
 
 const PLAY = svg('<path d="M8 5.500v13l10.500-6.500z"/>');
-const obsidian = (r) => 'obsidian://open?vault=' + encodeURIComponent('Obsidian Vault') + '&file=' + encodeURIComponent('Personal/Food/' + (r.whose === 'recipe' ? `Recipes/${r.file}` : `Recipes ${ownerOf(r.whose)}/${r.file} (${ownerOf(r.whose)})`));
 
 const plannedOn = (r, weeks = [0]) => weeks.flatMap((k) => slots.days(k)).flatMap((d) => d.meals.flatMap((m) => [m, ...(m.sides ?? [])]).filter((m) => V.norm(m.name) === V.norm(r.name) && !m.other).map((m) => shortDay(d.d) + (m.meal === 'dinner' ? '' : ' ' + m.meal))).join(', ');
 let side = {}; // on a narrow screen: the half that is in view, { name, v }
@@ -439,7 +438,7 @@ function recipeHtml(name) {
     [r.lent ? 'Recipe of' : person.guest() ? 'Belongs to' : '', esc(ownerOf(r.whose))], ['Shared by', r.lent ? '' : esc(r.from)],
     ['Cost', r.lent ? '' : price.line(r)], ['Macros', !person.macros() ? '' : r.lent ? esc(food.brief(r)) : food.line(r)], ['Cuisine', esc(r.cuisine)], ['Last made', r.madeAt ? cap(cooked.ago(r.madeAt)) : ''], ['Cooked', stats.line(r)], ...diary.props(r), ['Planned', esc(planned)],
     ['Source', host ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(host)}</a>` : inline(r.source)],
-    ['Tags', r.lent ? '' : person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)], ['Obsidian', `<a href="${esc(obsidian(r))}">Open note</a>`],
+    ['Tags', r.lent ? '' : person.guest() ? esc(V.ownTags(r.tags).join(', ')) : tag.line(r)],
   ].filter(([k, v]) => k && v);
   const steps = r.directions.split('\n').filter((l) => l.trim()), go = begun(r.name) ? 'Carry on cooking' : 'Start cooking', half = V.norm(side.name) === V.norm(r.name) ? side.v : 'ingredients';
   return `${prefs.banner(r)}<div class="lead">${r.image ? `<div class="photo"><img data-image="${esc(r.image)}" alt="" hidden>${r.lent ? '' : photo.button(r)}</div>` : ''}<div class="about"><div class="titled"><h1>${esc(r.name)}</h1>${r.lent ? '' : photo.button(r)}${r.lent ? '' : share.button(r)}${exporter.button(r)}${r.lent ? '' : `<a class="icon" href="#/edit/${encodeURIComponent(r.name)}" aria-label="Edit recipe" title="Edit recipe">${PENCIL}</a>${tag.star(r)}`}</div>
@@ -500,7 +499,7 @@ function saveRecipe(form) {
   if (name) { // only what changed goes along, so an edit made in Obsidian to another part is kept
     const now = own(name);
     for (const k in fields) if (String(fields[k]).trim() === String(form.was[k]).trim()) delete fields[k];
-    if (!now) { $('.problem', form).textContent = 'This recipe was removed in Obsidian. Copy what you need and add it as a new recipe.'; return; }
+    if (!now) { $('.problem', form).textContent = 'This recipe was removed meanwhile. Copy what you need and add it as a new recipe.'; return; }
     if (Object.keys(fields).length) store.add({ doc: recipeDoc(name), do: 'edit', fields, before: originalFields(form.was, fields) });
   } else {
     name = V.cleanName(d.get('name'));
@@ -634,13 +633,13 @@ function syncDetails() {
   const waiting = store.s.ops.map(op => {
     const name = store.file(op.doc)?.name ?? op.doc;
     const details = Object.entries(op.conflict ?? {}).map(([key, value]) =>
-      `<p><b>${esc(key)}</b><br>Drive: ${esc(value)}<br>Yours: ${esc(op.fields[key])}</p>`).join('');
+      `<p><b>${esc(key)}</b><br>Saved: ${esc(value)}<br>Yours: ${esc(op.fields[key])}</p>`).join('');
     return `<li>${esc(name)} &middot; ${esc(op.do)}${details}
       ${details ? `<button class="btn" data-act="resolve" data-id="${esc(op.id)}" data-mine="yes">Use my values</button>
-        <button class="btn" data-act="resolve" data-id="${esc(op.id)}">Keep Drive values</button>` : ''}</li>`;
+        <button class="btn" data-act="resolve" data-id="${esc(op.id)}">Keep the saved values</button>` : ''}</li>`;
   }).join('');
   const history = store.events.map(e => `<li>${esc(new Date(e.at).toLocaleString())} &middot; ${esc(e.message)}</li>`).join('');
-  return `${waiting ? `<section><h3>Pending changes</h3><ol>${waiting}</ol>${store.held ? 'Update Apps Script to send the remaining notes.' : ''}</section>` : ''}
+  return `${waiting ? `<section><h3>Pending changes</h3><ol>${waiting}</ol>${store.held ? 'The remaining notes wait for an update of the server.' : ''}</section>` : ''}
     <section><details><summary>Recent sync activity</summary><ol>${history || 'No sync attempts yet.'}</ol></details></section>
     <section><h3>Offline storage</h3><p>Using ${storage.enabled ? 'IndexedDB with a local recovery copy' : 'localStorage'} on this device.</p>
     <p role="alert">${esc(store.unsaved ? 'Storage full. Keep this tab open and sync now.' : storageWarning)}</p>
@@ -650,7 +649,7 @@ function syncDetails() {
 function settings() {
   const s = store.s;
   sheet(`<div class="shut"><h2>Sync and settings</h2><button class="btn" data-act="close">Close</button></div><div class="in">
-    <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read from Google Drive ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
+    <section>${testing() ? `<h3>Test data</h3><p class="muted">The site is using a copy of your vault from 25 December, kept in this browser. Change anything you like: nothing reaches Google Drive.</p><div class="row"><button class="btn" data-act="as-obsidian">Make a change as Obsidian</button><button class="btn" data-act="test-reset">Start over</button></div></section><section>${connectHtml}` : s.url ? `<p>${store.error ? esc(store.error) + ' ' : ''}${s.synced ? 'Last read ' + new Date(s.synced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''} ${store.waiting ? 'Waiting to be saved: ' + changes(store.waiting) + '.' : ''}</p><button class="btn" data-act="sync">Sync now</button>`
     : connectHtml}</section>
     ${person.guest() ? '' : syncDetails()}
     ${person.guest() || store.own ? '' : when.settings()}</div>`);

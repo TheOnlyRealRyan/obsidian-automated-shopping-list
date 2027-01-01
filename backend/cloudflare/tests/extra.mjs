@@ -1,0 +1,54 @@
+// Live changes, phone alerts, resetting, removing and recovering
+import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import * as ece from 'http_ece'; import WebSocket from 'ws'; import { rig, h } from './rig.mjs';
+const { mf, db, url, origin: site, post, pushes, load, stop } = await rig(); const sleep = (n) => new Promise((r) => setTimeout(r, n));
+const until = async (f, n = 5000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > n) throw Error('too late: ' + f); await sleep(30); } return Date.now() - t; };
+try {
+  const ry = await post({ action: 'first', user: 'Ryan', live: 'letmein-1', password: h('r') });
+  const day = (n) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Johannesburg' }).format(Date.now() + n * 864e5), wd = (d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d).getUTCDay()], at = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Johannesburg', timeStyle: 'short' }).format(Date.now() - 6e4);
+  const weeks = (n) => `---\nstart: ${day(0)}\ndefrost time: "${at}"\n---\n| Date | Dinner | Cooked |\n| --- | --- | --- |\n| ${day(n)} | [[Beef stew]] |  |\n`, plan = `| Day | Dinner |\n| --- | --- |\n| ${wd(day(0))} | Pie |\n| ${wd(day(1))} | [[Beef stew]] |\n`;
+  const rows = [['plan', plan], ['shop', '# List\n- [ ] eggs\n'], ['weeks', weeks(9)], ['goals-micaela', '60 kg'], ['meals-micaela', 'soup'], ['plan-abby', `| Day | Dinner |\n| --- | --- |\n| ${wd(day(0))} | Rice |\n`], ['weeks-abby', weeks(1)], ['goals-abby', '55'], ['album', 'new kind of note']].map(([kind, text], i) => ({ id: 'n' + i, kind, name: kind, ver: 'v' + i, text }));
+  const stew = '---\ncook time: 2 h\n---\n### Ingredients\n- 500 g beef chuck, cubed\n- 1 beef stock cube\n\n### Directions\nCook\n';
+  rows.push({ id: 'r1', kind: 'recipe', name: 'Beef stew', ver: 'x', text: stew }, { id: 'r2', kind: 'recipe-abby', name: 'Beef stew', ver: 'y', text: stew.replace('beef chuck', 'lamb knuckle') });
+await load(rows, ['album', 'scrapbook']);
+  const mi = await post({ action: 'first', user: 'Micaela', live: 'letmein-1', password: h('m') }), ab = await post({ action: 'first', user: 'Abby', live: 'letmein-1', password: h('a') });
+  assert.ok((await post({ action: 'sync', key: mi.key })).kinds.includes('scrapbook')); assert.ok((await post({ action: 'create', key: mi.key, kind: 'scrapbook', text: 'x' })).id); assert.equal((await post({ action: 'create', key: mi.key, kind: 'nonsense', text: 'x' })).error, 'unknown request');
+  // live
+  const open = (key, origin = site) => new Promise((ok) => { const got = [], s = new WebSocket(url.replace('http', 'ws') + '/live', { origin }); s.on('open', () => s.send(key)); s.on('message', (m) => { got.push(String(m)); if (got.length === 1) ok({ s, got }); }); s.on('close', (c) => { got.push('closed ' + c); ok({ s, got }); }); s.on('error', () => { got.push('refused'); ok({ s, got }); }); });
+  const a = await open(ry.key), b = await open(mi.key), bad = await open(h('nobody')), other = await open(ry.key, 'https://evil.example');
+  assert.deepEqual([a.got, b.got, bad.got, other.got[0]], [['ready'], ['ready'], ['closed 1008'], 'refused']);
+  const t0 = Date.now(); await post({ action: 'write', key: ry.key, id: 'n1', ver: 'v1', text: '# List\n- [x] eggs\n' }); await until(() => b.got.includes('changed')); console.log('tick told after', Date.now() - t0, 'ms');
+  await sleep(200); assert.equal(a.got.length, 1); await post({ action: 'write', key: ry.key, id: 'n1', ver: 'old', text: 'no' }); await sleep(200); assert.equal(b.got.length, 2); b.s.send('ping'); await until(() => b.got.includes('pong'));
+  // alerts
+  const phone = () => { const k = crypto.createECDH('prime256v1'); k.generateKeys(); const auth = crypto.randomBytes(16); return { k, auth, sub: (name) => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/' + name, keys: { p256dh: k.getPublicKey().toString('base64url'), auth: auth.toString('base64url') } }) }; };
+  const read = (p, m) => JSON.parse(ece.decrypt(m.body, { version: 'aes128gcm', privateKey: p.k, authSecret: p.auth })), P = phone(), Q = phone(), tz = 'Africa/Johannesburg';
+  assert.match((await post({ action: 'alerts', key: ry.key, sub: { ...P.sub('x'), endpoint: 'https://evil.example/x' } })).error, /cannot/); assert.equal((await post({ action: 'alerts', key: ry.key })).key.length, 87);
+  await post({ action: 'alerts', key: ry.key, sub: P.sub('ryan'), timers: true, defrost: true, tz }); await post({ action: 'alerts', key: ab.key, sub: Q.sub('abby'), timers: false, defrost: true, tz });
+  assert.deepEqual(await post({ action: 'alerts', key: ry.key, endpoint: P.sub('ryan').endpoint, test: true }), { done: true }); assert.equal(read(P, pushes[0]).title, 'Alerts work'); assert.ok((await post({ action: 'alerts', key: mi.key, endpoint: P.sub('ryan').endpoint, test: true })).error);
+  const [, jwt, k] = pushes[0].headers.authorization.match(/^vapid t=(.*), k=(.*)$/), [x, y, z] = jwt.split('.'), raw = Buffer.from(k, 'base64url'), pub = crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') } });
+  assert.ok(crypto.verify('sha256', Buffer.from(x + '.' + y), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(z, 'base64url'))); assert.equal(JSON.parse(Buffer.from(y, 'base64url')).aud, 'https://fcm.googleapis.com');
+  pushes.length = 0; const now = Date.now(), T = (id, ms) => ({ id, ends: now + ms, name: 'Beef stew', step: 2, what: '10 min' });
+  await post({ action: 'timers', key: ry.key, list: [T('one', 1200), T('two', 1500), T('far', 60000)] }); await post({ action: 'timers', key: ry.key, list: [T('one', 1200), T('far', 60000)] }); await post({ action: 'timers', key: ab.key, list: [T('q', 1200)] });
+  await until(() => pushes.length); console.log('timer late by', Date.now() - now - 1200, 'ms'); await sleep(900); assert.equal(pushes.length, 1); assert.deepEqual(read(P, pushes[0]), { title: 'Time is up: 10 min', body: 'Step 2 of Beef stew', tag: 'timer one', url: '#/recipe/Beef%20stew' });
+  pushes.length = 0; const w = await mf.getWorker(); await w.scheduled({ cron: '*/10 * * * *' }); await w.scheduled({ cron: '*/10 * * * *' }); await until(() => pushes.length === 2); await sleep(100); assert.equal(pushes.length, 2);
+  const of = (n) => pushes.find((p) => p.url.endsWith(n)); assert.deepEqual([read(P, of('ryan')).title, read(P, of('ryan')).body, read(Q, of('abby')).body], ['Take out to defrost', '500 g beef chuck. For Beef stew tomorrow.', '500 g lamb knuckle. For Beef stew tomorrow.']);
+  await post({ action: 'alerts', key: ry.key, sub: P.sub('gone'), timers: true, tz }); await post({ action: 'alerts', key: ry.key, endpoint: P.sub('gone').endpoint, test: true }); assert.equal((await db.prepare("SELECT count(*) n FROM alerts WHERE endpoint LIKE '%gone'").first()).n, 0);
+  // reset
+  assert.match((await post({ action: 'reset', key: mi.key, slug: 'abby' })).error, /Only Ryan/); assert.equal((await post({ action: 'reset', key: ry.key, slug: 'ryan' })).error, 'unknown request');
+  const { code } = await post({ action: 'reset', key: ry.key, slug: 'micaela' }); assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/); assert.equal((await post({ action: 'sync', key: mi.key })).error, 'key');
+  assert.equal((await post({ action: 'login', user: 'Micaela', password: h('m') })).error, 'first'); assert.equal((await post({ action: 'check', user: 'Micaela', live: 'letmein-1' })).error, 'password'); assert.deepEqual(await post({ action: 'check', user: 'Micaela', live: code.toLowerCase() }), { ok: true });
+  const m2 = await post({ action: 'first', user: 'Micaela', live: code, password: h('m2') }); assert.ok(m2.key); assert.equal((await post({ action: 'first', user: 'Micaela', live: code, password: h('z') })).error, 'password');
+  await post({ action: 'write', key: m2.key, id: 'n3', ver: 'v3', text: '61 kg' });
+  let list = await post({ action: 'people', key: ry.key }); assert.ok(!JSON.stringify(list).includes('kg')); const s1 = list.snapshots[0]; assert.deepEqual([s1.name, s1.why, s1.notes, s1.password], ['Micaela', 'reset', 2, 1]);
+  await post({ action: 'recover', key: ry.key, id: s1.id, what: 'password' }); assert.ok((await post({ action: 'login', user: 'Micaela', password: h('m') })).key); const goal = async () => (await db.prepare("SELECT text FROM notes WHERE kind = 'goals-micaela'").first()).text; assert.equal(await goal(), '61 kg');
+  await post({ action: 'recover', key: ry.key, id: s1.id, what: 'lists' }); assert.equal(await goal(), '60 kg'); list = await post({ action: 'people', key: ry.key }); await post({ action: 'recover', key: ry.key, id: list.snapshots[0].id, what: 'lists' }); assert.equal(await goal(), '61 kg');
+  await db.prepare("UPDATE accounts SET reset = 'x', until = 1, pass = NULL WHERE slug = 'leandre'").run(); assert.match((await post({ action: 'check', user: 'Leandre', live: 'letmein-1' })).error, /expired/);
+  // removing
+  const zo = await post({ action: 'join', access: 'let-me-join', name: 'Zoe', password: h('z') }); await post({ action: 'create', key: zo.key, kind: 'goals-zoe', text: 'zoe 50' }); await post({ action: 'create', key: zo.key, kind: 'recipe-zoe', name: 'Cake', text: 'cake' });
+  const shape = async () => JSON.stringify((await db.prepare("SELECT kind, text FROM notes WHERE kind LIKE '%-zoe' ORDER BY kind").all()).results), was = await shape();
+  assert.match((await post({ action: 'removeme', key: ab.key, password: h('a') })).error, /household/); assert.match((await post({ action: 'remove', key: ry.key, slug: 'abby' })).error, /Only profiles/); assert.equal((await post({ action: 'removeme', key: zo.key, password: h('no') })).error, 'password');
+  assert.deepEqual(await post({ action: 'removeme', key: zo.key, password: h('z') }), { done: true }); assert.equal(await shape(), '[]'); assert.equal((await post({ action: 'sync', key: zo.key })).error, 'key'); assert.deepEqual((await post({ action: 'sync', key: ry.key })).people, []);
+  list = await post({ action: 'people', key: ry.key }); assert.equal(list.snapshots[0].why, 'removed'); await post({ action: 'recover', key: ry.key, id: list.snapshots[0].id }); assert.equal(await shape(), was); const z2 = await post({ action: 'login', user: 'Zoe', password: h('z') }); assert.ok(z2.key && z2.own);
+  assert.deepEqual(await post({ action: 'remove', key: ry.key, slug: 'zoe' }), { done: true }); assert.equal((await post({ action: 'sync', key: z2.key })).error, 'key');
+  await post({ action: 'leave', key: ab.key }); assert.equal((await post({ action: 'sync', key: ab.key })).error, 'key'); assert.equal((await db.prepare("SELECT count(*) n FROM alerts WHERE endpoint LIKE '%abby'").first()).n, 0);
+  a.s.close(); b.s.close(); console.log('all extra checks passed');
+} catch (e) { console.log(e.stack); } finally { await stop(); process.exit(); }

@@ -4,6 +4,8 @@ Snapshot taken 30 December 2026. This brief consolidates all eight earlier Codex
 
 ## Start here
 
+**Since 1 January 2027 the site runs on `backend/cloudflare` and no longer syncs with Google Drive or Obsidian. See "The server" in the README. Where this file speaks of Drive, Obsidian or Code.gs, it describes the time before.**
+
 Dinners is a household meal planner, recipe book, shopping list and nutrition tracker. Both Obsidian and the offline-capable website edit the same Markdown notes in Google Drive. Preserve that two-way workflow. The architecture review recommended incremental reliability improvements at household scale. A database migration or framework rewrite would add complexity and require a new way to reconcile Obsidian edits.
 
 - [Repository](https://github.com/TheOnlyRealRyan/obsidian-automated-shopping-list) · [Live site](https://theonlyrealryan.github.io/obsidian-automated-shopping-list/) · [Verified source snapshot](https://github.com/TheOnlyRealRyan/obsidian-automated-shopping-list/tree/58ddb25619e6c0fe2eb7dcae14579242f97cb027)

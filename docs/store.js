@@ -66,12 +66,12 @@ export function apply(op, text) {
   if (op.do === 'plan') {
     const r = V.setPlan(text, op);
     if (r.text !== undefined) return r;
-    return { refused: `${op.day} was changed in Obsidian${r.refused ? ' to ' + r.refused : ''}, so ${op.to ? op.to + ' was not planned' : 'it was not cleared'}.` };
+    return { refused: `${op.day} was changed on another device${r.refused ? ' to ' + r.refused : ''}, so ${op.to ? op.to + ' was not planned' : 'it was not cleared'}.` };
   }
   if (op.do === 'week') return V.setWeek(text, op);
   if (op.do === 'swap') {
     const r = V.swapPlan(text, op);
-    return r.text !== undefined ? r : { refused: `The plan was changed in Obsidian, so ${op.day} and ${op.day2} were not swapped.` };
+    return r.text !== undefined ? r : { refused: `The plan was changed on another device, so ${op.day} and ${op.day2} were not swapped.` };
   }
   if (op.do === 'slot') {
     const r = setSlot(text, op);
@@ -283,7 +283,7 @@ export class Store {
       if (restore && this.archive && !backedUp) throw Error('Restore paused until a backup can be saved.');
       const r = await this.ask('rollover', { own: this.own || false, weeks: { id: weeks.id, ver: weeks.ver, text },
         plan: { id: plan.id, ver: plan.ver, text: updated } });
-      if (r.stale) this.notice('Week notes changed. Refreshed from Drive without replacing them.');
+      if (r.stale) this.notice('Week notes changed. Refreshed without replacing them.');
       if (!r.done && !r.stale) throw Error('Update the Apps Script deployment for safe week changes.');
       await this.pull();
       this.record(r.done ? 'Week notes saved together' : 'Week changed elsewhere');
@@ -313,11 +313,11 @@ export class Store {
     if (!this.mayChange()) throw new Error('A guest cannot delete a recipe.');
     await this.sync({ pull: false });
     const doc = this.mine(recipeDoc(name)), file = this.file(doc);
-    if (!file) throw new Error('It is not in Google Drive any more.');
+    if (!file) throw new Error('It is not there any more.');
     if (this.s.ops.some(o => o.doc === doc)) throw Error('Resolve waiting edits first.');
     await this.backup(file);
     const r = await this.ask('trash', { id: file.id, ver: file.ver });
-    if (r.conflict) { await this.sync(); throw new Error('It was just changed in Obsidian. Have a look, and delete it again if you still want to.'); }
+    if (r.conflict) { await this.sync(); throw new Error('It was just changed on another device. Have a look, and delete it again if you still want to.'); }
     this.change((s) => { delete s.files[file.id]; });
     return file;
   }
@@ -345,7 +345,7 @@ export class Store {
         this.record(this.waiting ? this.waiting + ' still waiting' : 'Sync complete');
       } catch (e) {
         this.failures++;
-        this.error = e.offline ? 'Drive unreachable. Check your connection. Sync will retry automatically.' : e.message;
+        this.error = e.offline ? 'Server unreachable. Check your connection. Sync will retry automatically.' : e.message;
         this.record(this.error); throw e; } finally { this.busy = null; this.changed(); }
     })();
     return this.busy;
@@ -399,7 +399,7 @@ export class Store {
         this.change((s) => { s.files[r.id] = { id: r.id, name: r.name, kind, ver: r.ver, text: r.text }; });
         continue;
       }
-      if (!file) { drop(); this.notice(`${first.doc.replace(/^recipe(-\w+)?\//, '')} is no longer in Google Drive, so the change to it was not saved.`); continue; }
+      if (!file) { drop(); this.notice(`${first.doc.replace(/^recipe(-\w+)?\//, '')} is not there any more, so the change to it was not saved.`); continue; }
 
       let text = file.text;
       const refused = [];
@@ -445,7 +445,7 @@ export class Store {
         if (o.do === 'slot') for (const k of ['was', 'to']) if (o[k] && V.norm(o[k].name) === V.norm(op.name)) o[k] = { ...o[k], name: r.name };
       }
     });
-    if (renamed) this.notice(`Google Drive already had a recipe called ${op.name}, so ${kind === this.mine('recipe') ? 'this one' : 'the shared copy'} was saved as ${r.name}.`);
+    if (renamed) this.notice(`There already was a recipe called ${op.name}, so ${kind === this.mine('recipe') ? 'this one' : 'the shared copy'} was saved as ${r.name}.`);
   }
 }
 
@@ -453,6 +453,6 @@ export class Store {
 export async function post(url, body) {
   let r;
   try { r = await fetch(url, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(90000) }); }
-  catch { throw Object.assign(new Error('Google Drive cannot be reached.'), { offline: true }); }
-  try { return await r.json(); } catch { throw new Error('The address for Google Drive did not give a usable answer.'); }
+  catch { throw Object.assign(new Error('The server cannot be reached.'), { offline: true }); }
+  try { return await r.json(); } catch { throw new Error('The server did not give a usable answer.'); }
 }

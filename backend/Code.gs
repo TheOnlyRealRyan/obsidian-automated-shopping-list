@@ -64,6 +64,7 @@ const hash_ = (salt, text) => Utilities.base64Encode(Utilities.computeDigest(Uti
 function doPost(e) {
   let out;
   try {
+    if (props_().getProperty('MOVED')) throw Error('The site has a new home. Close it and open it again.'); // see Move.gs
     const q = JSON.parse(e.postData.contents);
     const run = { sync: sync_, rollover: rollover_, write: write_, create: create_, image: image_, images: images_, photo: photo_, trash: trash_, pdf: pdf_, page: page_, password: password_, guest: guest_ }[q.action], people = people_();
     q.me = Object.keys(people).find(slug => q.key && people[slug].key === q.key) || ''; // never what the browser says

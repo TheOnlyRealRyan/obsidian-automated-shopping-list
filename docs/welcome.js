@@ -16,6 +16,6 @@ export async function welcome({ box, esc, who, gear, read, now = () => new Date(
   const $ = (s) => box.querySelector(s), foods = [...box.querySelectorAll('.food')], one = Math.floor(Math.random() * foods.length);
   foods.forEach((f, i) => f.classList.toggle('now', i === one)); // something else in the pan each time
   $('.arc').getBoundingClientRect(); $('.arc').style.strokeDasharray = '92 100'; // how long reading takes is not known, so the ring slows down towards its end
-  const slow = setTimeout(() => { $('.telling').textContent = 'Google Drive is slow today. Keeping things warm'; }, SLOW);
+  const slow = setTimeout(() => { $('.telling').textContent = 'The kitchen is slow today. Keeping things warm'; }, SLOW);
   try { await read(); } finally { clearTimeout(slow); }
 }

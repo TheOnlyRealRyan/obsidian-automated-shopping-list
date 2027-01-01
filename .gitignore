@@ -1,2 +1,4 @@
 node_modules
 .DS_Store
+backend/cloudflare/worker.js
+backend/cloudflare/tests/world.tmp.mjs

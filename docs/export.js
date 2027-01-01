@@ -3,7 +3,6 @@
 import { lib } from './vault-scripts.js';
 import { svg } from './lean.js';
 import { shares } from './week.js';
-import { OWNER } from './people.js';
 import { convertLine, convertStep, neat } from './units.js';
 import { PHOTO, layout, pdf, svgs } from './pdf.js';
 
@@ -40,7 +39,7 @@ export function mailTo(name, text) { // a new email in Gmail. A page cannot atta
   return full.length <= MAIL ? full : link(`The recipe for ${name} is in the attached PDF.`);
 }
 
-export function exporting({ $, esc, store, person, serve, recipe, acts, sheet, pictures, copy }) {
+export function exporting({ $, esc, serve, recipe, acts, sheet, pictures, copy }) {
   const button = (r) => `<button type="button" class="icon" data-act="export" data-name="${esc(r.name)}" aria-label="Export recipe" title="Export recipe as PDF">${ICON}</button>`;
   let now = null; // { content, bytes, file } of the window that is open
 
@@ -59,7 +58,7 @@ export function exporting({ $, esc, store, person, serve, recipe, acts, sheet, p
   acts.export = async (b) => {
     const r = recipe(b.dataset.name), to = (act, label, main) => `<button type="button" class="btn${main ? ' main' : ''}" data-act="${act}" disabled>${label}</button>`;
     sheet(`<div class="shut"><h2>Export ${esc(r.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in export"><div class="preview"><p class="muted">Making the preview</p></div>
-      <div class="ways">${shares ? to('pdf-share', 'Send with Gmail or another app', true) : ''}${to('pdf-save', 'Save to this device', !shares)}${person.guest() ? '' : to('pdf-drive', 'Save to Google Drive')}${shares ? '' : to('pdf-mail', 'Send with Gmail')}${to('pdf-copy', 'Copy as text instead')}<p class="said muted" role="status"></p></div></div>`, 'exports');
+      <div class="ways">${shares ? to('pdf-share', 'Send with Gmail or another app', true) : ''}${to('pdf-save', 'Save to this device', !shares)}${shares ? '' : to('pdf-mail', 'Send with Gmail')}${to('pdf-copy', 'Copy as text instead')}<p class="said muted" role="status"></p></div></div>`, 'exports');
     const mine = (now = { content: contentOf(r, { serves: serve.say(r).replace(/^for /, ''), units: serve.units(r) }) });
     const photo = await Promise.race([photoOf(r.image).catch(() => null), new Promise((done) => setTimeout(done, WAIT, null))]);
     if (mine !== now || !$('#sheet .export')) return; // closed, or another recipe by now
@@ -88,16 +87,5 @@ export function exporting({ $, esc, store, person, serve, recipe, acts, sheet, p
     say('The PDF is in your downloads, and Gmail is open in a new tab. Drag the PDF into the email to attach it.');
   };
   acts['pdf-copy'] = () => copy(now.content.name, textOf(now.content));
-  acts['pdf-drive'] = async (b) => {
-    const mine = now;
-    b.disabled = true; say('Saving to Google Drive');
-    let done;
-    try {
-      const { id } = await store.ask('pdf', { name: mine.content.name + (store.own ? ` (${person.me()})` : ''), data: btoa(Array.from(mine.bytes, (c) => String.fromCharCode(c)).join('')) });
-      done = person.user() === OWNER ? `Saved in the folder Recipe PDFs. <a href="https://drive.google.com/file/d/${encodeURIComponent(id)}/view" target="_blank" rel="noopener">Open in Drive</a>` : `Saved in the folder Recipe PDFs in ${OWNER}’s Google Drive.`;
-    } catch (e) { done = esc(e.message === 'unknown request' ? 'Google Drive does not take PDFs from the site yet, because its script is older.' : e.offline ? 'No connection. Save the PDF to this device, or try again later.' : `Not saved: ${e.message}`); }
-    if (mine !== now) return;
-    b.disabled = false; say(done);
-  };
   return { button };
 }
