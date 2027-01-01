@@ -1,23 +1,32 @@
 // The plan as a whole: clearing a week, and sending the plan or the shopping list as text to another app.
-import { isDate } from './dates.js';
+import { dayMonth, isDate } from './dates.js';
+import { norm } from './vault.js';
 
 // A phone sends through its own share sheet. Elsewhere the text is copied
 export const shares = typeof navigator !== 'undefined' && !!navigator.share && globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const sendWord = shares ? 'Send' : 'Copy';
 
-
-export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText, slots }) {
+export function week({ ask, when, plan0, $, esc, store, plan, recipe, acts, sheet, toast, redrawPlan, listText, slots, meal, wipe }) { // wipe: see journal.js
   const op = (row, day, from, to, link) => ({ doc: 'plan', do: 'plan', row, day, from, to, link });
 
-  acts['clear-plan'] = async () => { // the week in view
-    const full = plan().map((d, row) => ({ ...d, row })).filter((d) => d.name), others = slots.clearing(), n = full.length + others.length;
-    if (!n || !await ask(`Clear the week?`, `${n === 1 ? 'The meal' : `All ${n} meals`} on your plan for ${when.name()} will be removed, shared ones${slots.only() ? ' and the breakfasts, lunches and snacks that are hidden now' : ''} too. Days that are over stay in the history.`, 'Clear week', n === 1 ? 'Keep it' : 'Keep them', true)) return;
+  // The week in view: its meals on the plan, and what was cooked on its days with the score, note and photo of each cook.
+  // What was eaten and written down on the Macros page is not about the plan, and stays
+  acts['clear-plan'] = async () => {
+    const days = when.days(), dates = days.map((d) => d.date).filter(Boolean), old = when.at < 0;
+    const full = old ? [] : days.map((d, row) => ({ ...d, row })).filter((d) => d.name), others = slots.clearing();
+    const noted = dates.map((date) => ({ date, ...when.weeks().days.get(date) })).filter((w) => w.name && !full.some((d) => d.day === w.date)); // days that are over, in Dinner Weeks
+    const made = wipe(dates), dinners = new Map([...full, ...noted, ...made.cooks].map((d) => [(d.date ?? d.day) + norm(d.name), { date: d.date ?? d.day, name: d.name }])), n = dinners.size + others.length;
+    const range = dates.length ? `${dayMonth(dates[0], 'long')} to ${dayMonth(dates.at(-1), 'long')}` : 'this week';
+    if (!n || !await ask(`Are you sure you want to clear meals for ${range}?`, '', 'Clear week', 'Cancel', true)) return;
+    const details = [...dinners.values()].map(({ date, name }) => ({ date, e: meal.entry(date, name) })).filter((x) => x.e); // where a takeaway came from, its cost and macros
+    const detail = (x, to) => ({ doc: 'meals', do: 'meal', date: x.date, meal: 'dinner', to });
+    const note = (w, to) => ({ doc: 'weeks', do: 'plan', day: w.date, to, link: !!to && !!recipe(to), ...(to && { said: w.said }) });
     const now = (d) => (isDate(d.day) ? when.weeks().days.get(d.day)?.name : plan0()[d.row]?.name) ?? '';
-    store.add(...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))), ...others.map(([op]) => op));
+    store.add(...made.ops, ...full.map((d) => op(d.row, d.day, d.name, '', !!recipe(d.name))), ...noted.map((w) => note(w, '')), ...details.map((x) => detail(x, null)), ...others.map(([op]) => op));
     redrawPlan();
     toast(`${n === 1 ? '1 meal' : n + ' meals'} cleared.`, ['Undo', () => { // a day planned again since then stays
-      const free = full.filter((d) => !now(d));
-      store.add(...free.map((d) => op(d.row, d.day, '', d.name, !!recipe(d.name))), ...others.toReversed().map(([, back]) => back));
+      const free = full.filter((d) => !now(d)), kept = when.weeks().days;
+      store.add(...made.back, ...free.map((d) => op(d.row, d.day, '', d.name, !!recipe(d.name))), ...noted.filter((w) => !kept.get(w.date)?.name).map((w) => note(w, w.name)), ...details.map((x) => detail(x, x.e)), ...others.toReversed().map(([, back]) => back));
       redrawPlan();
     }], 12000);
   };

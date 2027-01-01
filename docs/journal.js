@@ -80,6 +80,17 @@ export function journal(app) {
   };
   const isLast = (r, x) => { const last = history.split(r.made); return !!last && last.day === x.day && (!x.time || last.time === x.time); }; // it is the date in the note
 
+  // Every cook of some dates, out of the history with all that is known about it: { cooks, ops, back: what undoes them }
+  function wipe(dates) {
+    const cooks = rows().filter((x) => dates.includes(x.day)), ops = cooks.map((x) => log(x.name, x, false));
+    const back = cooks.flatMap((x) => [log(x.name, x, true), op(x, { ratings: x.ratings, minutes: x.minutes, next: x.next, photo: x.photo })]);
+    for (const r of new Set(cooks.filter((x) => recipe(x.name) && isLast(recipe(x.name), x)).map((x) => recipe(x.name)))) { // the last one that stays is the date in the note now
+      const last = rowsOf(r.name).filter((x) => !cooks.includes(x)).sort((a, b) => (at(a) < at(b) ? -1 : 1)).at(-1);
+      ops.push(prop(r, last ? stamp(last) : '')); back.push(prop(r, r.made));
+    }
+    return { cooks: cooks.map((x) => ({ date: x.day, name: x.name })), ops, back };
+  }
+
   function add(name, day) { // -> { x: the new cook, undo }
     if (day === today()) { setClock(name, null); const { at: when, undo } = app.cookedNow(name); return { x: { name, ...history.split(when) }, undo }; }
     const r = recipe(name), old = r?.made, last = history.split(old), x = { name, day, time: '' }, later = r && (!last || last.day < day); // the note keeps the latest date
@@ -246,5 +257,5 @@ export function journal(app) {
     if (list.length) fonts().then(() => { for (const el of list) if (el.isConnected) drawSlide(el, JSON.parse(el.dataset.key), Number(el.dataset.slide), story.length, .5); });
   }
 
-  return { sections, paint, before, clock, props, notes, scrap, done: (name) => entry(name, '', { done: true }) };
+  return { sections, wipe, paint, before, clock, props, notes, scrap, done: (name) => entry(name, '', { done: true }) };
 }

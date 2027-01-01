@@ -14,7 +14,7 @@ The notes in Drive are the only store, so there is no database. While the site i
 | Servings (as a multiplier), last made | `scale` and `last made` in the recipe's properties |
 | Who a recipe came from, when it was shared | `shared by` in the recipe's properties |
 | Favourites and your own tags | `tags` in the recipe's properties. Ryan's favourites have the tag `favourite`, the others' are in `Dinner People` |
-| Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table. A planned dinner is added by the site once its day is over (`settle` in `docs/missed.js`), and removing it from that day takes it out again |
+| Every date a recipe was cooked | the table in `Personal/Food/Lists/Cooking History.md`, one row per time. The Dinner Plan in Obsidian adds to the same table. A planned dinner is added by the site once its day is over (`settle` in `docs/missed.js`), and removing it from that day takes it out again, as does Clear the week for all of its days |
 | Where leftovers, takeaways and meals out came from, what was ordered, their cost and macros, and what Ryan had for breakfast, lunch, dinner, snacks and drinks | the table in `Personal/Food/Lists/Meals.md`, one row for a dinner and one for each food of the other meals, made when first needed. Macros are for one person, the cost is for everyone, and `~` before the kcal marks an estimate |
 | What Micaela ate, for the macros only | `Personal/Food/Lists/Meals Micaela.md`, the same table, made with the first entry |
 | Who shows the macros | "Macros" in `Personal/Food/Lists/Dinner People.md`, such as `Micaela: on`. Without a line they are on for Ryan and off for the others |

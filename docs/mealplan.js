@@ -264,7 +264,7 @@ export function mealplan({ recipeDoc, veil, atHand, prefs, $, esc, keep, store, 
   const mine = (k = when.at) => days(k).flatMap((x) => x.meals).flatMap((m) => [m, ...(m.sides ?? [])]).filter((m) => m.slot && !m.other).map((m) => m.slot);
   const clearing = (k) => mine(k).map((s) => slotOp(s, without(s)));
 
-  const left = () => when.at >= 0 && (when.days().some((d) => d.name) || clearing().length > 0); // whether there is anything to clear
+  const left = () => when.at >= -BACK && (when.days().some((d) => nameOf(d)) || clearing().length > 0); // whether there is anything to clear
   // One meal off its day. A dinner that was cooked, or that is in a week that is over, is in the history as well, which asks first
   async function takeOff({ dataset }) {
     const x = days().find((x) => keyOf(x) === dataset.day), m = x?.meals[Number(dataset.i)];
