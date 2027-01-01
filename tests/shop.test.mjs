@@ -84,3 +84,8 @@ test('counted items are rounded up after adding up, weights are not', () => {
   assert.deepEqual(amounts(entry('3 carrots', 1 / 3), entry('6 carrots', 1 / 3)), ['3']);
   assert.deepEqual(amounts(entry('500 g beef mince', .5)), ['250 g']);
 });
+
+test('a swipe takes an item off when it is far or fast, not when a finger shakes', async () => {
+  const { takesOff } = await import('../docs/swipeoff.js');
+  assert.deepEqual([takesOff(150, 340, 900), takesOff(-150, 340, 900), takesOff(60, 340, 80), takesOff(60, 340, 600), takesOff(20, 340, 10)], [true, true, true, false, false]);
+});

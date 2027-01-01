@@ -1096,3 +1096,11 @@ section > .costs:first-child { margin-top: 0; } section > .costs:first-child tbo
     79% { x: -2px; y: 7px; width: 4px; height: 15px; rx: 2px; animation-timing-function: ease-in-out; } 90% { x: -.75px; y: 0px; width: 1.5px; height: 23px; rx: .75px; } 100% { opacity: 1; x: -.75px; y: 2px; width: 1.5px; height: 20px; rx: .5px; }
   }
 }
+
+/* Shopping list: the cost of an item, and a swipe that takes it off */
+.shopping .buy li { position: relative; grid-template-columns: minmax(0, 1fr) auto auto; touch-action: pan-y; } .shopping .buy .amount { color: var(--muted); font-size: .9375rem; }
+.cost { min-width: 56px; min-height: 44px; padding: 0 4px 0 10px; border: 0; background: none; color: var(--accent); font: inherit; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; } button.cost { cursor: pointer; } span.cost { display: grid; align-content: center; color: var(--text); } .cost.no { font-size: .8125rem; color: var(--muted); } .shopping .have + .cost { color: var(--muted); }
+.cross { display: none; width: 32px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 1.25rem; line-height: 1; cursor: pointer; } @media (hover: hover) and (pointer: fine) { .cross { display: block; } .cross:hover { color: var(--warn); } .cost:hover { text-decoration: underline; } }
+.cross:focus-visible { display: block; }
+.bins { display: none; } .swiped { overflow: clip; border-radius: 10px; background: color-mix(in srgb, var(--warn) 16%, var(--page)); user-select: none; } .swiped > :not(.bins) { position: relative; z-index: 1; transform: translateX(var(--x, 0)); } .swiped.let-go > :not(.bins) { transition: transform .18s ease-out; }
+.swiped .bins { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; color: var(--warn); pointer-events: none; } .bins svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .swiped > label { background: var(--page); } .swiped > :is(.cost, .cross) { background: var(--page); }

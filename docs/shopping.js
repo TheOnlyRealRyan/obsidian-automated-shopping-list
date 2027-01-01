@@ -2,9 +2,9 @@
 // What is ticked goes grey and moves to a section of its own at the bottom. docs/shop.js reads and writes the note.
 import { norm, readKitchen } from './vault.js';
 import { lib } from './vault-scripts.js';
-import { AISLES, aisle, byAisle, listText } from './aisles.js';
+import { byAisle, listText } from './aisles.js';
 import { ANY, cleanExtra, mealLine, matchMeals, readExtra, readMeals, shopItems } from './shop.js';
-import { PENCIL, svg, offChip, filtersButton } from './lean.js';
+import { BIN, PENCIL, svg, offChip, filtersButton } from './lean.js';
 import { priceOf } from './costs.js';
 import { iso, spoken } from './dates.js';
 import { GIFT } from './surprise.js';
@@ -12,13 +12,14 @@ import { itemKey } from './have.js';
 import { readDates } from './useby.js';
 import { packsText, readSizes } from './packs.js';
 import { seek } from './seek.js';
+import { swipeOff } from './swipeoff.js';
+import { SHOPS, packOf, randOf } from './pricenote.js';
 
 const LEAVE = 750; // how long a ticked item takes to go, as in style.css
 const ORDERS = [['aisle', 'By section'], ['recipe', 'By recipe'], ['name', 'A to Z']];
 const PLUS = '<path d="M12 5v14M5 12h14"/>', FRIDGE = '<path d="M6.500 3h11A1.500 1.500 0 0 1 19 4.500v15a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500v-15A1.500 1.500 0 0 1 6.500 3zM5 10h14M8.500 6v1.500M8.500 13v3"/>';
 const SHARE = '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="5.500" r="2.500"/><circle cx="17.500" cy="18.500" r="2.500"/><path d="M8.200 10.800l7.100-4M8.200 13.200l7.100 4"/>', DOWN = '<path d="M7 10l5 5 5-5"/>', CART = '<path d="M3 4h2.500l2.200 10.500h9.800L20 7.500H6.300"/><circle cx="9" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>';
 const TAG = '<path d="M4 4.500h7.500l8 8-7 7-8-8zM8.200 8.700v.01"/>';
-const DOTS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 
 // Nobody buys 1.2 carrots: what is counted is rounded up to whole ones, once all recipes are added up. Weights and volumes stay as they are
 export function whole(entries) {
@@ -74,6 +75,13 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
   }
   let paid = {};
   const toPay = () => { const now = all().items, prices = store.view().prices; if (paid.of !== now || paid.prices !== prices) paid = { of: now, prices, sum: atTill((i) => !i.have) }; return paid.sum; };
+  // What each item costs on that list: item -> { pay, known, packs, name }, or { name } without a price. Nothing for what is free, such as water
+  let costed = {};
+  function costOf(i) {
+    const now = all().items, prices = store.view().prices;
+    if (costed.of !== now || costed.prices !== prices) { const t = atTill(() => true); costed = { of: now, prices, by: new Map([...t.items.map((x) => [x.name, x]), ...t.unknown.map((name) => [name, { name }])]) }; }
+    return costed.by.get(i.key) ?? (i.extra && lib.parseItems(readExtra(i.extra).text, {}).map((p) => costed.by.get(p.name)).find(Boolean)) ?? null;
+  }
   const five = (n) => (n < 20 ? Math.round(n) : Math.round(n / 5) * 5), about = (n) => price.rand(five(n));
   const tillHtml = () => { const t = toPay(); return t.pay < 1 ? '' : `<button type="button" class="till" data-act="till"><b>About ${about(t.pay)} at the till</b>${t.used >= 1 ? `<small>${about(t.used)} of it used in these meals</small>` : ''}</button>`; };
   acts.till = () => {
@@ -106,9 +114,14 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
   const sought = () => norm($('[data-shop-search]')?.value ?? '').split(/\s+/).filter(Boolean); // what is typed in the search box of the page
   const barHtml = () => (tool.shop ? `<div class="seg" role="group" aria-label="Show the list">${ORDERS.map(([v, t]) => `<button type="button" data-act="shop-order" data-v="${v}" aria-pressed="${order() === v}">${t}</button>`).join('')}</div>` : '');
 
+  function costHtml(i) {
+    const c = costOf(i), text = c?.known ? price.rand(Math.max(1, c.pay)) : 'Add price';
+    if (!c || (!c.known && person.guest())) return '<span></span>';
+    return person.guest() ? `<span class="cost">${text}</span>` : `<button type="button" class="cost${c.known ? '' : ' no'}" data-act="shop-cost" data-item="${esc(i.key)}" aria-label="${c.known ? `${esc(i.name)}, ${text}. Change the price` : `Add a price for ${esc(i.name)}`}">${text}</button>`;
+  }
   function row(i) {
     const since = leaving.has(i.key) ? performance.now() - leaving.get(i.key) : null; // drawn again halfway, it goes on where it was
-    return `<li${since === null ? '' : ` class="going" style="--since:-${Math.round(since)}ms"`}><label class="${i.have ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${i.have ? ' checked' : ''}><b>${esc(i.name)}${all().notes.get(i.key) ? `<small class="was">${esc(all().notes.get(i.key).join(', '))}</small>` : ''}</b><span class="amount">${esc(i.amounts.join(' + '))}</span></label><button type="button" class="more" data-act="shop-item" data-item="${esc(i.key)}" aria-label="Change ${esc(i.name)}">${DOTS}</button></li>`;
+    return `<li data-row="${esc(i.key)}"${since === null ? '' : ` class="going" style="--since:-${Math.round(since)}ms"`}><label class="${i.have ? 'have' : ''}"><input type="checkbox" data-act="tick" data-item="${esc(i.key)}"${i.have ? ' checked' : ''}><b>${esc(i.name)}${all().notes.get(i.key) ? `<small class="was">${esc(all().notes.get(i.key).join(', '))}</small>` : ''}</b><span class="amount">${esc(i.amounts.join(' + '))}</span></label>${costHtml(i)}<button type="button" class="cross" data-act="shop-off" data-item="${esc(i.key)}" title="Remove" aria-label="Remove ${esc(i.name)}">×</button><i class="bins" aria-hidden="true">${BIN}${BIN}</i></li>`;
   }
   const folded = (key, title, list, button = '', more = '') => (list.length ? `<section class="done"><div class="head"><button type="button" class="fold-up" data-act="shop-fold" data-v="${key}" aria-expanded="${shown[key]}">${svg(DOWN)}<h2>${title}</h2><span>${list.length}</span></button>${button}</div>${more}${shown[key] ? `<ul class="buy">${list.map(row).join('')}</ul>` : ''}</section>` : '');
 
@@ -237,23 +250,43 @@ export function shopping({ price, cap, veil, prefs, $, esc, keep, store, person,
     change({ do: 'list', drop: meals.map((m) => m.id), noextras: extras, untick: list.map((i) => i.key) });
     toast('Shopping list cleared.', ['Undo', () => change({ do: 'list', add: meals.map(mealLine), extras, tick: ticks })], 10000);
   };
-  acts['shop-item'] = (b) => {
-    const i = itemOf(b.dataset.item);
-    if (!i) return;
-    sheet(`<div class="shut"><h2>${esc(i.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><section><h3>Section in the shop</h3><div class="row" role="group" aria-label="Section">${AISLES.map((a) => `<button type="button" class="chip" data-act="shop-move" data-item="${esc(i.key)}" data-to="${esc(a)}" aria-pressed="${a === i.aisle}">${esc(a)}</button>`).join('')}</div></section>
-      <section><button type="button" class="btn" data-act="shop-off" data-item="${esc(i.key)}">Remove from the list</button></section></div>`);
-  };
-  acts['shop-move'] = (b) => {
-    const { item, to } = b.dataset, i = itemOf(item);
-    $('#sheet').close();
-    if (!i || i.aisle === to) return;
-    change({ do: 'section', item, to: to === aisle(i.name) ? '' : to });
-  };
   acts['shop-off'] = (b) => {
     const i = itemOf(b.dataset.item);
-    $('#sheet').close();
+    if (i) leaving.delete(i.key);
     if (i) toast(`${i.name} removed.`, ['Undo', takeOff([i])], 8000);
   };
+  swipeOff('.shopping .buy li:not(.going)', (el) => { if (person.guest()) el.classList.remove('swiped', 'let-go'); acts['shop-off']({ dataset: { item: el.dataset.row } }); });
+
+  // ---------- the price of one item ----------
+
+  // It is kept in the note "Grocery Prices" like every other shop price, so the till and the cost of every recipe follow
+  const ownPrices = (item) => price.typed().filter((p) => p.item === item && !p.old).sort((a, b) => a.rate - b.rate); // the first one counts
+  acts['shop-cost'] = (b) => {
+    const i = itemOf(b.dataset.item), c = i && costOf(i);
+    if (!c) return;
+    const item = c.known?.name ?? norm(c.name), was = ownPrices(item)[0], size = c.packs?.[0]?.size, pack = was?.pack ?? (size ? (size.count > 1 ? size.count + ' each' : size.text) : c.known ? '1 kg' : 'each');
+    const guess = !was && c.known ? ((size?.grams ?? 1000) * c.rate) / 1000 : 0, shops = [...new Set([...SHOPS, ...price.typed().map((p) => p.shop)])], n = c.packs?.length ? packsText(c.packs) : '';
+    sheet(`<div class="shut"><h2>${esc(i.name)}</h2><button class="btn" data-act="close">Close</button></div><div class="in"><form data-form="shop-cost" class="price-form" data-item="${esc(item)}" data-was="${esc(was?.shop ?? '')}">
+      ${c.known ? `<p class="muted small">${esc(`${was ? '' : 'Estimated: '}${price.rand(Math.max(1, c.pay))} for what is on the list${n ? ` (${/^\d+$/.test(n) ? n + ' to buy' : n})` : ''}.`)}</p>` : ''}
+      <div class="two"><label><span>Price in rand</span><input class="field" name="rand" inputmode="decimal" autocomplete="off" value="${was ? was.rand.toFixed(2) : ''}" placeholder="${guess ? guess.toFixed(2) : '89.99'}"></label><label><span>For a pack of</span><input class="field" name="pack" maxlength="20" autocomplete="off" autocapitalize="none" value="${esc(pack)}" placeholder="1 kg, 500 ml, each"></label></div>
+      <label><span>Shop</span><input class="field" name="shop" list="cost-shops" maxlength="40" autocomplete="off" value="${esc(was?.shop ?? keep.get('price shop', SHOPS[0]))}"></label><datalist id="cost-shops">${shops.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <p class="problem" role="alert"></p><div class="row"><button class="btn main">Save</button>${was ? '<button type="button" class="btn" data-act="shop-cost-off">Remove this price</button>' : ''}</div></form></div>`);
+    $('#sheet [name=rand]').focus(); $('#sheet [name=rand]').select();
+  };
+  const rowOf = (item, shop) => price.typed().find((p) => p.item === item && norm(p.shop) === norm(shop)); // how the note has it, which may be another name for the same thing
+  forms['shop-cost'] = (f, d, wrong) => {
+    const { item } = f.dataset, rand = randOf(d.get('rand')), pack = String(d.get('pack')).trim(), shop = String(d.get('shop')).trim();
+    if (!rand) return wrong('Type the price in rand, such as 89.99.');
+    if (!packOf(pack)) return wrong('Type the size of the pack, such as 1 kg, 500 ml, 6 x 400 g or each.');
+    if (!shop) return wrong('Type the shop.');
+    const old = rowOf(item, shop);
+    store.add({ doc: 'prices', do: 'price', item: old?.typed ?? item, shop, to: { rand, pack, date: iso(new Date()), note: old?.note ?? '' } });
+    keep.set('price shop', shop); $('#sheet').close(); refresh();
+    const best = ownPrices(item)[0]; // the cheapest shop counts, so a dearer price would seem to do nothing
+    if (best && norm(best.shop) !== norm(shop)) toast(`Saved. ${best.shop} is cheaper, R${best.rand.toFixed(2)} ${norm(best.pack) === 'each' ? 'each' : 'for ' + best.pack}, so the list keeps that price.`, null, 9000);
+  };
+  acts['shop-cost-off'] = (b) => { const { item, was } = b.closest('form').dataset, old = rowOf(item, was); if (old) store.add({ doc: 'prices', do: 'price', item: old.typed, shop: old.shop }); $('#sheet').close(); refresh(); };
+
   forms.extra = (f) => {
     const typed = f.extra.value.split(/[,\n]/).map(cleanExtra).filter(Boolean);
     f.extra.value = '';
