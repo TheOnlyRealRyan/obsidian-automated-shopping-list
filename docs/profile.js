@@ -5,6 +5,7 @@ import { norm } from './vault.js';
 import { GUEST, MATCHERS, OWNER, PLANNERS, hasOwnPassword, wantsMacros, users } from './people.js';
 import { goalsOf, logOf } from './store.js';
 import { groupLink } from './sidebar.js';
+import { isApp } from './install.js';
 
 // What changes something in Drive. A guest does not see these, and they do nothing if one is reached anyway
 const EDITS = ['text', 'other', 'scale', 'planit', 'addto', 'addto-list', 'makeit', 'make', 'make-save', 'cheaper', 'price-add', 'slip', 'pack', 'pack-usual', 'planmeal', 'slot', 'slot-add', 'slot-meal', 'slot-who', 'slot-pick', 'slot-other', 'slot-save', 'slot-off', 'date-off', 'check-season', 'check-fix', 'cost-notes', 'have', 'have-add', 'have-ask', 'have-none',
@@ -60,12 +61,12 @@ export function profile({ $, esc, keep, store, acts, forms, sheet, toast, ask, d
   let shutAt = -1000;
   const dark = () => (keep.get('theme', '') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
   menu.addEventListener('toggle', (e) => { const open = e.newState === 'open'; if (!open) shutAt = performance.now(); $('[data-act=me]')?.setAttribute('aria-expanded', open); });
-  menu.addEventListener('click', (e) => { if (e.target.closest('a, .out')) shut(); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('a, .out, [data-act=install]')) shut(); });
   acts.me = (b) => {
     if (performance.now() - shutAt < 300) return; // the press on the icon has just closed it
     const at = b.getBoundingClientRect();
     menu.innerHTML = `<p><small>Signed in as</small><b>${esc(user())}</b></p><button data-act="people">Switch profile</button>${guest() ? '' : `<a href="${groupLink('favourites')}">Favourites</a><button data-act="prefs">Preferences</button>${store.connected && !testing() ? '<button data-act="new-password">Change password</button>' : ''}`}
-      <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>${guest() ? '' : `<button class="switch" role="switch" data-act="use-macros" aria-checked="${macros()}"><span>Enable macros</span><i aria-hidden="true"></i></button>`}<button class="out" data-act="signout">Sign out</button>`;
+      <div class="theme"><span id="me-theme">Theme</span><div class="seg" role="group" aria-labelledby="me-theme">${[['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${dark() === (v === 'dark')}">${t}</button>`).join('')}</div></div>${guest() ? '' : `<button class="switch" role="switch" data-act="use-macros" aria-checked="${macros()}"><span>Enable macros</span><i aria-hidden="true"></i></button>`}${isApp() ? '' : '<button data-act="install">Install app</button>'}<button class="out" data-act="signout">Sign out</button>`;
     menu.style.top = at.bottom + 4 + 'px'; menu.style.right = Math.max(8, document.documentElement.clientWidth - at.right) + 'px';
     menu.showPopover(); $('button', menu).focus({ preventScroll: true });
   };

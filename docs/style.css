@@ -539,7 +539,7 @@ body:has(.save) #toasts { bottom: 84px; }
   html, body { height: 100%; overflow: hidden; } body { height: 100dvh; min-height: 0; } #tabs, #nav { flex: none; }
   #main { position: relative; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 60px 0 40px; background-attachment: local !important; } html:has(dialog[open]) #main { overflow-y: hidden; }
   #main .hero { min-height: 100%; }
-  #tabs { height: 48px; padding: 0 8px 0 16px; align-items: center; }
+  #tabs { height: calc(48px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 16px; align-items: center; }
   #tabs .tab { display: none; } #tabs .open { display: none; }
   #tabs .status { margin: 0; min-height: 44px; }
   .crumb { display: flex; align-items: center; min-width: 0; font-weight: 650; }
@@ -1104,3 +1104,6 @@ section > .costs:first-child { margin-top: 0; } section > .costs:first-child tbo
 .cross:focus-visible { display: block; }
 .bins { display: none; } .swiped { overflow: clip; border-radius: 10px; background: color-mix(in srgb, var(--warn) 16%, var(--page)); user-select: none; } .swiped > :not(.bins) { position: relative; z-index: 1; transform: translateX(var(--x, 0)); } .swiped.let-go > :not(.bins) { transition: transform .18s ease-out; }
 .swiped .bins { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; color: var(--warn); pointer-events: none; } .bins svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .swiped > label { background: var(--page); } .swiped > :is(.cost, .cross) { background: var(--page); }
+
+/* Install app */
+.install { display: grid; gap: 12px; margin: 18px 0 0; padding-left: 24px; } .install li::marker { color: var(--accent); font-weight: 650; }

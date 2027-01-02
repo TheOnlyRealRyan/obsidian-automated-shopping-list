@@ -4,7 +4,7 @@
 // Files are named by their content (tools/stamp.py), so nothing in here has to change for a release, new files included.
 // A release is kept only once every file of it has arrived and matches its stamp. Until then the copy before it stays.
 const CACHE = 'dinners', PAGE = new URL('./', self.location).href, WAIT = 400; // ms for the network to bring the page before the kept one opens. A newer one is then offered by offline.js
-const PLAIN = ['font.woff2', 'icon.svg', 'icon.png', 'manifest.webmanifest'].map((f) => new URL(f, PAGE).href);
+const PLAIN = ['font.woff2', 'icon.svg', 'icon.png', 'icon-192.png', 'icon-apple.png', 'manifest.webmanifest'].map((f) => new URL(f, PAGE).href);
 const stamped = (url) => new URL(url).searchParams.get('v');
 const filesOf = (html) => [...new Set([...html.matchAll(/["']((?:\.\/)?[\w./-]+\?v=[0-9a-f]{10})["']/g)].map((m) => new URL(m[1], PAGE).href))];
 

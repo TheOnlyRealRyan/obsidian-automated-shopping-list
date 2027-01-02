@@ -4,6 +4,7 @@ import { Store, bookOf, docOf, post, recipeDoc, originalFields } from './store.j
 import { lib, filters, cooked, history as past } from './vault-scripts.js'; // the vault's own, so scaling, times and shopping amounts match the notebook
 import { DRIVE_URL } from './config.js'; import './cloud.js'; // before the first request
 import { offline } from './offline.js';
+import { installer } from './install.js';
 import { sidebar, groupOf, isFavourite } from './sidebar.js';
 import { tags } from './tags.js';
 import { ideas } from './ideas.js';
@@ -1052,3 +1053,4 @@ setTheme();
 start();
 pull();
 offline(app);
+installer(app);
